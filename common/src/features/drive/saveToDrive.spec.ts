@@ -1,4 +1,9 @@
-import { readMovedFiles, readSavedFile, settleWithin } from './saveToDrive'
+import {
+  readLookedUpFiles,
+  readMovedFiles,
+  readSavedFile,
+  settleWithin
+} from './saveToDrive'
 
 const DOCUMENT = {
   _id: 'file-1',
@@ -29,6 +34,24 @@ describe('readSavedFile', () => {
     ['no document', null]
   ])('is no saved file with %s', (_case, document) => {
     expect(readSavedFile(document, 1044)).toBe(null)
+  })
+})
+
+describe('readLookedUpFiles', () => {
+  it('reads the file of each reference Drive found', () => {
+    expect(
+      readLookedUpFiles({
+        files: { 'a:e:b1': { fileId: 'file-1' }, 'a:e:b2': null }
+      })
+    ).toEqual(new Map([['a:e:b1', 'file-1']]))
+  })
+
+  it.each([
+    ['no result', null],
+    ['no files', {}],
+    ['a file without id', { files: { 'a:e:b1': {} } }]
+  ])('has no file with %s', (_case, result) => {
+    expect(readLookedUpFiles(result)).toEqual(new Map())
   })
 })
 

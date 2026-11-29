@@ -238,15 +238,17 @@ export function EmailCell({
   const hasAttachment = thread?.hasAttachment ?? email.hasAttachment
   const isImportant = showImportant && isMarkedImportant(email)
   const isEvent = hasCalendarEvent(email)
-  // As tmail-flutter: a conversation row shows the labels of the email that
-  // represents it. To show the union of its emails (issue #110), pass
-  // `thread.members` here instead of `email`.
-  const emailLabels = labelsOfEmail(labels, email)
   const isActionRequired = showActionRequired && hasKeyword(email, NEEDS_ACTION)
+  // A table renders this component once per column: each part below is
+  // built by the columns that show it only (a wide row has 4 cells)
   // As tmail-flutter (`LabelTagListWidget`): 3 tags on a wide row, 1 on a
   // compact one (a narrow table on a desktop too), the others behind "+N"
-  const labelChips =
-    emailLabels.length === 0 && !isActionRequired ? null : (
+  const labelChipsOf = (): ReactElement | null => {
+    // As tmail-flutter: a conversation row shows the labels of the email that
+    // represents it. To show the union of its emails (issue #110), pass
+    // `thread.members` here instead of `email`.
+    const emailLabels = labelsOfEmail(labels, email)
+    return emailLabels.length === 0 && !isActionRequired ? null : (
       <>
         {isActionRequired ? (
           <span className="u-flex-shrink-0 u-mr-half">
@@ -262,21 +264,23 @@ export function EmailCell({
         />
       </>
     )
+  }
   // Its participants ("Alice, Bob, Me") rather than the last sender
-  const names =
-    thread !== null && !showRecipients
-      ? thread.participants.join(', ')
-      : formatAddressNames(showRecipients ? email.to : email.from)
-  // As mail clients do for a draft without recipient: never a blank column
-  const correspondents =
-    names !== ''
+  const correspondentsOf = (): string => {
+    const names =
+      thread !== null && !showRecipients
+        ? thread.participants.join(', ')
+        : formatAddressNames(showRecipients ? email.to : email.from)
+    // As mail clients do for a draft without recipient: never a blank column
+    return names !== ''
       ? names
       : t(showRecipients ? 'thread.row.noRecipient' : 'thread.row.noSender')
+  }
 
   // Decorative: the name of the sender is the text next to it. The same
   // avatar as in the reading view
   const avatarAddress = (showRecipients ? email.to : email.from)?.[0] ?? null
-  const avatar = (
+  const avatarOf = (): ReactElement => (
     <GradientAvatar
       {...addressAvatar(avatarAddress)}
       size={column.id === 'select' ? COMPACT_AVATAR_SIZE : ROW_AVATAR_SIZE}
@@ -477,7 +481,7 @@ export function EmailCell({
       })
     })
   }
-  const wideDate = (
+  const wideDateOf = (): ReactElement => (
     <RowDate isStrong={isUnread} data-testid="email-list-item-date">
       <time
         dateTime={email.receivedAt}
@@ -499,7 +503,7 @@ export function EmailCell({
       snippet={email.snippet?.preview ?? null}
     />
   )
-  const mailboxNames = getMailboxNames?.(email) ?? null
+  const mailboxNamesOf = (): string | null => getMailboxNames?.(email) ?? null
   const threadSize = thread !== null && thread.count > 1 ? thread.count : null
   const threadCount =
     threadSize === null ? null : (
@@ -515,14 +519,16 @@ export function EmailCell({
       </SecondaryText>
     )
   // As tmail-flutter: the folder of a search result in a pill
-  const mailboxLabel =
-    mailboxNames === null ? null : (
+  const mailboxLabelOf = (): ReactElement | null => {
+    const mailboxNames = mailboxNamesOf()
+    return mailboxNames === null ? null : (
       <MailboxTag
         name={mailboxNames}
         label={t('search.inMailbox', { name: mailboxNames })}
         data-testid="email-list-item-mailbox"
       />
     )
+  }
   // As tmail-flutter: an email carrying a calendar event shows a calendar
   // before the subject, said in the name of the row link
   const eventMark = isEvent ? (
@@ -573,10 +579,10 @@ export function EmailCell({
     case 'select':
       // The avatar, which selects the row
       return selection === null ? (
-        avatar
+        avatarOf()
       ) : (
         <SelectableAvatar
-          avatar={avatar}
+          avatar={avatarOf()}
           checked={isSelected}
           onClick={handleSelect}
           label={t('thread.selection.select', { subject: email.subject ?? '' })}
@@ -596,7 +602,7 @@ export function EmailCell({
       return (
         // The names take the ellipsis, the number of messages stays in view
         <RowSender
-          avatar={avatar}
+          avatar={avatarOf()}
           isStrong={isUnread}
           trailing={
             threadSize === null ? null : (
@@ -612,17 +618,18 @@ export function EmailCell({
           }
           data-testid="email-list-item-sender"
         >
-          {correspondents}
+          {correspondentsOf()}
         </RowSender>
       )
     case 'subject': {
+      const mailboxNames = mailboxNamesOf()
       // Read before the subject: what the other cells show to the eye
       const context = [
         isUnread ? t('email.unread') : null,
         isStarred ? t('email.starred') : null,
         isImportant ? t('email.important') : null,
         isEvent ? t('calendar.eventMark') : null,
-        correspondents,
+        correspondentsOf(),
         threadSize === null
           ? null
           : t('thread.messageCount', { smart_count: threadSize })
@@ -639,7 +646,7 @@ export function EmailCell({
           <RowLine
             isStrong={isUnread}
             // The labels first, then the state icons, then the subject
-            start={labelChips}
+            start={labelChipsOf()}
             leading={
               answeredState === null &&
               eventMark === null &&
@@ -704,9 +711,9 @@ export function EmailCell({
           replaces={
             <>
               {/* As tmail-flutter: the folder right before the attachment */}
-              {mailboxLabel}
+              {mailboxLabelOf()}
               {attachmentMark(20)}
-              {wideDate}
+              {wideDateOf()}
             </>
           }
         >
@@ -749,13 +756,13 @@ export function EmailCell({
                 </span>
               )
             }
-            sender={correspondents}
+            sender={correspondentsOf()}
             senderEnd={
               <>
                 {threadCount}
                 {answeredState}
                 {attachmentMark(16)}
-                {wideDate}
+                {wideDateOf()}
               </>
             }
             end={
@@ -778,7 +785,7 @@ export function EmailCell({
             }
             subjectEnd={
               <>
-                {mailboxLabel}
+                {mailboxLabelOf()}
                 {isStarred && !isPhone ? (
                   <Icon
                     icon={Star}
@@ -791,7 +798,7 @@ export function EmailCell({
               </>
             }
             preview={preview}
-            previewEnd={labelChips}
+            previewEnd={labelChipsOf()}
             previewEndRoom={isPhone ? COMPACT_ROW_ASIDE_ROOM : 0}
             testIds={{
               sender: 'email-list-item-sender',

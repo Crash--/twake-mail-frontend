@@ -45,8 +45,9 @@ function urlOf(input: Parameters<typeof fetch>[0]): string {
   return input instanceof URL ? input.href : input.url
 }
 
-function json(body: unknown): Response {
+function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
+    status,
     headers: { 'Content-Type': 'application/json' }
   })
 }
@@ -54,12 +55,23 @@ function json(body: unknown): Response {
 const fetchMock = jest.fn<Promise<Response>, Parameters<typeof fetch>>()
 const originalFetch = global.fetch
 let intentCount = 0
+/** Intents V2: Drive declares an intents host */
+let hasIntentsHost = false
+const HOST = `${DRIVE}/intents/host?channel=c1`
+
+// jsdom has no modal dialog
+HTMLDialogElement.prototype.showModal = function showModal(
+  this: HTMLDialogElement
+): void {
+  this.open = true
+}
 /** The ecosystem document of the mail server; none served when null */
 let ecosystem: unknown = null
 
 /** The Workplace of Alice, with Drive, answering the intents of the composer */
 beforeEach(() => {
   intentCount = 0
+  hasIntentsHost = false
   ecosystem = null
   fetchMock.mockReset()
   fetchMock.mockImplementation(input => {
@@ -90,6 +102,24 @@ beforeEach(() => {
             links: { related: `https://alice-${slug}.twake.example.com/` }
           }))
         })
+      )
+    }
+    if (url === `${WORKPLACE}/intents/channels`) {
+      return Promise.resolve(
+        hasIntentsHost
+          ? json({
+              data: {
+                id: 'c1',
+                type: 'io.cozy.intents',
+                attributes: {
+                  client: 'https://mail.example.com',
+                  clientSlug: 'mail',
+                  service: { slug: 'drive', href: HOST },
+                  intents: [{ action: 'UPLOAD', type: 'io.cozy.files' }]
+                }
+              }
+            })
+          : json({ errors: [{ status: '404', code: 'no_intents_host' }] }, 404)
       )
     }
     if (url === `${WORKPLACE}/intents`) {
@@ -187,7 +217,9 @@ describe('ComposerForm, files over the size limit', () => {
       huge
     )
 
-    const dialog = await screen.findByRole('dialog', { name: 'Attaching file' })
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Attaching file'
+    })
     expect(dialog).toHaveAccessibleDescription(
       'Your file is larger than 20 MB. It will be uploaded to Twake Drive and attached as a link.'
     )
@@ -320,7 +352,9 @@ describe('ComposerForm, files over the size limit', () => {
         new File([new Uint8Array(HUGE)], 'third.bin')
       ]
     )
-    const dialog = await screen.findByRole('dialog', { name: 'Attaching file' })
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Attaching file'
+    })
     await frameOf('i1')
 
     await userEvent.click(
@@ -401,7 +435,9 @@ describe('ComposerForm, files over the size limit', () => {
       within(composer).getByTestId('composer-file-input'),
       new File([new Uint8Array(HUGE)], 'huge.bin')
     )
-    const dialog = await screen.findByRole('dialog', { name: 'Attaching file' })
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Attaching file'
+    })
     const frame = await frameOf('i1')
     send(frame, { type: 'intent-i1:ready' })
 
@@ -445,7 +481,9 @@ describe('ComposerForm, files over the size limit', () => {
       ]
     )
 
-    const dialog = await screen.findByRole('dialog', { name: 'Attaching file' })
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Attaching file'
+    })
     expect(within(dialog).getByText('small.txt')).toBeVisible()
     expect(within(dialog).getByText('second.txt')).toBeVisible()
     expect(uploads.received).toHaveLength(1)
@@ -462,7 +500,9 @@ describe('ComposerForm, files over the size limit', () => {
         new File([new Uint8Array(HUGE)], 'second.bin')
       ]
     )
-    const dialog = await screen.findByRole('dialog', { name: 'Attaching file' })
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Attaching file'
+    })
     const first = await frameOf('i1')
     send(first, { type: 'intent-i1:ready' })
     send(first, {
@@ -543,5 +583,91 @@ describe('ComposerForm, files over the size limit', () => {
       ).toHaveAttribute('role', 'alert')
       expect(document.querySelector('iframe[src*="intents"]')).toBe(null)
     })
+  })
+})
+
+describe('ComposerForm, files over the size limit, with intents V2', () => {
+  let uploads: FakeUploads | null = null
+
+  beforeEach(() => {
+    hasIntentsHost = true
+  })
+
+  afterEach(() => {
+    uploads?.restore()
+    uploads = null
+    void clearComposerStorage()
+  })
+
+  it('sends them to the frame of Drive kept for the page, with their progress', async () => {
+    const jmapServer = makeFakeJmapServer()
+    uploads = installFakeUploads(jmapServer)
+    renderComposer(jmapServer, signedIn())
+    const composer = await openComposer()
+    await within(composer).findByTestId('composer-drive-button')
+    const huge = new File([new Uint8Array(HUGE)], 'huge.bin')
+
+    await userEvent.upload(
+      within(composer).getByTestId('composer-file-input'),
+      huge
+    )
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Attaching file'
+    })
+    const frame = await waitFor(() => {
+      const found = document.querySelector<HTMLIFrameElement>(
+        `dialog.twake-intent-dialog iframe[src="${HOST}"]`
+      )
+      if (found === null) throw new Error('No frame of the intents host')
+      return found
+    })
+    expect(intentBodies()).toEqual([])
+    const drive = frame.contentWindow
+    if (drive === null) throw new Error('No window in the frame')
+    const postMessage = jest.spyOn(drive, 'postMessage')
+
+    send(frame, { jsonrpc: '2.0', method: 'ready', params: { version: 1 } })
+    expect(postMessage).toHaveBeenCalledWith(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'intent',
+        params: {
+          action: 'UPLOAD',
+          type: 'io.cozy.files',
+          data: {
+            folderId: 'io.cozy.apps/mail',
+            files: [huge],
+            sharingLink: true,
+            progress: true
+          }
+        }
+      },
+      DRIVE
+    )
+    send(frame, {
+      jsonrpc: '2.0',
+      method: 'progress',
+      params: { id: 1, data: { index: 0, loaded: 5, total: 10 } }
+    })
+    expect(
+      within(dialog).getByRole('progressbar', { name: 'Uploading huge.bin' })
+    ).toHaveAttribute('aria-valuenow', '50')
+
+    send(frame, {
+      jsonrpc: '2.0',
+      id: 1,
+      result: [{ id: 'file-1', name: 'huge.bin', sharingLink: LINK }]
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Attaching file' })).toBe(
+        null
+      )
+    })
+    const card = composer.querySelector('a.tmail-file-link-card')
+    expect(card).toHaveAttribute('href', LINK)
+    // The frame stays hidden: an upload has no screen
+    expect(frame.closest('dialog')?.open).toBe(false)
   })
 })

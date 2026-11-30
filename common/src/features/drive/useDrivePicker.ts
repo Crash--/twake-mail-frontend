@@ -6,6 +6,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppConfig } from '@common/config/AppConfigProvider'
 import { useAuthService } from '@common/features/auth/AuthProvider'
 import { ecosystemQueryOptions } from '@common/features/ecosystem/ecosystem'
+import {
+  getIntentClient,
+  isIntentError,
+  isV1Only,
+  markV1Only
+} from '@common/features/platform/intentClient'
 import { useWorkplaceSdk } from '@common/features/platform/PlatformProvider'
 
 import {
@@ -36,7 +42,15 @@ export type DrivePickerState =
        */
       showCloseButton: boolean
     }
+  /**
+   * Intents V2: Drive shows the picker in its own dialog (the frame kept
+   * by `@linagora/twake-sdk` for the page); ours is closed
+   */
+  | { status: 'shown' }
   | { status: 'failed' }
+
+/** The intent of the picker */
+const PICK = { action: 'PICK', type: 'io.cozy.files' } as const
 
 /**
  * The client of the Twake Workplace of the user when the composer may use
@@ -90,7 +104,12 @@ export interface DrivePicker {
 }
 
 /**
- * The Twake Drive picker, a cozy-interapp intent created with the client
+ * The Twake Drive picker. With intents V2 (`@linagora/twake-sdk`), a request
+ * to the frame of Drive kept for the page, shown by Drive in its own dialog
+ * once ready: ours only shows the loading state and the errors until then.
+ * A Drive serving the picker in V1 only gets the V1 picker below.
+ *
+ * V1: a cozy-interapp intent created with the client
  * of the Workplace (its token, renewed by the client) and shown in the box
  * of `frameContainerRef` once the dialog has it. The picked files go to
  * `onFiles`; Cancel closes it. The picker may ask for a size (`resize`,
@@ -161,7 +180,43 @@ export function useDrivePicker(
           current.status === 'open' ? { ...current, ...patch } : current
         )
       }
+    // Intents V2: the frame of Drive stays for the page, a second picker
+    // opens at once. Null when Drive serves the picker in V1 only.
+    const startV2 = async (): Promise<'done' | null> => {
+      const controller = new AbortController()
+      stopRef.current = () => {
+        controller.abort()
+      }
+      try {
+        const document = await getIntentClient(
+          sdk,
+          frameTitleRef.current
+        ).request(PICK.action, PICK.type, pickerData(optionsRef.current), {
+          signal: controller.signal,
+          onShow: () => {
+            if (isCurrent()) setState({ status: 'shown' })
+          }
+        })
+        if (!isCurrent()) return 'done'
+        close()
+        onFilesRef.current(readPickedFiles(document))
+        return 'done'
+      } catch (error: unknown) {
+        if (!isCurrent()) return 'done'
+        if (isIntentError(error, 'cancelled')) {
+          close()
+          return 'done'
+        }
+        if (!isIntentError(error, 'no_intents_host')) throw error
+        markV1Only(sdk, PICK.action, PICK.type)
+        return null
+      }
+    }
     const start = async (): Promise<void> => {
+      if (!isV1Only(sdk, PICK.action, PICK.type)) {
+        if ((await startV2()) !== null) return
+        if (!isCurrent()) return
+      }
       const intent = new Intents({ client: sdk }).create(
         'PICK',
         'io.cozy.files',

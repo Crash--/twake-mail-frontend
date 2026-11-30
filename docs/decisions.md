@@ -297,3 +297,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: agent (session [#1215](https://github.com/Crash--/twake-mail-frontend/pull/1215)), to be confirmed by Crash-- (CTO)
 - Why: a server whose session has no `supportsPush` gives a browser no push, and refetch on window focus is off, so nothing read the states again and the lists never followed the server.
 - Scope: the user's own mailbox, desktop and mobile. A delegated mailbox keeps its poll every 30 seconds.
+
+## 2026-11-30, [Tech] Drive's picker and upload go through intents V2, V1 as a fallback
+
+- Decision: "Attach from Drive" (`PICK io.cozy.files`) and the files over the size limit (`UPLOAD io.cozy.files`) are requests of the intents V2 client of `@linagora/twake-sdk`: one frame of Drive kept for the page, shown by Drive in its own `<dialog>`; our dialog only shows the loading state and the errors until Drive shows it. When the Workplace answers `no_intents_host` (a Drive without an intents host), the page uses the V1 intents of cozy-interapp for that intent and does not ask V2 again.
+- Decided by: Théo Poizat, design of intents V2, 2026-11-30 (proof of concept)
+- Why: a V1 intent pays a `POST /intents` and a full load of Drive each time; V2 pays them once per page.
+- Scope: composer, web. tmail-flutter keeps V1.

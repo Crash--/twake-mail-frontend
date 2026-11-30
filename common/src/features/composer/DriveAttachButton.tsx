@@ -100,7 +100,10 @@ export function DriveAttachButton({
     if (toAttach.length > 0) {
       attach(toAttach).catch((error: unknown) => {
         console.warn('[drive] Cannot attach the files', error)
-        notify({ message: t('composer.drive.attachFailed'), severity: 'error' })
+        notify({
+          message: t('composer.drive.attachFailed'),
+          severity: 'error'
+        })
       })
     }
     focusAfterCloseRef.current = links.length > 0 ? 'message' : 'button'
@@ -118,6 +121,7 @@ export function DriveAttachButton({
     t('composer.drive.frameTitle')
   )
 
+  // Open until the picker ends, in our dialog or (intents V2) in Drive's
   const isOpen = picker.state.status !== 'closed'
   const wasOpenRef = useRef(false)
   useEffect(() => {
@@ -145,7 +149,7 @@ export function DriveAttachButton({
         <ActionIcon icon={ToTheCloud} />
       </ActionIconButton>
       <FramedDialog
-        open={isOpen}
+        open={isOpen && picker.state.status !== 'shown'}
         title={t('composer.drive.title')}
         frameContainerRef={picker.frameContainerRef}
         isReady={state.status === 'open' && state.isReady}

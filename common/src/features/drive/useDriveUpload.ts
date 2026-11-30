@@ -2,6 +2,13 @@ import type { Sdk } from '@linagora/twake-sdk'
 import { Intents } from 'cozy-interapp'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import {
+  getIntentClient,
+  isIntentError,
+  isV1Only,
+  markV1Only
+} from '@common/features/platform/intentClient'
+
 import { readPickedFiles, type DriveFile } from './driveIntent'
 import { DRIVE_READY_TIMEOUT_MS } from './useDrivePicker'
 
@@ -58,11 +65,92 @@ function readProgress(result: unknown): number | null {
   return Math.min(100, Math.round((loaded / total) * 100))
 }
 
+/** The intent of the upload */
+const UPLOAD = { action: 'UPLOAD', type: 'io.cozy.files' } as const
+
+function readOutcome(document: unknown): Outcome {
+  // A Drive without the `sharingLink` option stores the file, links none
+  // One file per intent: the one stored, when Drive linked it
+  const [link] = readPickedFiles(document).filter(
+    file => file.sharingLink !== null
+  )
+  return link === undefined ? { status: 'failed' } : { status: 'done', link }
+}
+
+/**
+ * One file through the UPLOAD intent of Drive with intents V2: a request to
+ * the frame of Drive kept for the page (`@linagora/twake-sdk`), failed once
+ * silent for `DRIVE_UPLOAD_IDLE_MS`. Null when Drive serves it in V1 only.
+ */
+async function sendToDriveV2(
+  sdk: Sdk,
+  file: File,
+  frameTitle: string,
+  onProgress: (progress: number) => void,
+  onStop: (stop: () => void) => void
+): Promise<Outcome | null> {
+  const controller = new AbortController()
+  onStop(() => {
+    controller.abort()
+  })
+  try {
+    const document = await getIntentClient(sdk, frameTitle).request(
+      UPLOAD.action,
+      UPLOAD.type,
+      {
+        folderId: MAIL_FOLDER_ID,
+        files: [file],
+        sharingLink: true,
+        progress: true
+      },
+      {
+        signal: controller.signal,
+        timeout: DRIVE_UPLOAD_IDLE_MS,
+        onProgress: result => {
+          const progress = readProgress(result)
+          if (progress !== null) onProgress(progress)
+        }
+      }
+    )
+    return readOutcome(document)
+  } catch (error: unknown) {
+    if (isIntentError(error, 'cancelled')) return { status: 'cancelled' }
+    if (isIntentError(error, 'no_intents_host')) {
+      markV1Only(sdk, UPLOAD.action, UPLOAD.type)
+      return null
+    }
+    console.warn('[drive] A file could not be uploaded', error)
+    return { status: 'failed' }
+  }
+}
+
 /**
  * One file through the UPLOAD intent of Drive (linagora/twake-drive#4624):
- * stored in the Mail folder, with a read-only public link
+ * stored in the Mail folder, with a read-only public link. Intents V2 when
+ * Drive serves them, a hidden V1 frame per file otherwise.
  */
 async function sendToDrive(
+  sdk: Sdk,
+  file: File,
+  element: HTMLElement,
+  frameTitle: string,
+  onProgress: (progress: number) => void,
+  onStop: (stop: () => void) => void
+): Promise<Outcome> {
+  if (!isV1Only(sdk, UPLOAD.action, UPLOAD.type)) {
+    const outcome = await sendToDriveV2(
+      sdk,
+      file,
+      frameTitle,
+      onProgress,
+      onStop
+    )
+    if (outcome !== null) return outcome
+  }
+  return sendToDriveV1(sdk, file, element, frameTitle, onProgress, onStop)
+}
+
+async function sendToDriveV1(
   sdk: Sdk,
   file: File,
   element: HTMLElement,
@@ -118,12 +206,7 @@ async function sendToDrive(
     stopIntent = () => {
       started.stop()
     }
-    // A Drive without the `sharingLink` option stores the file, links none
-    const [link] = readPickedFiles(await started)
-    if (link === undefined) return { status: 'failed' }
-    return link.sharingLink === null
-      ? { status: 'failed' }
-      : { status: 'done', link }
+    return readOutcome(await started)
   }
   try {
     return await Promise.race([

@@ -24,6 +24,19 @@ jest.mock('cozy-external-bridge', () => ({
 
 const DRIVE = 'https://alice.twake.example.com'
 const PICKER = 'https://alice-drive.twake.example.com'
+const HOST = `${PICKER}/intents/host?channel=c1`
+
+// jsdom has no modal dialog
+HTMLDialogElement.prototype.showModal = function showModal(
+  this: HTMLDialogElement
+): void {
+  this.open = true
+}
+HTMLDialogElement.prototype.close = function close(
+  this: HTMLDialogElement
+): void {
+  this.open = false
+}
 
 function withConfig(ui: ReactElement, isEnabled: boolean): ReactElement {
   const result = resolveConfig(
@@ -69,6 +82,8 @@ const fetchMock = jest.fn<Promise<Response>, Parameters<typeof fetch>>()
 let refusesExchange = false
 let refusesIntent = false
 let hasDrive = true
+/** Intents V2: Drive declares an intents host */
+let hasIntentsHost = false
 /** The ecosystem document of the mail server; none served when null */
 let ecosystem: unknown = null
 const originalFetch = global.fetch
@@ -79,6 +94,7 @@ beforeEach(() => {
   refusesExchange = false
   refusesIntent = false
   hasDrive = true
+  hasIntentsHost = false
   ecosystem = null
   mockIsInIframe.mockReturnValue(false)
   fetchMock.mockImplementation(input => {
@@ -107,6 +123,30 @@ beforeEach(() => {
     if (url === `${DRIVE}/apps/`) {
       return Promise.resolve(
         json({ data: hasDrive ? [app('home'), app('drive')] : [app('home')] })
+      )
+    }
+    if (url === `${DRIVE}/intents/channels`) {
+      return Promise.resolve(
+        hasIntentsHost
+          ? json(
+              {
+                data: {
+                  id: 'c1',
+                  type: 'io.cozy.intents',
+                  attributes: {
+                    client: 'https://mail.example.com',
+                    clientSlug: 'mail',
+                    service: { slug: 'drive', href: HOST },
+                    intents: [
+                      { action: 'PICK', type: 'io.cozy.files' },
+                      { action: 'UPLOAD', type: 'io.cozy.files' }
+                    ]
+                  }
+                }
+              },
+              201
+            )
+          : json({ errors: [{ status: '404', code: 'no_intents_host' }] }, 404)
       )
     }
     if (url === `${DRIVE}/intents`) {
@@ -196,7 +236,11 @@ async function openPicker(): Promise<HTMLIFrameElement> {
 function send(frame: HTMLIFrameElement, data: unknown, origin = PICKER): void {
   act(() => {
     window.dispatchEvent(
-      new MessageEvent('message', { data, origin, source: frame.contentWindow })
+      new MessageEvent('message', {
+        data,
+        origin,
+        source: frame.contentWindow
+      })
     )
   })
 }
@@ -340,10 +384,13 @@ describe('DriveAttachButton', () => {
         { id: 'f1', name: 'plan.pdf', sharingLink: `${PICKER}/public?s=x` }
       ]
     }
+    // The first listener is the one of the intents V2 client, asked first
+    // (this Drive serves V1 only): it stays for the page
     const listeners = (): unknown[] =>
       addListener.mock.calls
         .filter(([type]) => type === 'message')
         .map(([, listener]) => listener)
+        .slice(1)
     const removed = (listener: unknown): boolean =>
       removeListener.mock.calls.some(
         ([type, candidate]) => type === 'message' && candidate === listener
@@ -575,5 +622,130 @@ describe('DriveAttachButton', () => {
     )
     unmount()
     host.remove()
+  })
+
+  describe('with intents V2', () => {
+    beforeEach(() => {
+      hasIntentsHost = true
+    })
+
+    afterEach(() => {
+      // The frame of a page outlives the render: a new page gets its own
+      document
+        .querySelectorAll('dialog.twake-intent-dialog')
+        .forEach(dialog => {
+          dialog.remove()
+        })
+    })
+
+    function hostFrame(): Promise<HTMLIFrameElement> {
+      return waitFor(() => {
+        const frame = document.querySelector<HTMLIFrameElement>(
+          `dialog.twake-intent-dialog iframe[src="${HOST}"]`
+        )
+        if (frame === null) throw new Error('No frame of the intents host')
+        return frame
+      })
+    }
+
+    it('asks the frame of Drive, which shows the picker in its own dialog', async () => {
+      const { onLinks } = renderButton()
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Attach from Drive' })
+      )
+      // Our dialog shows the loading state until Drive shows the picker
+      expect(
+        await screen.findByRole('dialog', { name: 'Twake Drive' })
+      ).toBeVisible()
+      const frame = await hostFrame()
+      expect(frame).toHaveAttribute('title', 'Twake Drive file picker')
+      const host = frame.contentWindow
+      if (host === null) throw new Error('No window in the frame')
+      const postMessage = jest.spyOn(host, 'postMessage')
+
+      send(frame, { jsonrpc: '2.0', method: 'ready', params: { version: 1 } })
+      expect(postMessage).toHaveBeenCalledWith(
+        {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'intent',
+          params: {
+            action: 'PICK',
+            type: 'io.cozy.files',
+            data: expect.objectContaining({ multiple: true })
+          }
+        },
+        PICKER
+      )
+      send(frame, { jsonrpc: '2.0', method: 'show', params: { id: 1 } })
+      const driveDialog = frame.closest('dialog')
+      expect(driveDialog?.open).toBe(true)
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Twake Drive' })).toBe(null)
+      })
+
+      send(frame, {
+        jsonrpc: '2.0',
+        id: 1,
+        result: [
+          {
+            id: 'f1',
+            name: 'plan.pdf',
+            sharingLink: `${PICKER}/public?sharecode=x`
+          }
+        ]
+      })
+      await waitFor(() => {
+        expect(onLinks).toHaveBeenCalledWith([
+          expect.objectContaining({ name: 'plan.pdf' })
+        ])
+      })
+      expect(driveDialog?.open).toBe(false)
+      expect(callsTo('/intents')).toHaveLength(0)
+
+      // The frame stays: a second picker opens with no call to the Workplace
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Attach from Drive' })
+      )
+      await waitFor(() => {
+        expect(postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 2, method: 'intent' }),
+          PICKER
+        )
+      })
+      expect(callsTo('/intents/channels')).toHaveLength(1)
+      expect(
+        document.querySelectorAll('dialog.twake-intent-dialog')
+      ).toHaveLength(1)
+      send(frame, {
+        jsonrpc: '2.0',
+        id: 2,
+        error: { code: -32001, message: 'Cancelled by the user' }
+      })
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Twake Drive' })).toBe(null)
+      })
+    })
+
+    it('closes without a file when the user dismisses it', async () => {
+      const { onLinks } = renderButton()
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Attach from Drive' })
+      )
+      const frame = await hostFrame()
+      send(frame, { jsonrpc: '2.0', method: 'ready', params: { version: 1 } })
+      send(frame, { jsonrpc: '2.0', method: 'show', params: { id: 1 } })
+      send(frame, {
+        jsonrpc: '2.0',
+        id: 1,
+        error: { code: -32001, message: 'Cancelled by the user' }
+      })
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', { name: 'Attach from Drive' })
+        ).toHaveFocus()
+      })
+      expect(onLinks).not.toHaveBeenCalled()
+    })
   })
 })

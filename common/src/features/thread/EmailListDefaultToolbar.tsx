@@ -1,4 +1,4 @@
-import { Restore, RestoreStraight } from '@linagora/twake-icons'
+import { Refresh, RestoreStraight } from '@linagora/twake-icons'
 import { Box, CircularProgress } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
 
@@ -92,7 +92,7 @@ export function EmailListDefaultToolbar({
       ) : (
         <IconAction
           label={refreshLabel}
-          icon={Restore}
+          icon={Refresh}
           iconSize={16}
           onClick={onRefresh}
           data-testid="list-refresh-button"

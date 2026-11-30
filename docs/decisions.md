@@ -346,3 +346,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), 2026-11-27
 - Why: an app learns about a file only if it knows the id of the attachment, and Drive answers to the origin of the app that asked only.
 - Scope: the attachments of an email.
+
+## 2026-11-30, [UI] Refresh turns clockwise
+
+- Decision: the refresh of the list toolbar draws the clockwise `Refresh` of twake-icons, as the other refresh buttons of Mail, not the counter clockwise `Restore` of the Teammail 1.1 mockup ([#808](https://github.com/Crash--/twake-mail-frontend/issues/808)).
+- Decided by: Crash-- (CTO), Paseo, 2026-11-30
+- Why: users read the counter clockwise arrow as the wrong way round; a refresh turns clockwise, as in Material.
+- Scope: desktop and mobile, the toolbar above the lists.

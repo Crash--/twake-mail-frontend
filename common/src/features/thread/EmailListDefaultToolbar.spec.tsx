@@ -1,5 +1,7 @@
-import { screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+
+import { Icon, Refresh } from '@linagora/twake-icons'
 
 import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
@@ -72,6 +74,20 @@ describe('EmailListDefaultToolbar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
 
     expect(onRefresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws the clockwise refresh arrow', () => {
+    renderToolbar()
+    const { container } = render(<Icon icon={Refresh} />)
+    const refreshPath = container.querySelector('path')?.getAttribute('d')
+
+    const drawn = screen
+      .getByRole('button', { name: 'Refresh' })
+      .querySelector('path')
+      ?.getAttribute('d')
+
+    expect(refreshPath).toBeTruthy()
+    expect(drawn).toBe(refreshPath)
   })
 
   it('shows a spinner instead of the refresh button while refreshing', () => {

@@ -73,7 +73,7 @@ export function DelegateRecipientField({
     const isExcluded = (email: string): boolean =>
       excluded.some(other => sameEmail(other, email))
     const inDomain = (email: string): boolean => domainOf(email) === domain
-    const all = withTypedAddressFirst(
+    return withTypedAddressFirst(
       contacts
         .filter(contact => inDomain(contact.emailAddress))
         .map(contact => {
@@ -85,13 +85,8 @@ export function DelegateRecipientField({
           }
         }),
       inputValue,
-      email => ({ id: email, label: email })
-    )
-    return all.filter(
-      suggestion =>
-        inDomain(suggestion.id) &&
-        !isExcluded(suggestion.id) &&
-        !isAdded(suggestion.id)
+      email => ({ id: email, label: email }),
+      email => !inDomain(email) || isExcluded(email) || isAdded(email)
     )
   }, [contacts, values, excluded, inputValue, domain])
 

@@ -91,9 +91,8 @@ export function AddressFilterField({
           }
         }),
         input,
-        email => ({ id: email, label: email })
-      ).filter(
-        suggestion => !values.some(value => sameEntry(value, suggestion.id))
+        email => ({ id: email, label: email }),
+        email => values.some(value => sameEntry(value, email))
       ),
     [contacts, values, input]
   )

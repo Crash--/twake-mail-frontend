@@ -48,6 +48,39 @@ describe('withTypedAddressFirst', () => {
     expect(withTypedAddressFirst(suggestions, text, typed)).toEqual(suggestions)
   })
 
+  it('leaves out the excluded addresses, whatever their case', () => {
+    expect(
+      withTypedAddressFirst(
+        [{ id: 'Bob@example.com' }, { id: 'bob-guests@example.com' }],
+        'bob',
+        typed,
+        email => email.toLowerCase() === 'bob@example.com'
+      )
+    ).toEqual([{ id: 'bob-guests@example.com' }])
+  })
+
+  it('lists nothing when the typed complete address is excluded (#1229)', () => {
+    expect(
+      withTypedAddressFirst(
+        [{ id: 'bob-guests@example.com' }],
+        'BOB@example.com',
+        typed,
+        email => email.toLowerCase() === 'bob@example.com'
+      )
+    ).toEqual([])
+  })
+
+  it('keeps the typed complete address first when only other addresses are excluded', () => {
+    expect(
+      withTypedAddressFirst(
+        [{ id: 'bob@example.com' }, { id: 'bob-guests@example.com' }],
+        'bob-qa@example.com',
+        typed,
+        email => email === 'bob@example.com'
+      )
+    ).toEqual([{ id: 'bob-qa@example.com' }, { id: 'bob-guests@example.com' }])
+  })
+
   it.each([
     ['an incomplete address', 'alice'],
     ['a complete address', 'alice@example.com']

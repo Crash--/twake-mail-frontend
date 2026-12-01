@@ -360,3 +360,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: chibenwa, 2026-12-01
 - Why: asking Drive for every email with attachments loads a Drive frame and a token exchange each time, for a few emails ever saved.
 - Scope: desktop and mobile, the attachments of an email. Files saved before this change, or when the keyword could not be set (an email the user cannot change), show "Save to my Drive" again.
+
+## 2026-12-01, [UI] A read email of the list is grey
+
+- Decision: in the email list, the sender, the subject and the date of a read email are in `text.secondary`, the colour of its preview; an unread email keeps them in `text.primary` and Semi Bold. The labels, state icons and folder of a row keep `text.primary`, read or not. This departs from the Teammail 1.1 mockup, which draws a read row in `Text/primary` and sets it apart by its weight only.
+- Decided by: Crash-- (CTO), Paseo, 2026-12-01
+- Why: with the weight alone, a read row and an unread one had the same colour (a 1:1 ratio between them) and were hard to tell apart at a glance; tmail-flutter greys its read rows too.
+- Scope: desktop and mobile, the rows of the email lists (wide, beside an open email, compact). The collapsed messages of a conversation keep their rule of 2026-11-23.

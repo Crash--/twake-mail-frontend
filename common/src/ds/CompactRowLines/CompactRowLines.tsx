@@ -5,7 +5,7 @@
 import { Box } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
 
-import { ROW_MUTED_COLOR, rowTextSx } from '@/ds/RowLine/rowText'
+import { rowTextSx } from '@/ds/RowLine/rowText'
 
 const LINE_SX = {
   display: 'flex',
@@ -47,7 +47,10 @@ export interface CompactRowLinesProps {
   previewEnd?: ReactNode
   /** Room left free at the end of the preview line, in px (`CompactRowAside`) */
   previewEndRoom?: number
-  /** Unread: the sender, the subject and the preview Semi Bold and black */
+  /**
+   * Unread: the sender, the subject and the preview Semi Bold and black,
+   * not grey
+   */
   isStrong?: boolean
   testIds?: { sender?: string; subject?: string; preview?: string }
 }
@@ -99,12 +102,7 @@ export function CompactRowLines({
       <Box component="span" sx={{ ...LINE_SX, pr: `${previewEndRoom}px` }}>
         <Box
           component="span"
-          sx={{
-            ...(isStrong
-              ? rowTextSx(true)
-              : { ...rowTextSx(false), color: ROW_MUTED_COLOR }),
-            ...CUT_SX
-          }}
+          sx={{ ...rowTextSx(isStrong), ...CUT_SX }}
           data-testid={testIds.preview}
         >
           {preview}

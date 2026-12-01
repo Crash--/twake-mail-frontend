@@ -13,6 +13,10 @@ import { ROW_MUTED_COLOR, rowTextSx } from './rowText'
  */
 const PRIMARY_MAX_WIDTH = '55%'
 
+// What the row holds besides its title and preview (labels, state icons, the
+// folder) keeps the primary text colour, read or not
+const LINE_SX = { ...rowTextSx(false), color: 'text.primary' }
+
 export interface RowLineProps {
   /** First, never cut (label chips) */
   start?: ReactNode
@@ -29,7 +33,8 @@ export interface RowLineProps {
   trailing?: ReactNode
   /**
    * The row stands out (an unread email): the title is Semi Bold rather than
-   * Regular, and the preview in the primary text colour, not the secondary
+   * Regular, and the title and the preview are in the primary text colour,
+   * not the secondary
    */
   isStrong?: boolean
   'data-testid'?: string
@@ -53,7 +58,7 @@ export function RowLine({
     <Box
       component="span"
       className="u-flex u-flex-items-center"
-      sx={rowTextSx(false)}
+      sx={LINE_SX}
       data-testid={testId}
     >
       {start}

@@ -28,6 +28,7 @@ import {
 import type { EmailDetail } from './queries'
 import { RemoteContentBanner } from './RemoteContentBanner'
 import { UnsubscribedBanner } from './UnsubscribedBanner'
+import { SAVED_TO_DRIVE, hasKeyword } from './keywords'
 import { foldQuotedHistory } from './quoteToggle'
 import { useRemoteContentConsent } from './remoteContentConsent'
 import { allowsRemoteContent } from './remoteContentPolicy'
@@ -175,7 +176,11 @@ export function EmailMessageBody({
     <>
       <UnsubscribedBanner email={email} />
       {isPhone ? null : (
-        <AttachmentList attachments={attachments} emailId={email.id} />
+        <AttachmentList
+          attachments={attachments}
+          emailId={email.id}
+          isSavedToDrive={hasKeyword(email, SAVED_TO_DRIVE)}
+        />
       )}
       {calendar.invitation ? (
         <Box className="u-mt-1">
@@ -213,7 +218,11 @@ export function EmailMessageBody({
       {isPhone ? (
         <>
           {attachments.length > 0 ? <Divider className="u-mt-1" /> : null}
-          <AttachmentList attachments={attachments} emailId={email.id} />
+          <AttachmentList
+            attachments={attachments}
+            emailId={email.id}
+            isSavedToDrive={hasKeyword(email, SAVED_TO_DRIVE)}
+          />
         </>
       ) : null}
     </>

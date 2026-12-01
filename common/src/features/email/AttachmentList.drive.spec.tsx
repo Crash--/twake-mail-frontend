@@ -7,7 +7,9 @@ import { PlatformProvider } from '@common/features/platform/PlatformProvider'
 import {
   FAKE_ACCOUNT_ID,
   makeBodyPart,
-  makeFakeJmapServer
+  makeEmail,
+  makeFakeJmapServer,
+  type FakeJmapServer
 } from '@common/testing/fakeJmapServer'
 import { makeFakeOidcAuthService } from '@common/testing/makeFakeAuthService'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
@@ -192,9 +194,11 @@ function renderList(
   hasBlobAccess = true,
   refusesTokens = false,
   emailId: string | null = 'e1',
-  isSaveToDriveEnabled = true
-): { tokens: string[] } {
+  isSaveToDriveEnabled = true,
+  isSavedToDrive = false
+): { tokens: string[]; server: FakeJmapServer } {
   const server = makeFakeJmapServer({
+    emails: [makeEmail({ id: 'e1' })],
     capabilities: hasBlobAccess
       ? { [BLOB_ACCESS]: { endpoint: ENDPOINT, tokenTtlInSeconds: 300 } }
       : {}
@@ -212,7 +216,10 @@ function renderList(
     return {
       accountId: FAKE_ACCOUNT_ID,
       created: {
-        [blobId]: { token: `tok-${blobId}`, validUntil: '2026-11-26T12:05:00Z' }
+        [blobId]: {
+          token: `tok-${blobId}`,
+          validUntil: '2026-11-26T12:05:00Z'
+        }
       }
     }
   })
@@ -221,6 +228,7 @@ function renderList(
       <AttachmentList
         attachments={attachments}
         emailId={emailId ?? undefined}
+        isSavedToDrive={isSavedToDrive}
       />
     </PlatformProvider>,
     {
@@ -229,11 +237,20 @@ function renderList(
       config: makeConfig(isSaveToDriveEnabled),
       authService: makeFakeOidcAuthService({
         status: 'authenticated',
-        user: { email: 'alice@example.com', name: 'Alice', workplaceFqdn: null }
+        user: {
+          email: 'alice@example.com',
+          name: 'Alice',
+          workplaceFqdn: null
+        }
       })
     }
   )
-  return { tokens }
+  return { tokens, server }
+}
+
+/** The list of an email that has the `savedtodrive` keyword */
+function renderSavedList(attachments: EmailBodyPart[]): void {
+  renderList(attachments, true, false, 'e1', true, true)
 }
 
 async function expectToast(text: string): Promise<void> {
@@ -325,7 +342,9 @@ describe('AttachmentList, save to Drive', () => {
   it('does not take a file of another size as saved', async () => {
     renderList([REPORT])
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Save to my Drive report.pdf' })
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
     )
     const upload = await frameOf('i1')
     ready(upload, 'i1')
@@ -426,7 +445,9 @@ describe('AttachmentList, save to Drive', () => {
     const open = jest.spyOn(window, 'open').mockReturnValue(null)
     renderList([REPORT])
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Save to my Drive report.pdf' })
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
     )
     const upload = await frameOf('i1')
     ready(upload, 'i1')
@@ -452,7 +473,9 @@ describe('AttachmentList, save to Drive', () => {
     renderList([REPORT], true, true)
 
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Save to my Drive report.pdf' })
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
     )
 
     await expectToast(
@@ -467,7 +490,9 @@ describe('AttachmentList, save to Drive', () => {
   it('tells the file was not saved when Drive answers an error', async () => {
     renderList([REPORT])
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Save to my Drive report.pdf' })
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
     )
     const upload = await frameOf('i1')
     ready(upload, 'i1')
@@ -490,7 +515,9 @@ describe('AttachmentList, save to Drive', () => {
     hangsIntents = true
     renderList([REPORT])
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Save to my Drive report.pdf' })
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
     )
     await waitFor(() => {
       expect(intentActions).toEqual(['UPLOAD'])
@@ -513,7 +540,7 @@ describe('AttachmentList, save to Drive', () => {
 
   it('asks Drive in one intent which attachments are saved', async () => {
     const open = jest.spyOn(window, 'open').mockReturnValue(null)
-    renderList([REPORT, PHOTO])
+    renderSavedList([REPORT, PHOTO])
 
     const lookup = await frameOf('l1')
     expect(ready(lookup, 'l1')).toHaveBeenCalledWith(
@@ -553,13 +580,15 @@ describe('AttachmentList, save to Drive', () => {
   })
 
   it('offers to save, and saves, when Drive cannot tell', async () => {
-    renderList([REPORT])
+    renderSavedList([REPORT])
     const lookup = await frameOf('l1')
     ready(lookup, 'l1')
     send(lookup, { type: 'intent-l1:error', error: { message: 'Oops' } })
 
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Save to my Drive report.pdf' })
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
     )
     const upload = await frameOf('i1')
     ready(upload, 'i1')
@@ -574,11 +603,13 @@ describe('AttachmentList, save to Drive', () => {
   })
 
   it('keeps a file saved while Drive is still looking', async () => {
-    renderList([REPORT])
+    renderSavedList([REPORT])
     const lookup = await frameOf('l1')
 
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Save to my Drive report.pdf' })
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
     )
     const upload = await frameOf('i1')
     ready(upload, 'i1')
@@ -609,11 +640,13 @@ describe('AttachmentList, save to Drive', () => {
   })
 
   it('asks Drive again for the other attachments once a save cut its lookup', async () => {
-    renderList([REPORT, PHOTO])
+    renderSavedList([REPORT, PHOTO])
     await frameOf('l1')
 
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Save to my Drive report.pdf' })
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
     )
     const upload = await frameOf('i1')
     ready(upload, 'i1')
@@ -643,11 +676,67 @@ describe('AttachmentList, save to Drive', () => {
     ).toBeVisible()
   })
 
+  it('asks Drive nothing for an email without the savedtodrive keyword', async () => {
+    renderList([REPORT, PHOTO])
+
+    await screen.findByRole('button', { name: 'Save to my Drive report.pdf' })
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0))
+    })
+    expect(lookups).toEqual([])
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      `${WORKPLACE}/intents`,
+      expect.anything()
+    )
+  })
+
+  it('puts the savedtodrive keyword on the email once a file is saved', async () => {
+    const { server } = renderList([REPORT])
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
+    )
+    const upload = await frameOf('i1')
+    ready(upload, 'i1')
+    send(upload, {
+      type: 'intent-i1:done',
+      document: { _id: 'file-1', name: 'report.pdf', dir_id: 'd', size: 1044 }
+    })
+
+    await waitFor(() => {
+      expect(server.emails.find(email => email.id === 'e1')?.keywords).toEqual({
+        savedtodrive: true
+      })
+    })
+    expect(
+      screen.getByRole('button', { name: 'See in Drive report.pdf' })
+    ).toBeVisible()
+    expect(lookups).toEqual([])
+  })
+
+  it('does not mark the email when no file was saved', async () => {
+    const { server } = renderList([REPORT])
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
+    )
+    const upload = await frameOf('i1')
+    ready(upload, 'i1')
+    send(upload, { type: 'intent-i1:error', error: { message: 'Oops' } })
+
+    await expectToast('Could not confirm that the file was saved')
+    expect(server.emails.find(email => email.id === 'e1')?.keywords).toEqual({})
+  })
+
   it('saves the attachment of no email without a reference', async () => {
     renderList([REPORT], true, false, null)
 
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Save to my Drive report.pdf' })
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
     )
     const upload = await frameOf('i1')
 

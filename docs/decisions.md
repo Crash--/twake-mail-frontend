@@ -353,3 +353,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), Paseo, 2026-11-30
 - Why: users read the counter clockwise arrow as the wrong way round; a refresh turns clockwise, as in Material.
 - Scope: desktop and mobile, the toolbar above the lists.
+
+## 2026-12-01, [Product] Drive is asked about the saved attachments only for the emails marked as having some
+
+- Decision: once an attachment is saved to Twake Drive, Mail puts the `savedtodrive` keyword on its email (`Email/set`). Opening an email asks Drive which attachments are saved (the LOOKUP intent, in a hidden frame) only when the email has that keyword; any other email loads no Drive frame. Drive stays the source of truth: a file gone or in the trash makes its attachment "Save to my Drive" again, and the keyword stays. This replaces "it will come from the references Drive puts on the file" of the 2026-11-26 entry "A file saved to Drive is not saved again" for when Drive is asked.
+- Decided by: chibenwa, 2026-12-01
+- Why: asking Drive for every email with attachments loads a Drive frame and a token exchange each time, for a few emails ever saved.
+- Scope: desktop and mobile, the attachments of an email. Files saved before this change, or when the keyword could not be set (an email the user cannot change), show "Save to my Drive" again.

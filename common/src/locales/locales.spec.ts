@@ -73,4 +73,18 @@ describe('locales', () => {
       dictionary.settings.title
     )
   })
+
+  // The Outbox folder link and the sign-out action must not share a name
+  it.each([
+    ['en', en],
+    ['fr', fr],
+    ['ru', ru],
+    ['vi', vi],
+    ['it', italian],
+    ['de', de],
+    ['mn', mn],
+    ['es', es]
+  ])('%s names the Outbox apart from Sign out', (_lang, dictionary) => {
+    expect(dictionary.mailbox.roles.outbox).not.toBe(dictionary.topbar.logout)
+  })
 })

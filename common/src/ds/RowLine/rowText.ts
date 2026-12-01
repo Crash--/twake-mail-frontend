@@ -3,8 +3,8 @@ export const ROW_MUTED_COLOR = 'text.secondary'
 
 /**
  * The sender, subject and preview of a mail list row: twake-mui's `body3`
- * (Inter 14 / 18.4, 0.25 letter spacing) in `text.primary`, its Semi Bold
- * twin `subtitle2` when `isStrong` (an unread email)
+ * (Inter 14 / 18.4, 0.25 letter spacing) in `ROW_MUTED_COLOR`, its Semi Bold
+ * twin `subtitle2` in `text.primary` when `isStrong` (an unread email)
  */
 export function rowTextSx(isStrong: boolean): {
   typography: string
@@ -12,7 +12,7 @@ export function rowTextSx(isStrong: boolean): {
 } {
   return {
     typography: isStrong ? 'subtitle2' : 'body3',
-    color: 'text.primary'
+    color: isStrong ? 'text.primary' : ROW_MUTED_COLOR
   }
 }
 

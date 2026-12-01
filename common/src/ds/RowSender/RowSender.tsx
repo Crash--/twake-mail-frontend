@@ -27,7 +27,7 @@ export interface RowSenderProps {
   children: ReactNode
   /** After the name, never cut (the number of messages of a conversation) */
   trailing?: ReactNode
-  /** The row stands out (unread): the name is Semi Bold and black */
+  /** The row stands out (unread): the name is Semi Bold and black, not grey */
   isStrong?: boolean
   /** On the name */
   'data-testid'?: string

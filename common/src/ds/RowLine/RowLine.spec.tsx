@@ -63,6 +63,28 @@ describe('RowLine', () => {
     expect(screen.getByTestId('title').parentElement?.nextSibling).toBe(null)
   })
 
+  it('mutes the title of a read row, not what the row holds besides it', () => {
+    renderDs(
+      <>
+        <RowLine
+          start={<span data-testid="unread-chip">Chip</span>}
+          primary={<span data-testid="unread-title">Subject</span>}
+          isStrong
+        />
+        <RowLine
+          start={<span data-testid="read-chip">Chip</span>}
+          primary={<span data-testid="read-title">Subject</span>}
+        />
+      </>
+    )
+    const colour = (id: string): string =>
+      getComputedStyle(screen.getByTestId(id)).color
+
+    expect(colour('read-title')).not.toBe(colour('unread-title'))
+    expect(colour('read-chip')).toBe(colour('unread-title'))
+    expect(colour('unread-chip')).toBe(colour('unread-title'))
+  })
+
   it('writes the title in Semi Bold and the preview in Medium when strong', () => {
     renderDs(
       <RowLine

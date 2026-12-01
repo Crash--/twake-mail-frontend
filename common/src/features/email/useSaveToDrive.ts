@@ -30,6 +30,9 @@ import { useI18n } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
+import { SAVED_TO_DRIVE } from './keywords'
+import { emailKeys, type EmailDetail } from './queries'
+
 /** An attachment to save: its blob, the name Drive gives it, its bytes */
 export interface DriveSaveRequest {
   blobId: string
@@ -67,13 +70,17 @@ export interface SaveToDrive {
  * server. A toast tells it, with "Organize" opening the MOVE intent.
  * Drive references the file from the attachment and tells, through its
  * LOOKUP intent, which attachments are saved: in every client, until the
- * file is gone or in the trash. A saved file is not sent again.
+ * file is gone or in the trash. A saved file is not sent again. The email
+ * then gets the `savedtodrive` keyword, and Drive is asked only for
+ * the emails that carry it: opening any other email loads no Drive frame.
  */
 export function useSaveToDrive(
   /** The email of the attachments, null when they belong to none */
   emailId: string | null,
   /** The blobs of the attachments that can be saved */
-  blobIds: readonly string[]
+  blobIds: readonly string[],
+  /** The email has the `savedtodrive` keyword */
+  isSavedToDrive: boolean
 ): SaveToDrive {
   const { t } = useI18n()
   const { notify } = useNotify()
@@ -104,6 +111,7 @@ export function useSaveToDrive(
       endpoint !== null &&
       container !== null &&
       emailId !== null &&
+      isSavedToDrive &&
       blobIds.length > 0
   })
   const saved = useMemo(
@@ -155,6 +163,43 @@ export function useSaveToDrive(
       })
     },
     [move, colorScheme, notify, t]
+  )
+
+  // Without the keyword, the saved files of the email stay unknown once it
+  // is closed: Drive is not asked
+  const markDriveAttachment = useCallback(
+    (id: string): void => {
+      queryClient.setQueryData<EmailDetail | null>(
+        emailKeys.detail(accountId, id),
+        current =>
+          current
+            ? {
+                ...current,
+                keywords: { ...current.keywords, [SAVED_TO_DRIVE]: true }
+              }
+            : current
+      )
+      client
+        .call('Email/set', {
+          accountId,
+          update: { [id]: { [`keywords/${SAVED_TO_DRIVE}`]: true } }
+        })
+        .then(result => {
+          if (result.updated?.[id] === undefined) {
+            console.warn(
+              '[drive] The email was not marked as having files in Drive',
+              result.notUpdated?.[id]
+            )
+          }
+        })
+        .catch((error: unknown) => {
+          console.warn(
+            '[drive] The email was not marked as having files in Drive',
+            error
+          )
+        })
+    },
+    [client, accountId, queryClient]
   )
 
   const run = useCallback(async (): Promise<void> => {
@@ -234,6 +279,9 @@ export function useSaveToDrive(
         .invalidateQueries({ queryKey: savedKey })
         .catch(() => undefined)
     }
+    if (stored.length > 0 && emailId !== null && !isSavedToDrive) {
+      markDriveAttachment(emailId)
+    }
     if (stored.length > 0) {
       notify({
         message:
@@ -264,6 +312,8 @@ export function useSaveToDrive(
     accountId,
     emailId,
     emailKey,
+    isSavedToDrive,
+    markDriveAttachment,
     queryClient,
     notify,
     organize,

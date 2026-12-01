@@ -49,6 +49,11 @@ export interface AttachmentListProps {
   attachments: readonly EmailBodyPart[]
   /** The email they belong to: "Download all" zips its attachments */
   emailId?: string
+  /**
+   * The email has the `savedtodrive` keyword: only then is Drive
+   * asked which attachments are saved
+   */
+  isSavedToDrive?: boolean
 }
 
 /**
@@ -60,7 +65,8 @@ export interface AttachmentListProps {
  */
 export function AttachmentList({
   attachments,
-  emailId
+  emailId,
+  isSavedToDrive = false
 }: AttachmentListProps): ReactElement | null {
   const { t, lang } = useI18n()
   const client = useJmapClient()
@@ -86,7 +92,8 @@ export function AttachmentList({
     restoreFocus
   } = useSaveToDrive(
     emailId ?? null,
-    attachments.flatMap(part => (part.blobId ? [part.blobId] : []))
+    attachments.flatMap(part => (part.blobId ? [part.blobId] : [])),
+    isSavedToDrive
   )
   // The toast that opened "Organize" is gone once it closes: the focus goes
   // back to the save button

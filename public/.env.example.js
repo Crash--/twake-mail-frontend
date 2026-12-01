@@ -122,6 +122,12 @@ var TDRIVE_ENABLED = false
 // Twake Drive is installed. Off when unset.
 var SAVE_TO_DRIVE_ENABLED = false
 
+// With SAVE_TO_DRIVE_ENABLED, "See in Drive" on a saved attachment opens
+// the file in the Drive viewer, inside Mail (the OPEN intent of Twake
+// Drive), instead of a new tab. Needs a Twake Drive that serves that intent.
+// Off when unset.
+var DRIVE_VIEWER_ENABLED = false
+
 // "New version available": a tab reads /version.json (written by the image)
 // every 10 minutes and on focus, and offers a reload once it names another
 // build than the one running. Off when unset.

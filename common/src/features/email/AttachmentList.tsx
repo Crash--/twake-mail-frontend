@@ -88,6 +88,7 @@ export function AttachmentList({
     openSaved,
     frameContainerRef: setDriveFrameContainer,
     move,
+    viewer,
     retryOrganize,
     restoreFocus
   } = useSaveToDrive(
@@ -373,6 +374,23 @@ export function AttachmentList({
             }
             data-testid="drive-move-dialog"
             frameTestId="drive-move-frame"
+          />
+          <FramedDialog
+            open={viewer.state.status !== 'closed'}
+            title={t('composer.drive.title')}
+            frameContainerRef={viewer.frameContainerRef}
+            isReady={viewer.state.status === 'open' && viewer.state.isReady}
+            loadingLabel={t('composer.drive.loading')}
+            closeLabel={t('common.close')}
+            onClose={viewer.close}
+            fullScreen
+            message={
+              viewer.state.status === 'failed' ? (
+                <Typography>{t('composer.drive.error')}</Typography>
+              ) : undefined
+            }
+            data-testid="drive-viewer-dialog"
+            frameTestId="drive-viewer-frame"
           />
         </>
       ) : null}

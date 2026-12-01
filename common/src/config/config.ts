@@ -93,6 +93,11 @@ export interface AppConfig {
    */
   saveToDriveEnabled: boolean
   /**
+   * "See in Drive" on a saved attachment opens the Drive viewer in Mail
+   * (`DRIVE_VIEWER_ENABLED`, the OPEN intent of Drive) instead of a tab
+   */
+  driveViewerEnabled: boolean
+  /**
    * Off the Workplace, the apps grid lists the apps of
    * `app_dashboard.json` (`APP_GRID_AVAILABLE=supported`, as tmail-flutter web)
    */
@@ -147,6 +152,7 @@ export type RuntimeConfigKey =
   | 'SENTRY_FEEDBACK_ENABLED'
   | 'TDRIVE_ENABLED'
   | 'SAVE_TO_DRIVE_ENABLED'
+  | 'DRIVE_VIEWER_ENABLED'
   | 'NEW_VERSION_CHECK_ENABLED'
   | 'RELEASE_NOTES_URL'
   | 'APP_VERSION'
@@ -451,6 +457,7 @@ export function resolveConfig(
         toBoolean(source.COZY_INTEGRATION),
       tdriveEnabled: toBoolean(source.TDRIVE_ENABLED),
       saveToDriveEnabled: toBoolean(source.SAVE_TO_DRIVE_ENABLED),
+      driveViewerEnabled: toBoolean(source.DRIVE_VIEWER_ENABLED),
       appGridAvailable: source.APP_GRID_AVAILABLE === 'supported',
       newVersionCheckEnabled: toBoolean(source.NEW_VERSION_CHECK_ENABLED),
       releaseNotesUrl: resolveReleaseNotesUrl(source, warn),

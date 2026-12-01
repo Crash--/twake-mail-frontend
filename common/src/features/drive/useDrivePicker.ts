@@ -89,9 +89,9 @@ export interface DrivePicker {
   close: () => void
 }
 
-/** A Drive intent shown in a dialog: PICK files, MOVE files */
+/** A Drive intent shown in a dialog: PICK files, MOVE files, OPEN a file */
 export interface DriveIntentRequest {
-  action: 'PICK' | 'MOVE'
+  action: 'PICK' | 'MOVE' | 'OPEN'
   data: Record<string, unknown>
   /** What the service ends with; not called when it is cancelled */
   onDocument: (document: unknown) => void

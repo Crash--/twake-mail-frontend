@@ -51,8 +51,13 @@ export interface SaveToDrive {
   statusOf: (blobId: string) => DriveSaveStatus
   /** Saves the files not saved yet, one after the other */
   save: (files: readonly DriveSaveRequest[]) => void
-  /** Opens the saved file in Drive, in a new tab */
+  /**
+   * Opens the saved file in the Drive viewer, in `viewer`
+   * (`DRIVE_VIEWER_ENABLED`), or else in Drive in a new tab
+   */
   openSaved: (blobId: string) => void
+  /** The Drive viewer: the OPEN intent of Drive, in a dialog */
+  viewer: DriveIntentDialog
   /** Gets the hidden box the frames of the uploads go in */
   frameContainerRef: (element: HTMLElement | null) => void
   /** "Organize": the MOVE intent of Drive, in a dialog */
@@ -86,12 +91,16 @@ export function useSaveToDrive(
   const { notify } = useNotify()
   const client = useJmapClient()
   const { session, accountId } = useJmapSession()
-  const isEnabled = useAppConfig()?.saveToDriveEnabled === true
+  const config = useAppConfig()
+  const isEnabled = config?.saveToDriveEnabled === true
+  const isViewerEnabled = config?.driveViewerEnabled === true
   const driveSdk = useDriveSdk()
   const sdk = isEnabled ? driveSdk : null
   const { colorScheme = 'light' } = useColorScheme()
   const endpoint = getBlobAccessEndpoint(session, accountId)
   const move = useDriveIntentDialog(sdk, t('email.drive.moveFrameTitle'))
+  const viewer = useDriveIntentDialog(sdk, t('composer.drive.title'))
+  const { open: openViewer } = viewer
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set())
   const queryClient = useQueryClient()
   const [container, setContainer] = useState<HTMLElement | null>(null)
@@ -358,6 +367,15 @@ export function useSaveToDrive(
     (blobId: string): void => {
       const fileId = saved.get(blobId)
       if (sdk === null || fileId === undefined) return
+      if (isViewerEnabled) {
+        // The viewer ends with nothing: closing it is all
+        openViewer({
+          action: 'OPEN',
+          data: { id: fileId },
+          onDocument: () => undefined
+        })
+        return
+      }
       sdk
         .getAppURL('drive', `#/file/${encodeURIComponent(fileId)}`)
         .then(url => {
@@ -367,7 +385,7 @@ export function useSaveToDrive(
           console.warn('[drive] Cannot open the saved file', error)
         })
     },
-    [sdk, saved]
+    [sdk, saved, isViewerEnabled, openViewer]
   )
 
   const statusOf = useCallback(
@@ -392,6 +410,7 @@ export function useSaveToDrive(
     openSaved,
     frameContainerRef: setContainer,
     move,
+    viewer,
     retryOrganize,
     restoreFocus
   }

@@ -81,7 +81,7 @@ export function RecipientInput({
   const hasRules = LINAGORA_CAPABILITIES.filter in session.capabilities
   const { contacts, loadMore } = useContactSuggestions(inputValue)
   // As twake-mui's MemberAutocomplete: the recipients of this field are not
-  // suggested again
+  // suggested again, and a typed address already there lists nothing
   const suggestions = useMemo(
     () =>
       withTypedAddressFirst(
@@ -94,8 +94,9 @@ export function RecipientInput({
           }
         }),
         inputValue,
-        email => ({ id: email, label: email })
-      ).filter(suggestion => !hasRecipient(recipients, suggestion.id)),
+        email => ({ id: email, label: email }),
+        email => hasRecipient(recipients, email)
+      ),
     [contacts, recipients, inputValue]
   )
 

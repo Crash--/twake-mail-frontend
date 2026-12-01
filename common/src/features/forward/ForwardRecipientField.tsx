@@ -97,8 +97,9 @@ export function ForwardRecipientField({
         }
       }),
       inputValue,
-      email => ({ id: email, label: email })
-    ).filter(suggestion => !isAdded(suggestion.id))
+      email => ({ id: email, label: email }),
+      isAdded
+    )
   }, [contacts, values, forwards, inputValue])
 
   /** The tag taken back into the input, and where it stood */

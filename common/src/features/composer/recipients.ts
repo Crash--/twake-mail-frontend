@@ -208,21 +208,31 @@ export function uniqueByAddress<Item>(
  * left from a shorter text while the lookup waits. The matching contact
  * moves first, or `typedSuggestion` makes one for the address. Without
  * suggestions nothing is listed: Enter commits the text.
+ *
+ * `isExcluded` drops the addresses the field must not suggest (already
+ * added…). When the typed complete address is one of them, nothing is
+ * listed (#1229): Enter then acts on the typed text, never on a leftover
+ * suggestion for another address.
  */
 export function withTypedAddressFirst<Suggestion extends { id: string }>(
   allSuggestions: readonly Suggestion[],
   typed: string,
-  typedSuggestion: (email: string) => Suggestion
+  typedSuggestion: (email: string) => Suggestion,
+  isExcluded: (email: string) => boolean = () => false
 ): Suggestion[] {
   const suggestions = uniqueByAddress(
     allSuggestions,
     suggestion => suggestion.id
   )
   const email = typed.trim()
-  if (suggestions.length === 0 || !isValidEmail(email)) return suggestions
+  const isComplete = isValidEmail(email)
+  if (isComplete && isExcluded(email)) return []
+  const kept = (list: Suggestion[]): Suggestion[] =>
+    list.filter(suggestion => !isExcluded(suggestion.id))
+  if (suggestions.length === 0 || !isComplete) return kept(suggestions)
   const match = suggestions.find(suggestion => sameEmail(suggestion.id, email))
   const others = suggestions.filter(suggestion => suggestion !== match)
-  return [match ?? typedSuggestion(email), ...others]
+  return kept([match ?? typedSuggestion(email), ...others])
 }
 
 /** Whether `email` is one of `recipients` */

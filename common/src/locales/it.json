@@ -631,7 +631,7 @@
     "showingResultsFor": "Mostriamo i risultati per:",
     "recent": "Recente",
     "filters": {
-      "hasAttachment": "Con attaccamento",
+      "hasAttachment": "Con allegati",
       "fromMe": "Da me",
       "starred": "Preferito",
       "unread": "Non letto",
@@ -1407,7 +1407,7 @@
     },
     "recipients": "Destinatari",
     "sender": "Mittente",
-    "hasAttachment": "Con attaccamento",
+    "hasAttachment": "Con allegati",
     "restore": "Ripristina",
     "subjectPlaceholder": "Inserisci parole chiave dell'oggetto...",
     "addressPlaceholder": "Aggiungi un indirizzo email",

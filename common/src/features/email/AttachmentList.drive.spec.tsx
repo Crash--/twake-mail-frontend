@@ -28,14 +28,18 @@ const BLOB_ACCESS = 'com:linagora:params:jmap:unauthenticated:blob:access'
 const ENDPOINT =
   'https://jmap.example.com/unauthenticatedDownload/{accountId}/{blobId}?token={token}'
 
-function makeConfig(isSaveToDriveEnabled: boolean): AppConfig {
+function makeConfig(
+  isSaveToDriveEnabled: boolean,
+  isDriveViewerEnabled: boolean
+): AppConfig {
   const result = resolveConfig(
     {
       SERVER_URL: 'https://jmap.example.com',
       AUTH_MODE: 'basic',
       WORKPLACE_FQDN_FALLBACK: '{localpart}.twake.example.com',
       TDRIVE_ENABLED: true,
-      SAVE_TO_DRIVE_ENABLED: isSaveToDriveEnabled
+      SAVE_TO_DRIVE_ENABLED: isSaveToDriveEnabled,
+      DRIVE_VIEWER_ENABLED: isDriveViewerEnabled
     },
     'https://mail.example.com'
   )
@@ -195,7 +199,8 @@ function renderList(
   refusesTokens = false,
   emailId: string | null = 'e1',
   isSaveToDriveEnabled = true,
-  isSavedToDrive = false
+  isSavedToDrive = false,
+  isDriveViewerEnabled = false
 ): { tokens: string[]; server: FakeJmapServer } {
   const server = makeFakeJmapServer({
     emails: [makeEmail({ id: 'e1' })],
@@ -234,7 +239,7 @@ function renderList(
     {
       withJmapSession: true,
       jmapServer: server,
-      config: makeConfig(isSaveToDriveEnabled),
+      config: makeConfig(isSaveToDriveEnabled, isDriveViewerEnabled),
       authService: makeFakeOidcAuthService({
         status: 'authenticated',
         user: {
@@ -536,6 +541,36 @@ describe('AttachmentList, save to Drive', () => {
     expect(
       screen.getByRole('button', { name: 'Save to my Drive report.pdf' })
     ).toBeVisible()
+  })
+
+  it('opens a saved file in the Drive viewer, in Mail, with DRIVE_VIEWER_ENABLED', async () => {
+    const open = jest.spyOn(window, 'open').mockReturnValue(null)
+    renderList([REPORT], true, false, 'e1', true, true, true)
+    const lookup = await frameOf('l1')
+    ready(lookup, 'l1')
+    send(lookup, {
+      type: 'intent-l1:done',
+      document: {
+        files: { [`${FAKE_ACCOUNT_ID}:e1:b1`]: { fileId: 'file-9' } }
+      }
+    })
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'See in Drive report.pdf' })
+    )
+
+    const viewer = await frameOf('i1')
+    expect(intentActions).toEqual(['OPEN'])
+    expect(ready(viewer, 'i1')).toHaveBeenCalledWith({ id: 'file-9' }, DRIVE)
+    expect(screen.getByTestId('drive-viewer-dialog')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeVisible()
+    expect(open).not.toHaveBeenCalled()
+
+    // Drive ends the intent when its viewer closes
+    send(viewer, { type: 'intent-i1:done' })
+    await waitFor(() => {
+      expect(screen.queryByTestId('drive-viewer-dialog')).toBe(null)
+    })
   })
 
   it('asks Drive in one intent which attachments are saved', async () => {

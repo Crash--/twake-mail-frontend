@@ -367,3 +367,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), Paseo, 2026-12-01
 - Why: with the weight alone, a read row and an unread one had the same colour (a 1:1 ratio between them) and were hard to tell apart at a glance; tmail-flutter greys its read rows too.
 - Scope: desktop and mobile, the rows of the email lists (wide, beside an open email, compact). The collapsed messages of a conversation keep their rule of 2026-11-23.
+
+## 2026-12-01, [Infra] "See in Drive" opens the Drive viewer behind DRIVE_VIEWER_ENABLED
+
+- Decision: with `DRIVE_VIEWER_ENABLED = true` (Helm chart: `config.driveViewer.enabled`), off by default, "See in Drive" on a saved attachment opens the file in the Drive viewer inside Mail, full window, through the `OPEN` intent of Drive, with its own close button and Escape; off, it opens Drive in a new tab.
+- Decided by: Crash-- (CTO), Paseo, 2026-12-01
+- Why: the user stays in Mail; a Drive that does not serve `OPEN` yet shows an empty frame, so each environment turns it on with a Drive that does.
+- Scope: deployment, the attachments of an email.

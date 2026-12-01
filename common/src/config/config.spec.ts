@@ -66,6 +66,7 @@ describe('resolveConfig', () => {
         workplaceEmbedding: false,
         tdriveEnabled: false,
         saveToDriveEnabled: false,
+        driveViewerEnabled: false,
         appGridAvailable: false,
         newVersionCheckEnabled: false,
         appVersion: 'dev'
@@ -156,6 +157,12 @@ describe('resolveConfig', () => {
     expect(
       resolveConfig({ ...OIDC_SOURCE, SAVE_TO_DRIVE_ENABLED: 'true' }, ORIGIN)
     ).toMatchObject({ value: { saveToDriveEnabled: true } })
+  })
+
+  it('opens saved files in the Drive viewer with DRIVE_VIEWER_ENABLED', () => {
+    expect(
+      resolveConfig({ ...OIDC_SOURCE, DRIVE_VIEWER_ENABLED: 'true' }, ORIGIN)
+    ).toMatchObject({ value: { driveViewerEnabled: true } })
   })
 
   it('accepts the basic mode without any SSO setting', () => {

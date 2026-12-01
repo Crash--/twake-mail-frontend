@@ -111,6 +111,15 @@ const VIEW_OVERLAY_SX = {
 
 const CLOSE_SX = { position: 'absolute', top: 8, right: 8, zIndex: 1 } as const
 
+/** Above the frame of a full window dialog, so that the close button covers nothing of the page */
+const BAR_SX = {
+  display: 'flex',
+  justifyContent: 'flex-end',
+  p: 0.5,
+  borderBottom: 1,
+  borderColor: 'divider'
+} as const
+
 export interface FramedDialogProps {
   open: boolean
   /** Name of the dialog for screen readers; the framed page shows its own header */
@@ -145,6 +154,11 @@ export interface FramedDialogProps {
    * inserted) instead of back to what opened the dialog
    */
   disableRestoreFocus?: boolean
+  /**
+   * The whole window, the close button always shown in a bar above the
+   * frame: for a page with buttons where the close button would go (a viewer)
+   */
+  fullScreen?: boolean
   'data-testid'?: string
   /** Test id of the box the frame goes in */
   frameTestId?: string
@@ -155,9 +169,9 @@ export interface FramedDialogProps {
  * indicator (`aria-busy`) until `isReady`, then the focus in the frame;
  * Escape (outside the frame) and the close button close it and give the
  * focus back to what opened it. Named by `title` (visually hidden: the
- * framed page has its own header). Full screen on phones; elsewhere
- * centred, at the size the framed page asks for (900 × 800 by default),
- * never larger than the screen.
+ * framed page has its own header). Full screen on phones and with
+ * `fullScreen`; elsewhere centred, at the size the framed page asks for
+ * (900 × 800 by default), never larger than the screen.
  */
 export function FramedDialog({
   open,
@@ -171,11 +185,12 @@ export function FramedDialog({
   message,
   loadingView,
   disableRestoreFocus = false,
+  fullScreen = false,
   'data-testid': testId,
   frameTestId
 }: FramedDialogProps): ReactElement {
   const titleId = useId()
-  const isPhone = useScreenSize() === 'mobile'
+  const isFullWindow = useScreenSize() === 'mobile' || fullScreen
   const [container, setContainer] = useState<HTMLElement | null>(null)
   const containerRef = useCallback(
     (element: HTMLElement | null): void => {
@@ -196,13 +211,13 @@ export function FramedDialog({
       open={open}
       onClose={onClose}
       size="full"
-      fullScreen={isPhone}
+      fullScreen={isFullWindow}
       maxWidth={false}
       aria-labelledby={titleId}
       disableRestoreFocus={disableRestoreFocus}
       slotProps={{
         paper: {
-          sx: isPhone ? PHONE_PAPER_SX : PAPER_SX
+          sx: isFullWindow ? PHONE_PAPER_SX : PAPER_SX
         }
       }}
       data-testid={testId}
@@ -210,9 +225,18 @@ export function FramedDialog({
       <h2 id={titleId} className="u-visuallyhidden">
         {title}
       </h2>
+      {fullScreen ? (
+        <Box sx={BAR_SX}>
+          <Tooltip title={closeLabel}>
+            <IconButton aria-label={closeLabel} onClick={onClose}>
+              <Icon icon={Cross} aria-hidden="true" />
+            </IconButton>
+          </Tooltip>
+        </Box>
+      ) : null}
       <Box
         ref={containerRef}
-        sx={isPhone ? PHONE_FRAME_SX : FRAME_SX}
+        sx={isFullWindow ? PHONE_FRAME_SX : FRAME_SX}
         aria-busy={isLoading}
         data-testid={frameTestId}
       >
@@ -235,7 +259,7 @@ export function FramedDialog({
             </Box>
           )
         ) : null}
-        {showCloseButton || !isReady || hasMessage ? (
+        {!fullScreen && (showCloseButton || !isReady || hasMessage) ? (
           <Tooltip title={closeLabel}>
             <IconButton aria-label={closeLabel} onClick={onClose} sx={CLOSE_SX}>
               <Icon icon={Cross} aria-hidden="true" />

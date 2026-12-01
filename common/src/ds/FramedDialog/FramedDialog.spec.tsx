@@ -18,10 +18,12 @@ function startFrame(container: HTMLElement | null): void {
 /** The framed page says it is ready: a `frame-ready` event of the test */
 function Harness({
   isReadyAtOnce,
-  showCloseButton
+  showCloseButton,
+  fullScreen
 }: {
   isReadyAtOnce: boolean
   showCloseButton?: boolean
+  fullScreen?: boolean
 }): ReactElement {
   const [isOpen, setIsOpen] = useState(false)
   const [isReady, setIsReady] = useState(isReadyAtOnce)
@@ -49,6 +51,7 @@ function Harness({
         closeLabel="Close"
         onClose={() => setIsOpen(false)}
         showCloseButton={showCloseButton}
+        fullScreen={fullScreen}
       />
     </>
   )
@@ -111,5 +114,23 @@ describe('FramedDialog', () => {
       expect(screen.queryByRole('dialog')).toBe(null)
     })
     expect(opener).toHaveFocus()
+  })
+
+  it('keeps its close button above the frame in full window, once the page is ready', async () => {
+    renderDs(
+      <Harness isReadyAtOnce={false} showCloseButton={false} fullScreen />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Pick files' }))
+
+    act(() => {
+      window.dispatchEvent(new Event('frame-ready'))
+    })
+    const close = screen.getByRole('button', { name: 'Close' })
+    expect(screen.getByTestId('picker-frame')).not.toContainElement(close)
+
+    await userEvent.click(close)
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBe(null)
+    })
   })
 })

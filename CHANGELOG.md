@@ -6,10 +6,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-01
+
+New settings since 0.18.2: `SAVE_TO_DRIVE_ENABLED`
+(`config.saveToDrive.enabled` in the chart) and `DRIVE_VIEWER_ENABLED`
+(`config.driveViewer.enabled`), both off by default. Unset, nothing changes.
+tmail-backend sends its JSON uncompressed: the shipped proxies gzip it, and
+an ingress in front of Mail should too.
+
+### Added
+
+- With `SAVE_TO_DRIVE_ENABLED`, "Save to my Drive" on an attachment and
+  "Save all to Drive" store the files in Twake Drive, server to server, and a
+  saved attachment offers "See in Drive". They need `TDRIVE_ENABLED`, the
+  download tokens of the mail server and Drive on the Workplace.
+- With `DRIVE_VIEWER_ENABLED` as well, "See in Drive" opens the file in the
+  Drive viewer inside Mail.
+
 ### Changed
 
 - The switch that keeps the email list beside the open email in Settings >
   Preferences is named "Reading pane".
+- The sender, subject and date of a read email are grey in the list.
+- The refresh of the list toolbar turns clockwise.
+- Without push from the server, the lists read its states every 5 minutes
+  and when the page comes back to the front.
+- The list, the search, the conversations and the folder actions send fewer
+  JMAP requests, and every request has a deadline.
+
+### Fixed
+
+- In Twake Space, the recipient suggestions open whole under the field.
+- A newsletter button of a fixed height keeps all its text.
+- A read receipt request no longer writes a Return-Path.
+- An inline image is never given a document type.
+- The recipient suggestions list nothing once the typed address is added.
+- The list loads its next page only after a scroll, with its progress in the
+  table footer, and a loading screen shows while the app downloads.
+- Italian names the attachment filter "Con allegati", and Mongolian names the
+  Outbox apart from Sign out.
 
 ## [0.18.2] - 2026-11-27
 

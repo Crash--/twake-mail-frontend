@@ -1109,3 +1109,23 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
   - Spec: `tests/reading-view.spec.ts`.
 - [ ] `SHM-01` A folder another user shares (`Mailbox/set` `sharedWith`, namespace `Delegated[<owner>]`) shows in an "Other users" category below the team mailboxes, with the address of its owner, shown although the user is not subscribed to it; it opens and lists its emails, which have neither Archive nor Spam, and its menu offers neither move, rename, hide, delete nor filter. axe. CI to confirm. — web app only (issue #714), no Patrol test
   - Spec: `tests/shared-mailboxes.spec.ts`.
+- [x] `DR-01` Without the `dr` label, an email carrying the restricted distribution header keeps Forward and shows no banner, and the composer offers no "Restricted distribution". — anfsi#69, web app only
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-02` "Restricted distribution" in the More menu of the composer: toast, chip, checked item (axe); the email reaches the recipient with the `dr` keyword and the `X-Twake-Restricted-Distribution` header, and the Sent copy has the label. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-03` The option turned on then off sends an ordinary email: no chip, no keyword, no header. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-04` A restricted email received: the label in its row, the banner, Reply but no Forward, and its More menu without Forward, Print nor Edit as new (Download as EML stays); axe. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-05` A restricted email: its context menu has no Forward nor Edit as new, and the `f` shortcut opens no composer. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-06` The `dr` label cannot be taken off (no remove button on its chip), is not offered in "Label as" (on a restricted or an ordinary email), and has no actions in the sidebar. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-07` Reply all to a restricted email: the chip says it is required, the option is checked and disabled (clicked, it stays on), no Print nor Save as template, no recipient input nor Bcc button, a recipient can be removed; the answer reaches the sender restricted, and not the recipient removed; axe. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-08` A saved draft of an answer to a restricted email has the keyword and the header, and reopened from Drafts keeps the required chip, no recipient input and the disabled option. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-09` A restricted email to a user of the platform and an address outside it: the user gets it with the label, the sender gets a bounce saying it cannot be sent outside the platform. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-10` A conversation with an ordinary message and a restricted answer: the banner on the restricted one only, Forward in the menu of the ordinary one only; axe. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.

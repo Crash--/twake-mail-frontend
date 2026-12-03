@@ -892,6 +892,11 @@
         "inbox": "Posta in arrivo",
         "smartFeatures": "Funzioni intelligenti",
         "writing": "Scrittura"
+      },
+      "otherApps": {
+        "title": "Usa la tua posta in altre app",
+        "description": "Leggi e invia le tue email con Apple Mail, Outlook o Thunderbird sul telefono o sul computer.",
+        "connect": "Collega un'app"
       }
     },
     "backToMail": "Torna alla posta",

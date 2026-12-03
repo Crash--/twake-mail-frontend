@@ -892,6 +892,11 @@
         "inbox": "Hộp thư đến",
         "smartFeatures": "Tính năng thông minh",
         "writing": "Soạn thư"
+      },
+      "otherApps": {
+        "title": "Dùng thư của bạn trong ứng dụng khác",
+        "description": "Đọc và gửi email bằng Apple Mail, Outlook hoặc Thunderbird trên điện thoại hoặc máy tính.",
+        "connect": "Kết nối ứng dụng"
       }
     },
     "backToMail": "Quay lại hộp thư",

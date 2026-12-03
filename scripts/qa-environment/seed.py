@@ -6,6 +6,9 @@ Every account is <uid>@example.com with the uid as password. bob also gets a quo
 bob-guests team mailbox (shared with alice), the mailbox of alice delegated to him (James delegation:
 one delegated mailbox and one team mailbox in his mailbox switcher), the emails of e2e/fixtures/eml
 in his Inbox, and a conversation with alice.
+
+Every account also gets the read-only `dr` label, which turns restricted distribution on
+(docs/restricted-distribution.md), and alice sends bob and charlotte a restricted email.
 """
 
 import argparse
@@ -18,6 +21,12 @@ import urllib.error
 import urllib.request
 
 DOMAIN = "example.com"
+# Restricted distribution: the keyword of the label that turns it on, and the header of a
+# restricted email, which the server turns into that keyword (e2e/docker/james/mailetcontainer.xml)
+RESTRICTED_KEYWORD = "dr"
+RESTRICTED_HEADER = "X-Twake-Restricted-Distribution"
+RESTRICTED_LABEL = {"displayName": "Diffusion restreinte", "color": "#E53935",
+                    "description": "Ni transfert ni impression"}
 USING = [
     "urn:ietf:params:jmap:core",
     "urn:ietf:params:jmap:mail",
@@ -91,7 +100,7 @@ class Jmap:
             "c0",
         ]])
 
-    def send(self, to, subject, text, in_reply_to=None):
+    def send(self, to, subject, text, in_reply_to=None, restricted=False):
         mailboxes = self.mailboxes()
         identity = self.call([["Identity/get", {"accountId": self.account}, "c0"]])[0][1]["list"][0]
         email = {
@@ -103,6 +112,9 @@ class Jmap:
             "bodyValues": {"text": {"value": text}},
             "textBody": [{"partId": "text", "type": "text/plain"}],
         }
+        if restricted:
+            email["keywords"][RESTRICTED_KEYWORD] = True
+            email[f"header:{RESTRICTED_HEADER}:asText"] = "true"
         if in_reply_to is not None:
             email["header:In-Reply-To:asMessageIds"] = [in_reply_to]
             email["header:References:asMessageIds"] = [in_reply_to]
@@ -148,6 +160,23 @@ class Jmap:
         sys.exit(f"'{subject}' never reached the Inbox of {self.auth[0]}")
 
 
+def provision_restricted_label(base, uid):
+    """The read-only `dr` label, as the LabelProvisionner listener would create it"""
+    path = f"/users/{uid}@{DOMAIN}/labels"
+    status, content = http("GET", base + path)
+    if status != 200:
+        sys.exit(f"WebAdmin GET {path}: HTTP {status}")
+    if any(label["keyword"].lower() == RESTRICTED_KEYWORD for label in json.loads(content)):
+        return
+    status, content = http("POST", base + path,
+                           json.dumps({**RESTRICTED_LABEL, "keyword": RESTRICTED_KEYWORD}).encode(),
+                           {"Content-Type": "application/json"})
+    if status != 201:
+        sys.exit(f"WebAdmin POST {path}: HTTP {status} {content.decode(errors='replace')}")
+    label_id = json.loads(content)["id"]
+    webadmin(base, "PATCH", f"{path}/{label_id}", {**RESTRICTED_LABEL, "readOnly": True})
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--webadmin", required=True)
@@ -169,6 +198,7 @@ def main():
         contact = {"emailAddress": f"{uid}@{DOMAIN}", "firstname": uid.capitalize(), "surname": "QA"}
         http("POST", f"{args.webadmin}/domains/{DOMAIN}/contacts", json.dumps(contact).encode(),
              {"Content-Type": "application/json"})
+        provision_restricted_label(args.webadmin, uid)
         print(f"    {uid}@{DOMAIN} / {uid}")
     if "bob" not in fresh:
         return
@@ -191,7 +221,11 @@ def main():
     message_id = bob.wait_for("Team lunch on Friday")
     bob.send([f"alice@{DOMAIN}"], "Re: Team lunch on Friday", "Count me in.\n\nBob", in_reply_to=message_id)
     alice.send([f"bob@{DOMAIN}", f"charlotte@{DOMAIN}"], "Quarterly report draft", "Hello both,\n\nThe draft is ready for review.\n\nAlice")
-    print("    alice <-> bob: a conversation and an email to bob and charlotte")
+    alice.send([f"bob@{DOMAIN}", f"charlotte@{DOMAIN}"], "Note - dispositif du 12 décembre",
+               "Bob, Charlotte,\n\nCi-dessous les éléments du dispositif prévu le 12 décembre. "
+               "Ces informations ne doivent pas être diffusées en dehors des destinataires de ce message.\n\nAlice",
+               restricted=True)
+    print("    alice <-> bob: a conversation, an email to bob and charlotte, and a restricted one")
 
 
 if __name__ == "__main__":

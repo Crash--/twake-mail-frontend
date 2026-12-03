@@ -12,4 +12,4 @@ REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 docker build -f "$REPO_DIR/apps/private/Dockerfile" \
   --build-arg BUILD_VERSION="qa-$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo dev)" \
-  -t twake-mail-frontend:qa "$REPO_DIR"
+  -t "${QA_APP_IMAGE:-twake-mail-frontend:qa}" "$REPO_DIR"

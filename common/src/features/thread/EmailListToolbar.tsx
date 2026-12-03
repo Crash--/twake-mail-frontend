@@ -27,6 +27,7 @@ import { useRunEmailAction } from '@common/features/emailActions/useRunEmailActi
 import type { MailboxSummary } from '@common/features/mailbox/queries'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { useLabelsAvailable } from '@common/features/labels/queries'
+import { useIsRestrictedEmail } from '@common/features/labels/restrictedDistribution'
 import { useI18n } from '@common/i18n/useI18n'
 
 import type { EmailSelection } from './useEmailSelection'
@@ -127,8 +128,10 @@ export function EmailListToolbar({
   const count = selection.isAllInFolder
     ? (total ?? loadedCount)
     : selection.selected.length
+  const isRestricted = useIsRestrictedEmail()
   const items = availableEmailActions(selectedTargets, mailbox, mailboxes, {
-    canLabel
+    canLabel,
+    isRestricted
   })
   const buttons = (isDesktop ? DESKTOP_ACTIONS : COMPACT_ACTIONS).flatMap(ids =>
     items.filter(item => ids.includes(item.id))

@@ -22,6 +22,7 @@ import { EmailActionsMenu } from '@common/features/emailActions/EmailActionsMenu
 import { useRunEmailAction } from '@common/features/emailActions/useRunEmailAction'
 import { useComposer } from '@common/features/composer/ComposerProvider'
 import { useLabelsAvailable } from '@common/features/labels/queries'
+import { useIsRestrictedEmail } from '@common/features/labels/restrictedDistribution'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { useI18n } from '@common/i18n/useI18n'
 
@@ -66,6 +67,7 @@ export function CollapsedMessageActions({
   const buttonSize = screenSize === 'mobile' ? 'medium' : 'small'
   const { data: mailboxes = [] } = useMailboxes()
   const canLabel = useLabelsAvailable()
+  const isRestricted = useIsRestrictedEmail()
   const runAction = useRunEmailAction()
   const { openComposer } = useComposer()
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
@@ -74,7 +76,8 @@ export function CollapsedMessageActions({
     mailboxes.find(candidate => candidate.id === mailboxId) ?? null
   const items = availableEmailActions([email], mailbox, mailboxes, {
     canLabel,
-    extras: ['edit-as-new']
+    extras: ['edit-as-new'],
+    isRestricted
   })
   const move = items.find(item => item.id === 'move')
   const deletion = items.find(

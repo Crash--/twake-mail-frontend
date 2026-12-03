@@ -40,6 +40,7 @@ import {
   TwpWarningBanners,
   useVisibleTwpWarnings
 } from '@common/features/email/TwpWarningBanners'
+import { RestrictedDistributionBanner } from '@common/features/email/RestrictedDistributionBanner'
 import { hasDangerWarning } from '@common/features/email/twpWarnings'
 import { useEmail } from '@common/features/email/useEmail'
 import { useReadReceiptRequest } from '@common/features/email/useReadReceiptRequest'
@@ -266,6 +267,7 @@ function ExpandedBody({
         mailboxId={mailboxId}
         className="u-mt-half"
       />
+      <RestrictedDistributionBanner email={detail} />
       <TwpWarningBanners email={detail} mailboxId={mailboxId} />
       <EmailMessageBody
         email={detail}

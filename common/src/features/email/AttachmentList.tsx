@@ -54,6 +54,8 @@ export interface AttachmentListProps {
    * asked which attachments are saved
    */
   isSavedToDrive?: boolean
+  /** False for a restricted email: its previews offer no Print */
+  isPrintable?: boolean
 }
 
 /**
@@ -66,7 +68,8 @@ export interface AttachmentListProps {
 export function AttachmentList({
   attachments,
   emailId,
-  isSavedToDrive = false
+  isSavedToDrive = false,
+  isPrintable = true
 }: AttachmentListProps): ReactElement | null {
   const { t, lang } = useI18n()
   const client = useJmapClient()
@@ -337,6 +340,7 @@ export function AttachmentList({
           part={previewed.part}
           kind={previewed.kind}
           onClose={handleClose}
+          isPrintable={isPrintable}
         />
       ) : null}
       {isDriveAvailable ? (

@@ -9,6 +9,7 @@ import {
 } from '@common/features/calendar/CalendarInvitationCard'
 import { useComposer } from '@common/features/composer/ComposerProvider'
 import { parseMailto } from '@common/features/composer/mailto'
+import { useIsRestrictedEmail } from '@common/features/labels/restrictedDistribution'
 import { LoadingListSkeleton } from '@common/features/loading/LoadingListSkeleton'
 import { useFocusIndicator } from '@common/features/settings/accessibilityPreference'
 import { useShowsRemoteImages } from '@common/features/settings/serverSettings'
@@ -72,6 +73,7 @@ export function EmailMessageBody({
 }: EmailMessageBodyProps): ReactElement {
   const { t } = useI18n()
   const isPhone = useScreenSize() === 'mobile'
+  const isRestrictedEmail = useIsRestrictedEmail()
   const sender = email.from?.[0] ?? null
   const html = useMemo(
     () => joinHtmlValues(email.htmlBody, email.bodyValues),
@@ -180,6 +182,7 @@ export function EmailMessageBody({
           attachments={attachments}
           emailId={email.id}
           isSavedToDrive={hasKeyword(email, SAVED_TO_DRIVE)}
+          isPrintable={!isRestrictedEmail(email)}
         />
       )}
       {calendar.invitation ? (
@@ -222,6 +225,7 @@ export function EmailMessageBody({
             attachments={attachments}
             emailId={email.id}
             isSavedToDrive={hasKeyword(email, SAVED_TO_DRIVE)}
+            isPrintable={!isRestrictedEmail(email)}
           />
         </>
       ) : null}

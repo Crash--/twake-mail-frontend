@@ -33,7 +33,7 @@ beforeEach(() => {
   window.IntersectionObserver = IdleIntersectionObserver
 })
 
-function renderPdf(numPages: number): jest.Mock {
+function renderPdf(numPages: number, isPrintable = true): jest.Mock {
   const getPage = jest.fn().mockResolvedValue({
     getViewport: ({ scale }: { scale: number }) => ({
       width: 100 * scale,
@@ -57,6 +57,7 @@ function renderPdf(numPages: number): jest.Mock {
       })}
       kind="pdf"
       onClose={jest.fn()}
+      isPrintable={isPrintable}
     />,
     { withJmapSession: true, jmapServer: server }
   )
@@ -136,6 +137,15 @@ describe('AttachmentPreviewDialog', () => {
     // Each page is drawn again, for the print frame
     expect(await screen.findByTestId('print-frame')).toBeInTheDocument()
     expect(getPage).toHaveBeenCalledWith(2)
+  })
+
+  it('offers no Print for a file of a restricted email', async () => {
+    renderPdf(1, false)
+
+    expect(
+      await screen.findByRole('img', { name: 'Page 1 of 1' })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Print' })).toBe(null)
   })
 
   it('asks to download a PDF too long to be printed here', async () => {

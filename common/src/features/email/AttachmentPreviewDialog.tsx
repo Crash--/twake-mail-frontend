@@ -57,6 +57,11 @@ export interface AttachmentPreviewDialogProps {
   part: EmailBodyPart
   kind: PreviewKind
   onClose: () => void
+  /**
+   * False for the files of a restricted email (`docs/restricted-distribution.md`):
+   * no Print, here nor in the files of an .eml it shows
+   */
+  isPrintable?: boolean
 }
 
 type Loaded =
@@ -92,7 +97,8 @@ function decodeText(bytes: Uint8Array, charset: string | null): string {
 export function AttachmentPreviewDialog({
   part,
   kind,
-  onClose
+  onClose,
+  isPrintable = true
 }: AttachmentPreviewDialogProps): ReactElement {
   const { t, lang } = useI18n()
   const client = useJmapClient()
@@ -203,7 +209,9 @@ export function AttachmentPreviewDialog({
     setFailed(true)
   }
   const handlePrint = (): void => {
-    if (openedPdf === null || printingRef.current !== null) return
+    if (!isPrintable || openedPdf === null || printingRef.current !== null) {
+      return
+    }
     if (openedPdf.numPages > MAX_PRINT_PAGES) {
       notify({
         message: t('email.preview.printTooLong', { count: MAX_PRINT_PAGES })
@@ -328,6 +336,7 @@ export function AttachmentPreviewDialog({
       case 'eml':
         return part.blobId ? (
           <EmlPreview
+            isPrintable={isPrintable}
             blobId={part.blobId}
             onMailtoLink={handleMailtoLink}
             onError={handleFailed}
@@ -352,7 +361,9 @@ export function AttachmentPreviewDialog({
           : undefined
       }
       printLabel={
-        openedPdf !== null && !failed ? t('email.preview.print') : undefined
+        isPrintable && openedPdf !== null && !failed
+          ? t('email.preview.print')
+          : undefined
       }
       onClose={onClose}
       onDownload={handleDownload}

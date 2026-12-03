@@ -19,6 +19,8 @@ export interface EmlPreviewProps {
   blobId: string
   onMailtoLink: (href: string) => void
   onError: () => void
+  /** False inside a restricted email: its files are not printed either */
+  isPrintable?: boolean
 }
 
 const EML_PROPERTIES = [
@@ -45,7 +47,8 @@ function formatAddresses(addresses: readonly EmailAddress[] | null): string {
 export function EmlPreview({
   blobId,
   onMailtoLink,
-  onError
+  onError,
+  isPrintable = true
 }: EmlPreviewProps): ReactElement {
   const { t, lang } = useI18n()
   const client = useJmapClient()
@@ -111,7 +114,10 @@ export function EmlPreview({
           </Typography>
         ))}
       {sentAt ? <Typography variant="body2">{sentAt}</Typography> : null}
-      <AttachmentList attachments={email.attachments} />
+      <AttachmentList
+        attachments={email.attachments}
+        isPrintable={isPrintable}
+      />
       <EmailBodyFrame document={document} onMailtoLink={onMailtoLink} />
     </FilePreviewSurface>
   )

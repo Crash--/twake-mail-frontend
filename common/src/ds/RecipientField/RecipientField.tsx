@@ -333,6 +333,13 @@ export interface RecipientFieldProps {
    */
   hasError?: boolean
   describedBy?: string
+  /**
+   * False: the chips can be removed, and moved between the fields of their
+   * group, but nothing can be added nor edited: no input, no suggestions,
+   * no edit, nothing dropped from elsewhere. The first chip is then in the
+   * tab order, the arrows moving between them
+   */
+  canAdd?: boolean
   testIds?: {
     field?: string
     input?: string
@@ -387,6 +394,7 @@ export function RecipientField({
   placeholder,
   hasError = false,
   describedBy,
+  canAdd = true,
   testIds = {}
 }: RecipientFieldProps): ReactElement {
   const id = useId()
@@ -433,14 +441,36 @@ export function RecipientField({
   // dragenter and dragleave also fire on the children: count them
   const dropDepth = useRef(0)
 
+  /**
+   * Without an input (`canAdd` false), the chip in the tab order: the last
+   * one that had the focus (roving tabindex)
+   */
+  const [tabChip, setTabChip] = useState(0)
+  const tabChipIndex = Math.min(tabChip, Math.max(chips.length - 1, 0))
+  const latestFocus = useRef({ canAdd, tabChipIndex, field })
+  useLayoutEffect(() => {
+    latestFocus.current = { canAdd, tabChipIndex, field }
+  })
+  /** The input, else the chip in the tab order, else the field itself */
+  const focusField = useCallback((options?: FocusOptions): void => {
+    const current = latestFocus.current
+    if (current.canAdd) {
+      inputRef.current?.focus(options)
+      return
+    }
+    const chip = chipRefs.current[current.tabChipIndex]
+    if (chip) chip.focus(options)
+    else current.field?.focus(options)
+  }, [])
+
   useImperativeHandle(
     actions,
     () => ({
       focus: () => {
-        inputRef.current?.focus()
+        focusField()
       }
     }),
-    []
+    [focusField]
   )
 
   const isShown = isOpen && suggestions.length > 0
@@ -453,7 +483,7 @@ export function RecipientField({
 
   useEffect(() => {
     // Hundreds of chips show from the first: typing brings the input in
-    if (autoFocus) inputRef.current?.focus({ preventScroll: true })
+    if (autoFocus) focusField({ preventScroll: true })
     // Once shown only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -596,8 +626,11 @@ export function RecipientField({
     const chip = index >= 0 ? chipRefs.current[index] : null
     if (chip) {
       chip.focus()
-    } else {
+    } else if (canAdd) {
       inputRef.current?.focus()
+    } else {
+      // Without an input, the last chip removed leaves the focus on the field
+      field?.focus()
     }
     // Only once the chips changed
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -692,7 +725,8 @@ export function RecipientField({
   const focusChip = (index: number): void => {
     if (index < 0) return
     if (index >= chips.length) {
-      inputRef.current?.focus()
+      if (canAdd) inputRef.current?.focus()
+      else focusChip(chips.length - 1)
       return
     }
     // A chip behind "+N": they all show first
@@ -762,8 +796,10 @@ export function RecipientField({
   const removeChip = (index: number): void => {
     const chip = chips[index]
     if (!chip) return
-    // The next chip takes the focus, or the input after the last one
-    pendingFocus.current = index < chips.length - 1 ? index : -1
+    // The next chip takes the focus, or the input after the last one (the
+    // previous chip when there is no input)
+    pendingFocus.current =
+      index < chips.length - 1 ? index : canAdd ? -1 : index - 1
     setAnnouncement(labels.removed(chip.label))
     noteRecipientMove(null)
     onRemove(chip.id)
@@ -796,7 +832,7 @@ export function RecipientField({
         drag !== null && drag.group === dnd.group && drag.field !== dnd.field
       )
     }
-    return dnd.accepts?.(types) ?? false
+    return canAdd && (dnd.accepts?.(types) ?? false)
   }
 
   const handleDragEnter = (event: DragEvent<HTMLElement>): void => {
@@ -842,7 +878,7 @@ export function RecipientField({
 
   const editChip = (index: number): void => {
     const chip = chips[index]
-    if (!chip) return
+    if (!chip || !canAdd) return
     pendingFocus.current = -1
     isEditing.current = true
     noteRecipientMove(null)
@@ -924,6 +960,8 @@ export function RecipientField({
         ref={setField}
         role="group"
         aria-labelledby={labelId}
+        // Where the focus lands once its last chip is removed
+        tabIndex={canAdd ? undefined : -1}
         sx={
           look === 'outlined'
             ? [
@@ -943,9 +981,9 @@ export function RecipientField({
           </span>
         ) : (
           <Typography
-            component="label"
+            component={canAdd ? 'label' : 'span'}
             id={labelId}
-            htmlFor={inputId}
+            htmlFor={canAdd ? inputId : undefined}
             variant="body2"
             sx={chips.length === 0 ? LABEL_SX : CHIPS_LABEL_SX}
           >
@@ -1011,7 +1049,11 @@ export function RecipientField({
                 chip.isInvalid ? `${chip.label}, ${labels.invalid}` : chip.label
               }
               aria-describedby={chipHelpId}
-              tabIndex={-1}
+              // Reached from the input, else one of them is in the tab order
+              tabIndex={!canAdd && index === tabChipIndex ? 0 : -1}
+              onFocus={() => {
+                setTabChip(index)
+              }}
               aria-haspopup={card === undefined ? undefined : 'dialog'}
               aria-expanded={
                 card === undefined ? undefined : cardAt?.index === index
@@ -1073,43 +1115,45 @@ export function RecipientField({
               data-testid={testIds.more}
             />
           ) : null}
-          <InputBase
-            inputRef={inputRef}
-            value={inputValue}
-            onChange={event => {
-              setIsOpen(true)
-              setActiveId(null)
-              onInputChange(event.target.value)
-              // Typed at the end of hundreds of chips: the whole input,
-              // not only its caret
-              event.target.scrollIntoView({ block: 'nearest' })
-            }}
-            onFocus={() => {
-              setIsOpen(true)
-              onFocus?.()
-            }}
-            onPaste={handlePaste}
-            placeholder={chips.length === 0 ? placeholder : undefined}
-            sx={INPUT_SX}
-            inputProps={{
-              id: inputId,
-              role: 'combobox',
-              'aria-expanded': isShown,
-              'aria-controls': isShown ? listboxId : undefined,
-              'aria-autocomplete': 'list',
-              'aria-invalid': hasError || undefined,
-              'aria-describedby':
-                [describedBy, isCounted ? countId : undefined]
-                  .filter(Boolean)
-                  .join(' ') || undefined,
-              'aria-activedescendant':
-                active === null ? undefined : optionId(active.id),
-              autoComplete: 'off',
-              spellCheck: false,
-              onKeyDown: handleInputKeyDown,
-              'data-testid': testIds.input
-            }}
-          />
+          {canAdd ? (
+            <InputBase
+              inputRef={inputRef}
+              value={inputValue}
+              onChange={event => {
+                setIsOpen(true)
+                setActiveId(null)
+                onInputChange(event.target.value)
+                // Typed at the end of hundreds of chips: the whole input,
+                // not only its caret
+                event.target.scrollIntoView({ block: 'nearest' })
+              }}
+              onFocus={() => {
+                setIsOpen(true)
+                onFocus?.()
+              }}
+              onPaste={handlePaste}
+              placeholder={chips.length === 0 ? placeholder : undefined}
+              sx={INPUT_SX}
+              inputProps={{
+                id: inputId,
+                role: 'combobox',
+                'aria-expanded': isShown,
+                'aria-controls': isShown ? listboxId : undefined,
+                'aria-autocomplete': 'list',
+                'aria-invalid': hasError || undefined,
+                'aria-describedby':
+                  [describedBy, isCounted ? countId : undefined]
+                    .filter(Boolean)
+                    .join(' ') || undefined,
+                'aria-activedescendant':
+                  active === null ? undefined : optionId(active.id),
+                autoComplete: 'off',
+                spellCheck: false,
+                onKeyDown: handleInputKeyDown,
+                'data-testid': testIds.input
+              }}
+            />
+          ) : null}
         </Box>
         {endActions === undefined ? null : (
           <Box className="u-flex u-flex-items-center" sx={ACTIONS_SX}>
@@ -1165,6 +1209,7 @@ export function RecipientField({
       {card === undefined ? null : (
         <ChipCard
           card={card}
+          canEdit={canAdd}
           chip={cardAt === null ? null : (chips[cardAt.index] ?? null)}
           anchorEl={cardAt?.anchorEl ?? null}
           onClose={() => {
@@ -1189,12 +1234,14 @@ export function RecipientField({
 /** The card of the tag `chip`, closed without one */
 function ChipCard({
   card,
+  canEdit,
   chip,
   anchorEl,
   onClose,
   onEdit
 }: {
   card: RecipientFieldCard
+  canEdit: boolean
   chip: RecipientFieldChip | null
   anchorEl: HTMLElement | null
   onClose: () => void
@@ -1211,13 +1258,17 @@ function ChipCard({
       address={address}
       onCopy={card.onCopied}
       actions={[
-        {
-          id: 'edit',
-          label: card.labels.edit,
-          isPrimary: true,
-          onClick: onEdit,
-          'data-testid': card.testIds?.edit
-        },
+        ...(canEdit
+          ? [
+              {
+                id: 'edit',
+                label: card.labels.edit,
+                isPrimary: true,
+                onClick: onEdit,
+                'data-testid': card.testIds?.edit
+              }
+            ]
+          : []),
         ...(onCreateRule === null
           ? []
           : [

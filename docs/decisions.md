@@ -375,6 +375,20 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Why: the user stays in Mail; a Drive that does not serve `OPEN` yet shows an empty frame, so each environment turns it on with a Drive that does.
 - Scope: deployment, the attachments of an email.
 
+## 2026-12-03, [Product] Restricted distribution ("Diffusion restreinte") behind the `dr` label
+
+- Decision: an account has restricted distribution when its labels hold one whose keyword is `dr` (provisioned read-only by the administrator at the account creation); otherwise nothing of it shows. The composer then offers "Restricted distribution" in its More menu: a restricted email carries the `dr` keyword (draft and Sent copy included) and the `X-Twake-Restricted-Distribution: true` header, which the server turns into the `dr` keyword of each local recipient (`WithStorageDirective`) and refuses to relay outside. A restricted email cannot be forwarded, printed nor edited as a new email, and its `dr` label cannot be removed nor added by hand; an answer to it is restricted too, without a way to turn it off, and to its own recipients only (some may be removed, none added). Contract and scope: `docs/restricted-distribution.md`.
+- Decided by: chibenwa, 2026-12-03, anfsi#69
+- Why: the ANFSI needs messages that stay among their recipients; a label shows the state with what clients already have, and a header lets the server act on it before delivery. This replaces "no blocking" of the 2026-11-18 meeting noted on anfsi#69.
+- Scope: desktop and mobile, the composer, the reading view, the email menus and the labels; tmail-backend configuration, tmail-flutter and the Thunderbird extension follow the same contract. The name of the header can still change: it is set in one place in each client.
+
+## 2026-12-03, [Security] Restricted distribution fails closed
+
+- Decision: when the app cannot tell, it treats an email as restricted: while the labels load, an email with `dr` is restricted; a reopened draft of an answer keeps its lock when the answered email is restricted, gone or unreadable, or when only `In-Reply-To` tells what it answers. Hiding labels in Preferences does not turn the feature off. A locked answer offers neither Print, "Save as template" nor "Reply to", and gets neither the automatic Bcc nor the Reply-To of the identity; the PDF preview of an attachment of a restricted email has no Print.
+- Decided by: chibenwa, 2026-12-03, anfsi#69
+- Why: each of these is a way for a restricted content or answer to reach someone outside the conversation; showing Forward for a moment, or unlocking an answer because its original is gone, would break the promise made to the sender.
+- Scope: desktop and mobile, the reading view, the composer and the attachment preview. Details: `docs/restricted-distribution.md`.
+- 
 ## 2026-12-03, [Product] Team mailbox folders take sub-addresses, changed by their managers
 
 - Decision: a folder of a team mailbox, other than its root and its system folders (Inbox, Sent, Trash… under the root), offers sub-addressing as a personal folder does, on the address of the team mailbox (`team+Folder@domain`, the path under the root). A manager of the team mailbox (the `a` right) allows it, disallows it and copies the sub-address; a member copies it when it is on, which James shows them only once it exposes the entry of `anyone` to members (today it does not: a member sees nothing of it).

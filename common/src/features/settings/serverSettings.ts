@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import type { JmapClient, Session } from '@linagora/jmap-client-ts'
 import {
   LINAGORA_CAPABILITIES,
@@ -50,6 +50,16 @@ export const serverSettingsKeys = {
     ...serverSettingsKeys.all(accountId),
     'server'
   ]
+}
+
+/** Refetches the `Settings` of the account after a `Settings/set` */
+export function invalidateServerSettings(
+  queryClient: QueryClient,
+  accountId: string
+): Promise<void> {
+  return queryClient.invalidateQueries({
+    queryKey: serverSettingsKeys.server(accountId)
+  })
 }
 
 /** The `Settings` singleton of the account (`Settings/get`) */

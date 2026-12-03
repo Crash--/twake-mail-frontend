@@ -14,7 +14,8 @@ import { UNSUBSCRIBED, hasKeyword } from './keywords'
 export type UnsubscribeMethod =
   { kind: 'web'; url: string } | { kind: 'mailto'; mailto: MailtoFields }
 
-function toWebUrl(link: string): string | null {
+/** The link as the browser reads it when it is `http(s):`, null otherwise */
+export function toWebUrl(link: string): string | null {
   try {
     const url = new URL(link.trim())
     return url.protocol === 'https:' || url.protocol === 'http:'

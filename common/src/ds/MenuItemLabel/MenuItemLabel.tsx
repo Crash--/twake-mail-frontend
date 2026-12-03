@@ -8,12 +8,15 @@ export interface MenuItemLabelProps {
   label: string
   /** A palette colour of the text (`error.dark` for a destructive action) */
   color?: string
+  /** A second line under the label, e.g. why the item is disabled */
+  secondary?: string | null
 }
 
 /** The text of a `MenuItem`, after its `ListItemIcon` */
 export function MenuItemLabel({
   label,
-  color = 'inherit'
+  color = 'inherit',
+  secondary = null
 }: MenuItemLabelProps): ReactElement {
   const textRef = useRef<HTMLSpanElement>(null)
   const [isTooltipOpen, setIsTooltipOpen] = useState(false)
@@ -42,6 +45,7 @@ export function MenuItemLabel({
     >
       <ListItemText
         primary={label}
+        secondary={secondary}
         slotProps={{
           primary: { ref: textRef, noWrap: true, color }
         }}

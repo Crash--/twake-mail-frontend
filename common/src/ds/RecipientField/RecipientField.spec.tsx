@@ -40,11 +40,13 @@ function toChip(text: string): RecipientFieldChip {
 function Harness({
   initial = [],
   onEscape = jest.fn(),
-  card
+  card,
+  canAdd
 }: {
   initial?: string[]
   onEscape?: () => void
   card?: RecipientFieldCard
+  canAdd?: boolean
 }): ReactElement {
   const [chips, setChips] = useState(initial.map(toChip))
   const [input, setInput] = useState('')
@@ -105,6 +107,7 @@ function Harness({
         // eslint-disable-next-line jest/no-disabled-tests, jest/expect-expect, jest/valid-title -- Rslint takes a regex's .test() for a test
         isList={text => /[,;\s]/.test(text.trim())}
         card={card}
+        canAdd={canAdd}
         testIds={{ input: 'to-input', chip: 'chip' }}
       />
       <button type="button">Next field</button>
@@ -119,6 +122,53 @@ function chipNames(): string[] {
 }
 
 describe('RecipientField', () => {
+  it('only lets its chips be removed when nothing can be added', async () => {
+    const card: RecipientFieldCard = {
+      labels: { edit: 'Edit email', createRule: 'Create a rule' },
+      onCopied: jest.fn(),
+      onCreateRule: null
+    }
+    renderDs(
+      <Harness
+        initial={['a@example.com', 'b@example.com']}
+        card={card}
+        canAdd={false}
+      />
+    )
+
+    expect(screen.queryByRole('combobox')).toBe(null)
+    // The first chip is reached with Tab, the arrows move between them
+    await userEvent.tab()
+    expect(screen.getAllByTestId('chip')[0]).toHaveFocus()
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}')
+    expect(screen.getAllByTestId('chip')[1]).toHaveFocus()
+    // F2 edits nothing, the card has no "Edit"
+    await userEvent.keyboard('{F2}')
+    expect(chipNames()).toEqual(['a@example.com', 'b@example.com'])
+    await userEvent.keyboard('{Enter}')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit email' })).toBe(null)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBe(null)
+    })
+
+    // The last one removed, the focus goes to the one before
+    act(() => {
+      screen.getAllByTestId('chip')[1]?.focus()
+    })
+    await userEvent.keyboard('{Delete}')
+    await waitFor(() => {
+      expect(chipNames()).toEqual(['a@example.com'])
+    })
+    expect(screen.getByTestId('chip')).toHaveFocus()
+    await userEvent.keyboard('{Delete}')
+    await waitFor(() => {
+      expect(chipNames()).toEqual([])
+    })
+    expect(screen.getByRole('group', { name: 'To' })).toHaveFocus()
+  })
+
   it('opens the card of a tag on a click or Enter, as tmail-flutter, and edits it from there', async () => {
     const card: RecipientFieldCard = {
       labels: {

@@ -53,6 +53,11 @@ export interface RecipientInputProps {
   dnd?: RecipientFieldDnd
   /** The addresses the server refused to send to, flagged as invalid */
   refused?: readonly string[]
+  /**
+   * False: its recipients can be removed, none added nor edited (the
+   * answer to a restricted email)
+   */
+  canAdd?: boolean
 }
 
 /**
@@ -72,7 +77,8 @@ export function RecipientInput({
   autoFocus,
   actions,
   dnd,
-  refused = []
+  refused = [],
+  canAdd = true
 }: RecipientInputProps): ReactElement {
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -181,10 +187,16 @@ export function RecipientInput({
         field: label,
         suggestions: t('composer.recipients.suggestions'),
         invalid: t('composer.recipients.invalid'),
-        chipHelp:
-          dnd?.onMoveBy === undefined
-            ? t('composer.recipients.chipHelp')
-            : `${t('composer.recipients.chipHelp')} ${t('composer.recipients.moveHelp')}`,
+        chipHelp: [
+          t(
+            canAdd
+              ? 'composer.recipients.chipHelp'
+              : 'composer.recipients.chipHelpLocked'
+          ),
+          ...(dnd?.onMoveBy === undefined
+            ? []
+            : [t('composer.recipients.moveHelp')])
+        ].join(' '),
         removed: address => t('composer.recipients.removed', { address }),
         added: addresses =>
           addresses.length === 1
@@ -217,6 +229,7 @@ export function RecipientInput({
       autoFocus={autoFocus}
       actions={actions}
       dnd={dnd}
+      canAdd={canAdd}
       testIds={{
         field: `composer-${field}-field`,
         input: `composer-${field}-input`,

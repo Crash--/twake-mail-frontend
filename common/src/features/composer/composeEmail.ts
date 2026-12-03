@@ -18,6 +18,12 @@ import {
 import type { MailboxSummary } from '@common/features/mailbox/queries'
 import { identityDisplayName } from '@common/features/identities/identityName'
 import { IMPORTANT_HEADER_VALUES } from '@common/features/email/importance'
+import {
+  isRestricted,
+  RESTRICTED_DISTRIBUTION_HEADER,
+  RESTRICTED_DISTRIBUTION_HEADER_VALUE,
+  RESTRICTED_DISTRIBUTION_KEYWORD
+} from '@common/features/labels/restrictedDistribution'
 
 import { htmlToText, toEmailHtml } from './emailHtml'
 import { runExclusive, templatesLockName } from './draftLocks'
@@ -133,6 +139,11 @@ export interface ComposedMessage {
   readReceiptTo?: string | null
   /** Marked important: `X-Priority`, `Importance`, `Priority` */
   isImportant?: boolean
+  /**
+   * Restricted distribution: the `dr` keyword on the draft, then the copy
+   * in Sent, and the header the server reads at delivery
+   */
+  isRestricted?: boolean
   /**
    * The Reply-To of the message sent when the user typed none: the one of
    * the identity, as tmail-flutter (`createReplyToRecipients`); drafts keep
@@ -258,9 +269,16 @@ export async function buildEmail(
   const language = message.language ?? ''
   const partLanguage =
     language === '' ? {} : { [CONTENT_LANGUAGE_HEADER]: language }
+  const isRestrictedMessage = message.isRestricted === true
   return {
     mailboxIds: { [mailboxIds.drafts]: true },
-    keywords: { $draft: true, $seen: true },
+    keywords: {
+      $draft: true,
+      $seen: true,
+      ...(isRestrictedMessage
+        ? { [RESTRICTED_DISTRIBUTION_KEYWORD]: true }
+        : {})
+    },
     from: [message.from],
     to: message.to,
     cc: message.cc ?? [],
@@ -276,6 +294,11 @@ export async function buildEmail(
       ? {}
       : { [READ_RECEIPT_REQUEST_HEADER]: readReceiptTo }),
     ...(message.isImportant === true ? IMPORTANT_HEADER_VALUES : {}),
+    ...(isRestrictedMessage
+      ? {
+          [RESTRICTED_DISTRIBUTION_HEADER]: RESTRICTED_DISTRIBUTION_HEADER_VALUE
+        }
+      : {}),
     ...(userAgent === '' ? {} : { [USER_AGENT_HEADER]: userAgent }),
     ...(language === '' ? {} : { [ACCEPT_LANGUAGE_HEADER]: language }),
     inReplyTo: message.inReplyTo,
@@ -570,7 +593,13 @@ export async function saveTemplate(
   const template: EmailCreate = {
     ...email,
     mailboxIds: { [mailboxId]: true },
-    keywords: { $seen: true }
+    // A restricted template opens restricted (`loadDraftContent`)
+    keywords: {
+      $seen: true,
+      ...(isRestricted(email.keywords)
+        ? { [RESTRICTED_DISTRIBUTION_KEYWORD]: true }
+        : {})
+    }
   }
   const [set, saved] = await client.request(builder => [
     builder.call('Email/set', { accountId, create: { template } }),

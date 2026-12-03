@@ -8,6 +8,7 @@ import {
   EmailNotification,
   InfoOutlined,
   Link,
+  Lock,
   Note,
   Paperplane,
   Printer,
@@ -19,6 +20,7 @@ import {
 } from '@linagora/twake-icons'
 import {
   Box,
+  Chip,
   InputBase,
   ListItemIcon,
   Menu,
@@ -96,6 +98,7 @@ import {
 } from '@common/features/identities/identityName'
 import type { IdentitySummary } from '@common/features/identities/queries'
 import { useIdentities } from '@common/features/identities/useIdentities'
+import { useRestrictedDistributionStatus } from '@common/features/labels/restrictedDistribution'
 import { useTeamMailboxRoot } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
 import { teamMailboxAddress } from '@common/features/mailbox/mailboxTree'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
@@ -441,6 +444,16 @@ function LoadedComposerForm({
   const [isCollapsed, setIsCollapsed] = useState(opensOnText || isPrefilled)
   const [subject, setSubject] = useState(content.subject)
   const [options, setOptions] = useState<SendOptions>(content.options)
+  // Restricted distribution shows only once the account is known to have
+  // it; until then a restricted draft or answer keeps it all the same
+  const restrictedStatus = useRestrictedDistributionStatus()
+  const offersRestricted = restrictedStatus === 'on'
+  /** Answering a restricted email: on for good, and no recipient added */
+  const isRestrictedLocked =
+    content.isRestrictedRequired && restrictedStatus !== 'off'
+  const isRestrictedSent =
+    restrictedStatus !== 'off' &&
+    (options.isRestricted || content.isRestrictedRequired)
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null)
   const moreButtonRef = useRef<HTMLButtonElement>(null)
   const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null)
@@ -525,7 +538,8 @@ function LoadedComposerForm({
       subject,
       getEditorStorageHtml(editor),
       files.attachments,
-      options
+      // What is saved: the option only counts once the account is known
+      { ...options, isRestricted: isRestrictedSent }
     )
 
   const currentFingerprint = (): string | null => {
@@ -557,7 +571,9 @@ function LoadedComposerForm({
         ? (content.readReceiptAddress ?? session.username)
         : null,
       isImportant: options.isImportant,
-      identityReplyTo: identityReplyTo(identity),
+      isRestricted: isRestrictedSent,
+      // Answers to a restricted email go to its conversation only
+      identityReplyTo: isRestrictedLocked ? [] : identityReplyTo(identity),
       userAgent: mailUserAgent(
         appConfig?.appVersion ?? 'dev',
         navigator.userAgent
@@ -702,7 +718,7 @@ function LoadedComposerForm({
       return
     }
     markChanged()
-  }, [identityId, recipients, subject, options])
+  }, [identityId, recipients, subject, options, isRestrictedSent])
 
   // Kept in the browser at once (the window debounces it), on the server
   // once the user stopped changing the message for `DRAFT_IDLE_MS`
@@ -846,6 +862,7 @@ function LoadedComposerForm({
       draftSession: content.draftSession,
       mayHaveStrays: mayHaveStraysRef.current,
       options,
+      isRestrictedRequired: content.isRestrictedRequired,
       readReceiptAddress: content.readReceiptAddress,
       templateId: templateIdRef.current,
       // The recipients fold once the focus leaves them for the text
@@ -924,7 +941,8 @@ function LoadedComposerForm({
     const left = new Set(
       identityBcc(previous).map(recipient => recipient.email.toLowerCase())
     )
-    const added = identityBcc(next)
+    // Nobody is added to the answer to a restricted email
+    const added = isRestrictedLocked ? [] : identityBcc(next)
     if (left.size === 0 && added.length === 0) return
     setRecipients(current => ({
       ...current,
@@ -941,6 +959,7 @@ function LoadedComposerForm({
   /** A "More" option switched on or off, said in a toast (tmail-flutter) */
   const handleToggleOption = (option: keyof SendOptions): void => {
     setMoreAnchor(null)
+    if (option === 'isRestricted' && isRestrictedLocked) return
     const isOn = !options[option]
     setOptions(current => ({ ...current, [option]: isOn }))
     const messages: Record<
@@ -954,6 +973,10 @@ function LoadedComposerForm({
       isImportant: [
         'composer.options.importantEnabled',
         'composer.options.importantDisabled'
+      ],
+      isRestricted: [
+        'composer.options.restrictedDistributionEnabled',
+        'composer.options.restrictedDistributionDisabled'
       ]
     }
     const [enabled, disabled] = messages[option]
@@ -1787,7 +1810,7 @@ function LoadedComposerForm({
           <MenuItemLabel label={t('composer.emoji.open')} />
         </MenuItem>
       )}
-      {isPhone || shown.has('replyTo') ? null : (
+      {isPhone || shown.has('replyTo') || isRestrictedLocked ? null : (
         <MenuItem
           onClick={() => {
             setMoreAnchor(null)
@@ -1812,21 +1835,27 @@ function LoadedComposerForm({
         </ListItemIcon>
         <MenuItemLabel label={t('composer.template.insert')} />
       </MenuItem>
-      <MenuItem
-        onClick={handleSaveTemplate}
-        data-testid="composer-save-template-item"
-      >
-        <ListItemIcon>
-          <Icon icon={Note} aria-hidden="true" />
-        </ListItemIcon>
-        <MenuItemLabel label={t('composer.template.save')} />
-      </MenuItem>
-      <MenuItem onClick={handlePrint} data-testid="composer-print-item">
-        <ListItemIcon>
-          <Icon icon={Printer} aria-hidden="true" />
-        </ListItemIcon>
-        <MenuItemLabel label={t('composer.print')} />
-      </MenuItem>
+      {/* The answer to a restricted email quotes it: no copy of it in
+          Templates, from where it could go to anyone, and no print */}
+      {isRestrictedLocked ? null : (
+        <MenuItem
+          onClick={handleSaveTemplate}
+          data-testid="composer-save-template-item"
+        >
+          <ListItemIcon>
+            <Icon icon={Note} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={t('composer.template.save')} />
+        </MenuItem>
+      )}
+      {isRestrictedLocked ? null : (
+        <MenuItem onClick={handlePrint} data-testid="composer-print-item">
+          <ListItemIcon>
+            <Icon icon={Printer} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={t('composer.print')} />
+        </MenuItem>
+      )}
       {(
         [
           [
@@ -1866,6 +1895,37 @@ function LoadedComposerForm({
           ) : null}
         </MenuItem>
       ))}
+      {offersRestricted ? (
+        <MenuItem
+          role="menuitemcheckbox"
+          aria-checked={isRestrictedSent}
+          // Answering a restricted email, it cannot be turned off; still
+          // reached with the arrows, which read why
+          aria-disabled={isRestrictedLocked || undefined}
+          onClick={() => {
+            handleToggleOption('isRestricted')
+          }}
+          data-testid="composer-restricted-distribution-item"
+        >
+          <ListItemIcon>
+            <Icon icon={Lock} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel
+            label={t('restrictedDistribution.name')}
+            secondary={
+              isRestrictedLocked ? t('restrictedDistribution.required') : null
+            }
+          />
+          {isRestrictedSent ? (
+            <Icon
+              icon={Check}
+              aria-hidden="true"
+              className="u-ml-1 u-flex-shrink-0"
+              data-testid="composer-restricted-distribution-item-check"
+            />
+          ) : null}
+        </MenuItem>
+      ) : null}
       {isPhone ? (
         <MenuItem
           onClick={() => {
@@ -1986,11 +2046,26 @@ function LoadedComposerForm({
               setIsCollapsed(false)
             }}
             autoFocusTo={autoFocus && !opensOnText && !isPrefilled}
+            canAdd={!isRestrictedLocked}
           />
           <FieldLine
             label={t('composer.fields.subject')}
             htmlFor={subjectId}
             isLabelHidden
+            endActions={
+              offersRestricted && isRestrictedSent ? (
+                <Chip
+                  size="small"
+                  icon={<Icon icon={Lock} size={14} aria-hidden="true" />}
+                  label={t(
+                    isRestrictedLocked
+                      ? 'restrictedDistribution.chipRequired'
+                      : 'restrictedDistribution.name'
+                  )}
+                  data-testid="composer-restricted-distribution-chip"
+                />
+              ) : null
+            }
           >
             <InputBase
               id={subjectId}

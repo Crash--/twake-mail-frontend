@@ -10,6 +10,7 @@ import type { RemoteContentPolicy } from '@common/features/email/remoteContentPo
 import { normalizeCid } from '@common/features/email/sanitizeEmailHtml'
 import { LIST_POST_HEADER } from '@common/features/email/queries'
 import { identityForEmail } from '@common/features/identities/identityForEmail'
+import { isRestricted } from '@common/features/labels/restrictedDistribution'
 import type { IdentitySummary } from '@common/features/identities/queries'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
 
@@ -35,6 +36,7 @@ import { signatureBlock, signatureHtml } from './signature'
 const SOURCE_PROPERTIES = [
   'id',
   'mailboxIds',
+  'keywords',
   'messageId',
   'references',
   'receivedAt',
@@ -65,6 +67,7 @@ type SourceEmail = Pick<
   Email,
   | 'id'
   | 'mailboxIds'
+  | 'keywords'
   | 'messageId'
   | 'references'
   | 'receivedAt'
@@ -134,6 +137,9 @@ export function threadHeaders(
  * email's HTML (sanitized) in an HtmlBlock; its `cid:` images are
  * registered, to be sent again as inline parts. A forward also takes the
  * other files of the email (the same blobs), which the user can remove.
+ * The answer to a restricted email is restricted, and must stay so
+ * (`isRestrictedRequired`); the composer shows it only when the account
+ * has the feature.
  */
 export async function loadReplyContent(
   client: JmapClient,
@@ -160,6 +166,7 @@ export async function loadReplyContent(
   if (!source) throw new Error(`Email ${reply.emailId} not found`)
   const { action } = reply
   const isForward = action === 'forward'
+  const isRestrictedRequired = isRestricted(source.keywords)
 
   const html = bodyHtml(source)
   const inline = findReferencedCids(html)
@@ -237,7 +244,10 @@ export async function loadReplyContent(
   })
     ? composed
     : blockRemoteImages(composed)
-  const bcc = mergeRecipients(recipients.bcc, identityBcc(identity))
+  // Nobody the conversation does not have joins a restricted answer
+  const bcc = isRestrictedRequired
+    ? recipients.bcc
+    : mergeRecipients(recipients.bcc, identityBcc(identity))
   return {
     identityId: identity?.id ?? null,
     recipients: { ...recipients, bcc, replyTo: [] },
@@ -260,7 +270,10 @@ export async function loadReplyContent(
     hasBlockedImages: hasBlockedImages(editorHtml),
     draftSession: crypto.randomUUID(),
     mayHaveStrays: false,
-    options,
+    options: isRestrictedRequired
+      ? { ...options, isRestricted: true }
+      : options,
+    isRestrictedRequired,
     readReceiptAddress: null,
     templateId: null,
     opensOn: null

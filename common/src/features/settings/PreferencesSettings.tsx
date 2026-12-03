@@ -35,6 +35,7 @@ import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 import { PreferenceOption } from './PreferenceOption'
 import type { SettingsSection } from './sections'
 import { useAccessibilityPreference } from './accessibilityPreference'
+import { OtherAppsSettingsWrapper } from './OtherAppsSettingsWrapper'
 import { SettingsSectionLayout } from './SettingsSectionLayout'
 import {
   canChangeServerSetting,
@@ -80,7 +81,9 @@ export interface PreferencesSettingsProps {
  * spam report, the AI assistant, the labels and the Drive button of the
  * composer (kept in this browser), and, with the AI capability, the label
  * categorisation (setting of the account). Then the accessibility mode
- * (kept in this browser, not in tmail-flutter). First of all, the theme
+ * (kept in this browser, not in tmail-flutter), and last, when the Workplace
+ * offers application accounts, the link to create one for a mail client.
+ * First of all, the theme
  * (`appearance.theme` of the account, not in tmail-flutter), when the
  * server lets it change. The switches are grouped as the Figma's
  * Preferences: privacy, inbox, smart features, writing, accessibility.
@@ -319,6 +322,7 @@ export function PreferencesSettings({
           data-testid="accessibility-setting-toggle"
         />
       </SettingsOptionGroup>
+      <OtherAppsSettingsWrapper />
     </SettingsSectionLayout>
   )
 }

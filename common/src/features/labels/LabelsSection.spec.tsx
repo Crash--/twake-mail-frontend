@@ -292,6 +292,28 @@ describe('LabelsSection', () => {
     })
   })
 
+  it('offers neither to edit nor to delete the restricted distribution label, even not read-only', async () => {
+    setup([
+      { id: 'work', displayName: 'Work', keyword: 'work', color: null },
+      {
+        id: 'dr',
+        displayName: 'Diffusion restreinte',
+        keyword: 'DR',
+        color: null
+      }
+    ])
+
+    expect(
+      await screen.findByRole('link', { name: 'Diffusion restreinte' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Actions on Work' })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Actions on Diffusion restreinte' })
+    ).toBe(null)
+  })
+
   it.each([
     ['a phone', 390],
     ['a tablet', 820]

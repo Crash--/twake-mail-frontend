@@ -78,6 +78,20 @@ export function useLabels(): UseQueryResult<LabelListData> {
   })
 }
 
+/**
+ * The labels of the account whatever "Label visibility" says (what the
+ * labels turn on, restricted distribution, must not depend on it); none
+ * without the labels capability
+ */
+export function useAccountLabels(): UseQueryResult<LabelListData> {
+  const client = useJmapClient()
+  const { accountId, session } = useJmapSession()
+  return useQuery({
+    ...labelsQueryOptions(client, accountId),
+    enabled: LINAGORA_CAPABILITIES.labels in session.capabilities
+  })
+}
+
 const MAX_CHANGES_ROUNDS = 5
 
 /**

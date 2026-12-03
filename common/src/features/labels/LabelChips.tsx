@@ -25,6 +25,8 @@ export interface LabelChipsProps {
   max?: number
   /** Gives each chip a × taking the label off */
   onRemove?: (label: Label) => void
+  /** The labels that cannot be taken off: no × (all can by default) */
+  isRemovable?: (label: Label) => boolean
   /** `small`: the tags of a list row (11 / 14) */
   size?: 'small' | 'medium'
   /** Keeps the chips on one line (a list row) instead of wrapping them */
@@ -37,6 +39,7 @@ export function LabelChips({
   labels,
   max,
   onRemove,
+  isRemovable = () => true,
   size = 'medium',
   nowrap = false,
   className
@@ -88,7 +91,7 @@ export function LabelChips({
               name: labelDisplayName(label, t)
             })}
             onRemove={
-              onRemove
+              onRemove && isRemovable(label)
                 ? () => {
                     onRemove(label)
                   }

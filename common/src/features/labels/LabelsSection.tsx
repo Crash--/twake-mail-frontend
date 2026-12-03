@@ -30,6 +30,7 @@ import { useLabelActions } from './LabelActionsProvider'
 import { labelDisplayName } from './labelDisplayName'
 import { LABEL_PATH, labelPath } from './labelPaths'
 import { useLabels, useLabelsAvailable } from './queries'
+import { isRestrictedDistributionLabel } from './restrictedDistribution'
 
 function LabelItem({ label }: { label: Label }): ReactElement {
   const { t } = useI18n()
@@ -39,7 +40,10 @@ function LabelItem({ label }: { label: Label }): ReactElement {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const name = labelDisplayName(label, t)
   const menuLabel = t('labels.menuOf', { name })
-  const canChange = label.readOnly !== true
+  // The label of restricted distribution belongs to the administrator, even
+  // when it was not provisioned read-only
+  const canChange =
+    label.readOnly !== true && !isRestrictedDistributionLabel(label)
   // A phone or a tablet: the drawer, its rows without buttons
   const isDrawer = useScreenSize() !== 'desktop'
 

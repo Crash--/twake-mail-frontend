@@ -66,7 +66,9 @@ const LanguageContext = createContext<LanguageApi | null>(null)
  * then the one the user picks, see `useLanguage`), falling back to English
  * for the keys a dictionary lacks, and keeps `<html lang>` in sync. A
  * language whose dates the browser cannot write is shown once their data is
- * loaded (nothing at first, the previous language on a change).
+ * loaded (nothing at first, the previous language on a change). The texts of
+ * the deployment (`i18n-overrides.js`, `window.I18N_OVERRIDES`) replace the
+ * ones of the dictionaries of their language.
  */
 export function I18nProvider({
   lang: initialLang,
@@ -127,6 +129,7 @@ export function I18nProvider({
         dictRequire={findDictionary}
         polyglot={null}
         context={null}
+        overrides={window.I18N_OVERRIDES}
       >
         {children}
       </I18n>

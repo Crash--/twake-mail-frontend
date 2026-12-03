@@ -44,7 +44,7 @@ import {
   isShowingRemoteImages,
   isShowingSenderPriority,
   REMOTE_IMAGES_SETTING_KEY,
-  serverSettingsKeys,
+  invalidateServerSettings,
   type ServerSettingKey,
   updateServerSetting,
   useServerSettings
@@ -118,9 +118,7 @@ export function PreferencesSettings({
     updateServerSetting(client, accountId, key, value)
       .then(async isSaved => {
         if (!isSaved) throw new Error(`Settings/set refused ${key}`)
-        await queryClient.invalidateQueries({
-          queryKey: serverSettingsKeys.all(accountId)
-        })
+        await invalidateServerSettings(queryClient, accountId)
       })
       .catch((error: unknown) => {
         console.error('[settings] Cannot change a preference', error)

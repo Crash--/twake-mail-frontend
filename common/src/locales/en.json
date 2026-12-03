@@ -903,7 +903,12 @@
         "teamMailboxes": "Team mailboxes"
       },
       "anonymousTeamToggle": "Always send anonymously as a team mailbox",
-      "anonymousTeamDescription": "Messages sent from a team mailbox do not include the Sender header: recipients see the address of the team, not yours. You can still change this for each message in the composer."
+      "anonymousTeamDescription": "Messages sent from a team mailbox do not include the Sender header: recipients see the address of the team, not yours. You can still change this for each message in the composer.",
+      "otherApps": {
+        "title": "Use your mail in other apps",
+        "description": "Read and send your emails with Apple Mail, Outlook or Thunderbird on your phone or computer.",
+        "connect": "Connect an app"
+      }
     },
     "backToMail": "Back to mail",
     "language": {

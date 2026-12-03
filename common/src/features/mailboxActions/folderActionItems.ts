@@ -27,6 +27,8 @@ import {
 import type { MailboxSummary } from '@common/features/mailbox/queries'
 import type { TranslationKey } from '@common/i18n/useI18n'
 
+import { isSubaddressable } from './subaddressing'
+
 export type FolderActionId =
   | 'open-in-new-tab'
   | 'new-subfolder'
@@ -130,10 +132,33 @@ export interface FolderActionOptions {
   /** The server has filtering rules: a folder starts one */
   canFilter?: boolean
   /**
-   * The server delivers sub-addresses, and whether the folder takes them
-   * (null while its rights are read): only personal folders offer it
+   * The server delivers sub-addresses: whether the folder takes them (null
+   * while its rights are read), and whether the user may change that (their
+   * own folder, or the `a` right of a team mailbox manager)
    */
-  subaddressing?: { isAllowed: boolean | null } | null
+  subaddressing?: FolderSubaddressing | null
+}
+
+export interface FolderSubaddressing {
+  isAllowed: boolean | null
+  mayChange: boolean
+}
+
+/**
+ * Allow, or disallow and copy the sub-address, for whom may change it; the
+ * copy alone for the others, when it is on
+ */
+function subaddressingIds(
+  subaddressing: FolderSubaddressing | null
+): FolderActionId[] {
+  if (subaddressing === null) return []
+  if (subaddressing.isAllowed === null) return []
+  if (!subaddressing.mayChange) {
+    return subaddressing.isAllowed ? ['copy-subaddress'] : []
+  }
+  return subaddressing.isAllowed
+    ? ['disallow-subaddressing', 'copy-subaddress']
+    : ['allow-subaddressing']
 }
 
 /**
@@ -151,9 +176,12 @@ export interface FolderActionOptions {
  *   (TF-3189), allow sub-addressing, or disallow it and copy the
  *   sub-address; then hide or show, delete;
  * - a team mailbox folder, as its rights allow (`myRights`): new subfolder,
- *   mark as read, rename, hide or show (its root only), empty its Trash,
- *   delete. Team folders do not move, their content does not either, and
- *   they start no filter;
+ *   mark as read, rename, then, when the server delivers sub-addresses and
+ *   the folder is not a system one, allow sub-addressing, or disallow it
+ *   and copy the sub-address (a manager), or copy it only (a member, when
+ *   it is on); hide or show (its root only), empty its Trash, delete. Team
+ *   folders do not move, their content does not either, and they start no
+ *   filter;
  * - a folder another user shares, as its rights allow: new subfolder, mark
  *   as read, rename and delete (not the shared folder itself, only what it
  *   holds). It is never hidden, and has no Trash to empty.
@@ -187,6 +215,9 @@ export function availableFolderActions(
     if (rights.mayCreateChild) ids.push('new-subfolder')
     if (hasUnread) ids.push('mark-as-read')
     if (rights.mayRename && mailbox.parentId !== null) ids.push('rename')
+    if (isSubaddressable(mailbox, mailboxes)) {
+      ids.push(...subaddressingIds(subaddressing))
+    }
     if (isTeamRoot(mailbox)) ids.push(visibility)
     if (
       isTeamTrash(mailbox) &&
@@ -218,13 +249,7 @@ export function availableFolderActions(
     ids.push('move')
     if (canMoveContent) ids.push('move-content')
     ids.push('rename')
-    if (subaddressing !== null && subaddressing.isAllowed !== null) {
-      ids.push(
-        ...(subaddressing.isAllowed
-          ? (['disallow-subaddressing', 'copy-subaddress'] as const)
-          : (['allow-subaddressing'] as const))
-      )
-    }
+    ids.push(...subaddressingIds(subaddressing))
     ids.push(visibility)
     if (rights.mayDelete) ids.push('delete')
   }

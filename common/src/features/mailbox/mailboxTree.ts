@@ -219,6 +219,25 @@ export function isFirstLevelTeamFolder(
 }
 
 /**
+ * A system folder of a team mailbox: directly under its root, with a role or
+ * known by its name (Inbox, Sent, Trash…), as `isFirstLevelTeamFolder` and
+ * the order of the tree
+ */
+export function isTeamSystemFolder(
+  mailbox: NamedMailbox,
+  mailboxes: readonly Pick<
+    MailboxSummary,
+    'id' | 'namespace' | 'parentId' | 'name'
+  >[]
+): boolean {
+  return (
+    isFirstLevelTeamFolder(mailbox, mailboxes) &&
+    (mailbox.role !== null ||
+      TEAM_SYSTEM_NAMES.includes(mailbox.name.toLowerCase()))
+  )
+}
+
+/**
  * The Trash and Spam folders of the user and the Trash of every team
  * mailbox, which a search leaves out by default (tmail-flutter
  * `trashSpamMailboxIds`)

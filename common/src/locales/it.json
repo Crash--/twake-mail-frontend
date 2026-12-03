@@ -442,7 +442,8 @@
       "moved": "%{address} spostato in %{field}",
       "invalidLines": "%{file}: la riga %{lines} non è un indirizzo valido. |||| %{file}: le righe %{lines} non sono indirizzi validi.",
       "notAddressFile": "%{file} non è un file di testo di indirizzi.",
-      "fileUnreadable": "Impossibile leggere il file trascinato."
+      "fileUnreadable": "Impossibile leggere il file trascinato.",
+      "chipHelpLocked": "Invio apre la scheda dell'indirizzo, Canc lo rimuove."
     },
     "limit": "Puoi scrivere %{smart_count} messaggi alla volta. Chiudine uno per iniziarne un altro.",
     "sent": "Il messaggio è stato inviato con successo",
@@ -503,7 +504,9 @@
       "importantDisabled": "Segna come importante è disattivato",
       "readReceipt": "Richiedi conferma di lettura",
       "readReceiptEnabled": "La richiesta di conferma di lettura è stata attivata",
-      "readReceiptDisabled": "La richiesta di conferma di lettura è stata disattivata"
+      "readReceiptDisabled": "La richiesta di conferma di lettura è stata disattivata",
+      "restrictedDistributionEnabled": "Diffusione limitata è attivata",
+      "restrictedDistributionDisabled": "Diffusione limitata è disattivata"
     },
     "attachmentReminder": {
       "title": "Hai dimenticato di allegare un file?",
@@ -1634,5 +1637,11 @@
       "delegated": "Sei nella casella di posta di %{name} (%{email}). Le email inviate da qui partono a nome di %{name}.",
       "team": "Sei nella casella del team %{name} (%{email}). Le email inviate da qui partono da questo indirizzo."
     }
+  },
+  "restrictedDistribution": {
+    "name": "Diffusione limitata",
+    "required": "Richiesta dal messaggio originale",
+    "chipRequired": "Diffusione limitata, richiesta dal messaggio originale",
+    "bannerDescription": "Questo messaggio non può essere né inoltrato né stampato. Anche una risposta viene inviata in diffusione limitata, ai soli partecipanti della conversazione."
   }
 }

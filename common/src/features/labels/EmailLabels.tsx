@@ -5,6 +5,7 @@ import type { TargetEmail } from '@common/features/emailActions/planEmailChanges
 import { useLabelActions } from './LabelActionsProvider'
 import { LabelChips, labelsOfEmail } from './LabelChips'
 import { useLabels, useLabelsAvailable } from './queries'
+import { isRestrictedDistributionLabel } from './restrictedDistribution'
 
 export interface EmailLabelsProps {
   /** An email, or the emails of a conversation */
@@ -39,6 +40,8 @@ export function EmailLabels({
       className={className}
       size={size}
       labels={shown}
+      // Restricted distribution stays on its emails
+      isRemovable={label => !isRestrictedDistributionLabel(label)}
       onRemove={label => {
         void takeOff(
           label,

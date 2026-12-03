@@ -442,7 +442,8 @@
       "moved": "%{address} déplacé dans %{field}",
       "invalidLines": "%{file} : la ligne %{lines} n'est pas une adresse valide. |||| %{file} : les lignes %{lines} ne sont pas des adresses valides.",
       "notAddressFile": "%{file} n'est pas un fichier texte d'adresses.",
-      "fileUnreadable": "Le fichier déposé ne peut pas être lu."
+      "fileUnreadable": "Le fichier déposé ne peut pas être lu.",
+      "chipHelpLocked": "Entrée ouvre la fiche de l’adresse, Suppr la retire."
     },
     "limit": "Vous pouvez écrire %{smart_count} messages à la fois. Fermez-en un pour en commencer un autre.",
     "sent": "Le message a bien été envoyé",
@@ -503,7 +504,9 @@
       "importantDisabled": "Marquer comme important est désactivé",
       "readReceipt": "Demander un accusé de lecture",
       "readReceiptEnabled": "L'accusé de lecture a été activé",
-      "readReceiptDisabled": "L'accusé de lecture a été désactivé"
+      "readReceiptDisabled": "L'accusé de lecture a été désactivé",
+      "restrictedDistributionEnabled": "La diffusion restreinte est activée",
+      "restrictedDistributionDisabled": "La diffusion restreinte est désactivée"
     },
     "attachmentReminder": {
       "title": "Vous avez oublié la pièce jointe ?",
@@ -1634,5 +1637,11 @@
       "delegated": "Vous êtes dans la boîte mail de %{name} (%{email}). Les e-mails envoyés d'ici partent au nom de %{name}.",
       "team": "Vous êtes dans la boîte d'équipe %{name} (%{email}). Les e-mails envoyés d'ici partent de cette adresse."
     }
+  },
+  "restrictedDistribution": {
+    "name": "Diffusion restreinte",
+    "required": "Imposée par le message d'origine",
+    "chipRequired": "Diffusion restreinte, imposée par le message d'origine",
+    "bannerDescription": "Ce message ne peut être ni transféré ni imprimé. Une réponse est elle aussi envoyée en diffusion restreinte, aux seuls participants de la conversation."
   }
 }

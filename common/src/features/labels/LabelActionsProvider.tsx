@@ -25,6 +25,7 @@ import { labelDisplayName } from './labelDisplayName'
 import { LabelDialog } from './LabelDialog'
 import { LABEL_PATH } from './labelPaths'
 import { labelKeys } from './queries'
+import { isRestrictedDistributionLabel } from './restrictedDistribution'
 
 export interface LabelActions {
   /** Creates a label; with emails, puts it on them once created */
@@ -101,10 +102,16 @@ export function LabelActionsProvider({
 
   const apply = useCallback(
     async (
-      { added, removed }: LabelChoice,
+      choice: LabelChoice,
       emails: readonly TargetEmail[],
       mailboxId: string | null
     ): Promise<boolean> => {
+      // Restricted distribution is the server's to put, never the user's
+      const isFree = (label: Label): boolean =>
+        !isRestrictedDistributionLabel(label)
+      const added = choice.added.filter(isFree)
+      const removed = choice.removed.filter(isFree)
+      if (added.length + removed.length === 0) return false
       // One `Email/set` for the whole choice: concurrent ones on the same
       // email would overwrite each other's keywords on the server
       const isDone = await run({

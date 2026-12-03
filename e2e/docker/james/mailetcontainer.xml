@@ -96,10 +96,19 @@
             <mailet match="All" class="Sieve"/>
             <mailet match="All" class="AddDeliveredToHeader"/>
             <mailet match="All" class="org.apache.james.jmap.mailet.filter.JMAPFiltering"/>
+            <!-- Restricted distribution (docs/restricted-distribution.md): the `dr` keyword of
+                 the label that shows it, put after the filters so that none drops it -->
+            <mailet match="HasHeader=X-Twake-Restricted-Distribution" class="WithStorageDirective">
+                <keywords>dr</keywords>
+            </mailet>
             <mailet match="All" class="com.linagora.tmail.mailets.TmailLocalDelivery"/>
         </processor>
 
         <processor state="relay" enableJmx="true">
+            <!-- Restricted distribution never leaves the platform -->
+            <mailet match="HasHeader=X-Twake-Restricted-Distribution" class="ToProcessor">
+                <processor>restricted-distribution-denied</processor>
+            </mailet>
             <mailet match="All" class="RemoteDelivery">
                 <outgoingQueue>outgoing</outgoingQueue>
                 <delayTime>5000, 100000, 500000</delayTime>
@@ -133,6 +142,19 @@
             <mailet match="All" class="ToRepository">
                 <repositoryPath>memory://var/mail/relay-denied/</repositoryPath>
                 <notice>Warning: You are sending an e-mail to a remote server. You must be authenticated to perform such an operation</notice>
+            </mailet>
+        </processor>
+
+        <processor state="restricted-distribution-denied" enableJmx="true">
+            <mailet match="All" class="MetricsMailet">
+                <metricName>mailetContainerRestrictedDistributionDenied</metricName>
+            </mailet>
+            <mailet match="All" class="Bounce">
+                <attachment>none</attachment>
+                <message>This email is in restricted distribution: it cannot be sent outside the platform.</message>
+            </mailet>
+            <mailet match="All" class="ToRepository">
+                <repositoryPath>memory://var/mail/restricted-distribution-denied/</repositoryPath>
             </mailet>
         </processor>
 

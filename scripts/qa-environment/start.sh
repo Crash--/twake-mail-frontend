@@ -9,6 +9,8 @@
 #   scripts/qa-environment/build.sh    # once, and whenever the code under test changes
 #   scripts/qa-environment/start.sh
 #   QA_USERS="frank grace" scripts/qa-environment/start.sh   # extra accounts
+#   QA_PROJECT=qa-dr QA_APP_PORT=18412 QA_JMAP_PORT=18410 QA_WEBADMIN_PORT=18411 QA_SSO_PORT=18413 \
+#     QA_APP_IMAGE=twake-mail-frontend:qa-dr scripts/qa-environment/start.sh   # a second stack
 #
 # Accounts are <uid>@example.com, the password is the uid: alice, bob (with mail, a quota and
 # the bob-guests team mailbox shared with alice, and the mailbox of alice delegated to him), brian,
@@ -25,7 +27,8 @@ QA_USERS="${QA_USERS:-}"
 QA_APP_PORT="${QA_APP_PORT:-18402}"
 QA_JMAP_PORT="${QA_JMAP_PORT:-18400}"
 QA_WEBADMIN_PORT="${QA_WEBADMIN_PORT:-18401}"
-APP_IMAGE="twake-mail-frontend:qa"
+# Another tag (as build.sh) keeps the image of another QA stack
+APP_IMAGE="${QA_APP_IMAGE:-twake-mail-frontend:qa}"
 # `localhost` rather than 127.0.0.1: a browser in a container maps it to the proxy
 PUBLIC_URL="http://localhost:$QA_APP_PORT"
 
@@ -42,6 +45,7 @@ E2E_PROJECT="$QA_PROJECT" \
   E2E_APP_PORT="$QA_APP_PORT" \
   E2E_JMAP_PORT="$QA_JMAP_PORT" \
   E2E_WEBADMIN_PORT="$QA_WEBADMIN_PORT" \
+  E2E_SSO_PORT="${QA_SSO_PORT:-18303}" \
   E2E_START_TIMEOUT="${QA_START_TIMEOUT:-600}" \
   "$REPO_DIR/e2e/scripts/start.sh"
 

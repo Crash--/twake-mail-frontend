@@ -177,6 +177,12 @@ export const SINGLE_EMAIL_ACTIONS: readonly EmailActionId[] = [
   'edit-as-new'
 ]
 
+/** What a restricted email does not offer (`docs/restricted-distribution.md`) */
+export const RESTRICTED_ACTIONS: readonly EmailActionId[] = [
+  'print',
+  'edit-as-new'
+]
+
 export function emailActionItem(id: EmailActionId): EmailActionItem {
   return { id, ...ITEMS[id] }
 }
@@ -199,9 +205,16 @@ export function availableEmailActions(
   mailboxes: readonly MailboxSummary[],
   {
     canLabel = false,
-    extras = []
+    extras = [],
+    isRestricted = () => false
   }: {
     canLabel?: boolean
+    /**
+     * Whether an email is in restricted distribution
+     * (`useIsRestrictedEmail`): neither printed nor edited as new, which
+     * would send its content to new recipients
+     */
+    isRestricted?: (email: TargetEmail) => boolean
     /**
      * Actions of `SINGLE_EMAIL_ACTIONS` to add for one email, the caller
      * knowing what it has (Unsubscribe needs a link, Print the body…)
@@ -251,8 +264,13 @@ export function availableEmailActions(
           hasKeyword(email, DRAFT) ||
           (templatesId !== null && templatesId in email.mailboxIds)
       )
+    const isRestrictedEmail = emails.some(email => isRestricted(email))
     for (const id of SINGLE_EMAIL_ACTIONS) {
-      if (extras.includes(id) && !(id === 'edit-as-new' && isEdited)) {
+      if (
+        extras.includes(id) &&
+        !(id === 'edit-as-new' && isEdited) &&
+        !(isRestrictedEmail && RESTRICTED_ACTIONS.includes(id))
+      ) {
         ids.push(id)
       }
     }

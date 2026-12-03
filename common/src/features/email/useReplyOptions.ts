@@ -8,6 +8,7 @@ import {
   type ReplyAction
 } from '@common/features/composer/replyRecipients'
 import { useIdentities } from '@common/features/identities/useIdentities'
+import { useIsRestrictedEmail } from '@common/features/labels/restrictedDistribution'
 import type { TranslationKey } from '@common/i18n/useI18n'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
@@ -38,7 +39,8 @@ export interface ReplyOptions {
 /**
  * How an open email can be answered: "Reply all" when it reaches more than
  * one other address, "Reply to list" when it came from a mailing list
- * (`List-Post`), as tmail-flutter offers them.
+ * (`List-Post`), as tmail-flutter offers them. A restricted email is never
+ * forwarded: neither offered nor opened (the `f` shortcut does nothing).
  */
 export function useReplyOptions(
   email: EmailDetail | null | undefined
@@ -52,6 +54,8 @@ export function useReplyOptions(
     [mailAddress, identities]
   )
   const emailId = email?.id ?? null
+  const isRestrictedEmail = useIsRestrictedEmail()
+  const isRestricted = isRestrictedEmail(email)
 
   const actions = useMemo((): ReplyAction[] => {
     if (!email) return []
@@ -67,15 +71,16 @@ export function useReplyOptions(
       'reply',
       ...(canReplyAll(source, isSelf) ? (['replyAll'] as const) : []),
       ...(hasListPost(source) ? (['replyToList'] as const) : []),
-      'forward'
+      ...(isRestricted ? [] : (['forward'] as const))
     ]
-  }, [email, isSelf])
+  }, [email, isSelf, isRestricted])
 
   const open = useCallback(
     (action: ReplyAction): void => {
-      if (emailId !== null) openComposer({ reply: { emailId, action } })
+      if (emailId === null || (action === 'forward' && isRestricted)) return
+      openComposer({ reply: { emailId, action } })
     },
-    [emailId, openComposer]
+    [emailId, openComposer, isRestricted]
   )
 
   return { actions, open }

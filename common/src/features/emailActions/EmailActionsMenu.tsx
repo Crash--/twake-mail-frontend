@@ -32,6 +32,10 @@ import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { useLabelActions } from '@common/features/labels/LabelActionsProvider'
 import { labelDisplayName } from '@common/features/labels/labelDisplayName'
 import { useLabels, useLabelsAvailable } from '@common/features/labels/queries'
+import {
+  isRestrictedDistributionLabel,
+  useIsRestrictedEmail
+} from '@common/features/labels/restrictedDistribution'
 import { useI18n } from '@common/i18n/useI18n'
 
 import {
@@ -133,8 +137,19 @@ export function EmailActionsMenu({
   const { openComposer } = useComposer()
   const mailbox =
     mailboxes.find(candidate => candidate.id === mailboxId) ?? null
+  const isRestricted = useIsRestrictedEmail()
   const single = emails.length === 1 ? emails[0] : undefined
   const answered = answerEmailId ?? single?.id ?? null
+  // A restricted email is never forwarded: the one answered is judged on
+  // its own keywords (a conversation row: its newest email); unknown, the
+  // emails the menu acts on stand for it
+  const answeredEmail =
+    (detail?.id === answered ? detail : undefined) ??
+    emails.find(email => email.id === answered)
+  const isAnsweredRestricted =
+    answeredEmail === undefined
+      ? emails.some(isRestricted)
+      : isRestricted(answeredEmail)
   const offered: readonly ReplyAction[] =
     anchor === null || answered === null
       ? []
@@ -142,14 +157,19 @@ export function EmailActionsMenu({
         (mailbox !== null && isDraftsMailbox(mailbox)
           ? []
           : ['reply', 'forward', 'replyAll']))
-  const answers = REPLY_MENU_ORDER.filter(action => offered.includes(action))
+  const answers = REPLY_MENU_ORDER.filter(
+    action =>
+      offered.includes(action) &&
+      !(action === 'forward' && isAnsweredRestricted)
+  )
   const items =
     anchor === null
       ? []
       : availableEmailActions(emails, mailbox, mailboxes, {
           canLabel,
           extras:
-            detail !== undefined ? viewedEmailExtras(detail) : ['edit-as-new']
+            detail !== undefined ? viewedEmailExtras(detail) : ['edit-as-new'],
+          isRestricted
         }).filter(item => !exclude.includes(item.id))
 
   const handleReply = (action: ReplyAction): void => {
@@ -176,7 +196,10 @@ export function EmailActionsMenu({
   // As tmail-flutter with a pointer: "Label as" opens the labels beside it,
   // each one ticked when every email has it; a touch screen keeps the dialog
   const labelActions = useLabelActions()
-  const labels = useLabels().data?.list ?? []
+  // The label of restricted distribution is the server's to put
+  const labels = (useLabels().data?.list ?? []).filter(
+    label => !isRestrictedDistributionLabel(label)
+  )
   const canHover = useMediaQuery('(hover: hover) and (pointer: fine)')
   const hasLabelSubmenu = canHover && !asSheet
   const labelSubmenu = (item: EmailActionItem): ReactElement => (

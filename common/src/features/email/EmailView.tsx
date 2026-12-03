@@ -39,6 +39,7 @@ import { ReadingLoadingView } from './ReadingLoadingView'
 import { ReadingNotFoundView } from './ReadingNotFoundView'
 import { ReadingToolbar } from './ReadingToolbar'
 import { ReplyActions } from './ReplyActions'
+import { RestrictedDistributionBanner } from './RestrictedDistributionBanner'
 import { SenderLine } from './SenderLine'
 import { parseSmimeStatus, SMIME_STATUS_HEADER } from './smimeStatus'
 import { hasDangerWarning } from './twpWarnings'
@@ -242,6 +243,7 @@ function EmailContent({
             />
           }
         />
+        <RestrictedDistributionBanner email={email} />
         <TwpWarningBanners email={email} mailboxId={mailboxId} />
         <EmailMessageBody
           email={email}

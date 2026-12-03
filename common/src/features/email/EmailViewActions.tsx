@@ -20,6 +20,7 @@ import {
 import { EmailActionsMenu } from '@common/features/emailActions/EmailActionsMenu'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { useLabelsAvailable } from '@common/features/labels/queries'
+import { useIsRestrictedEmail } from '@common/features/labels/restrictedDistribution'
 import { useI18n } from '@common/i18n/useI18n'
 
 import { FLAGGED, hasKeyword } from './keywords'
@@ -93,11 +94,13 @@ export function EmailViewActions({
   const viewedEmailExtras = useViewedEmailExtras()
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const replies = useReplyOptions(email)
+  const isRestricted = useIsRestrictedEmail()
   const mailbox =
     mailboxes.find(candidate => candidate.id === mailboxId) ?? null
   const items = availableEmailActions([email], mailbox, mailboxes, {
     canLabel,
-    extras: viewedEmailExtras(email)
+    extras: viewedEmailExtras(email),
+    isRestricted
   })
   const move = items.find(item => item.id === MOVES[variant])
   const deletion = items.find(item => DELETIONS.includes(item.id))

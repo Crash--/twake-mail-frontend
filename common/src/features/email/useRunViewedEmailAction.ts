@@ -3,7 +3,11 @@ import { useCallback } from 'react'
 import { useNavigate } from 'react-router'
 
 import { useComposer } from '@common/features/composer/ComposerProvider'
-import type { EmailActionId } from '@common/features/emailActions/emailActionItems'
+import {
+  RESTRICTED_ACTIONS,
+  type EmailActionId
+} from '@common/features/emailActions/emailActionItems'
+import { useIsRestrictedEmail } from '@common/features/labels/restrictedDistribution'
 import { useRunEmailAction } from '@common/features/emailActions/useRunEmailAction'
 import type { NewRuleLocationState } from '@common/features/rules/EmailRulesSettings'
 import { settingsSectionPath } from '@common/features/settings/sections'
@@ -31,9 +35,14 @@ export function useRunViewedEmailAction(): (
   const downloadEml = useDownloadEml()
   const { unsubscribe } = useUnsubscribe()
   const navigate = useNavigate()
+  const isRestrictedEmail = useIsRestrictedEmail()
 
   return useCallback(
     async (id, email, mailboxId) => {
+      // Not offered on a restricted email: never run either
+      if (RESTRICTED_ACTIONS.includes(id) && isRestrictedEmail(email)) {
+        return false
+      }
       switch (id) {
         case 'create-rule': {
           // As tmail-flutter: the rule creator, filled with the sender
@@ -62,7 +71,15 @@ export function useRunViewedEmailAction(): (
           return runAction(id, [email], mailboxId)
       }
     },
-    [runAction, openComposer, printEmail, downloadEml, unsubscribe, navigate]
+    [
+      runAction,
+      openComposer,
+      printEmail,
+      downloadEml,
+      unsubscribe,
+      navigate,
+      isRestrictedEmail
+    ]
   )
 }
 

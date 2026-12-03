@@ -59,7 +59,12 @@ import { findClashingParentIds, validateFolderName } from './folderName'
 import { MailboxNameDialog } from './MailboxNameDialog'
 import { moveFolderContent, undoMoveFolderContent } from './moveFolderContent'
 import { SubaddressingDialog } from './SubaddressingDialog'
-import { anyoneRightsWith, subaddress, subaddressDetail } from './subaddressing'
+import {
+  anyoneRightsWith,
+  subaddress,
+  subaddressDetail,
+  subaddressingRecipient
+} from './subaddressing'
 import { syncMailboxes } from './syncMailboxes'
 import { useCreateFolder } from './useCreateFolder'
 import { useEmptyFolder } from './useEmptyFolder'
@@ -551,7 +556,12 @@ export function FolderActionsProvider({
   const subaddressOf = useCallback(
     async (mailbox: MailboxSummary): Promise<string | null> => {
       const detail = subaddressDetail(await loadMailboxes(), mailbox.id)
-      const address = detail === null ? null : subaddress(mailAddress, detail)
+      // A team folder takes the address of its team mailbox
+      const recipient = subaddressingRecipient(mailbox, mailAddress)
+      const address =
+        detail === null || recipient === null
+          ? null
+          : subaddress(recipient, detail)
       if (address === null) {
         notify({
           message: t('folders.subaddressing.addressFailed'),

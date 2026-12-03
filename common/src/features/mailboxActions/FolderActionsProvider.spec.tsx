@@ -902,6 +902,137 @@ describe('Folder actions', () => {
       expect(server.callsOf('Mailbox/set')).toEqual([])
     })
 
+    describe('in a team mailbox', () => {
+      function makeTeamServer(
+        teamRights: Record<string, string[]>
+      ): FakeJmapServer {
+        const server = makeSubaddressingServer()
+        server.mailboxes.push(
+          makeMailbox({ id: 'team', name: 'team', namespace: TEAM }),
+          makeMailbox({
+            id: 'team-inbox',
+            name: 'INBOX',
+            parentId: 'team',
+            namespace: TEAM,
+            rights: teamRights
+          }),
+          makeMailbox({
+            id: 'team-projects',
+            name: 'Campaigns',
+            parentId: 'team',
+            namespace: TEAM,
+            rights: teamRights
+          })
+        )
+        return server
+      }
+
+      async function openTeamMenu(
+        server: FakeJmapServer,
+        name: string
+      ): Promise<HTMLElement> {
+        await renderTree(server)
+        if (!screen.queryAllByText(name).length) {
+          await userEvent.click(
+            within(folder('team')).getByTestId('mailbox-expand-button')
+          )
+        }
+        return openMenu(name)
+      }
+
+      const MANAGER = ['l', 'r', 'w', 'i', 'p', 'a']
+
+      it('lets a manager allow it, on the address of the team mailbox', async () => {
+        const user = userEvent.setup()
+        const server = makeTeamServer({ 'alice@example.com': MANAGER })
+
+        const menu = await openTeamMenu(server, 'Campaigns')
+        await user.click(
+          await within(menu).findByRole('menuitem', {
+            name: 'Allow subaddressing'
+          })
+        )
+
+        const dialog = await screen.findByRole('dialog', {
+          name: 'Allow subaddressing'
+        })
+        // The path under the root of the team mailbox
+        expect(
+          within(dialog).getByTestId('subaddressing-address')
+        ).toHaveTextContent('team+Campaigns@example.com')
+        await user.click(within(dialog).getByRole('button', { name: 'Allow' }))
+
+        await waitFor(() => {
+          expect(rightsOf(server, 'team-projects')).toEqual({
+            'alice@example.com': MANAGER,
+            anyone: ['p']
+          })
+        })
+      }, 15_000)
+
+      it('lets a manager disallow it, and copy the subaddress while it is on', async () => {
+        const user = userEvent.setup()
+        const server = makeTeamServer({
+          'alice@example.com': MANAGER,
+          anyone: ['p']
+        })
+
+        const menu = await openTeamMenu(server, 'Campaigns')
+        await user.click(
+          await within(menu).findByRole('menuitem', {
+            name: 'Copy subaddress'
+          })
+        )
+        expect(await navigator.clipboard.readText()).toBe(
+          'team+Campaigns@example.com'
+        )
+
+        await user.click(
+          await within(await openMenu('Campaigns')).findByRole('menuitem', {
+            name: 'Disallow subaddressing'
+          })
+        )
+        await waitFor(() => {
+          expect(rightsOf(server, 'team-projects')).toEqual({
+            'alice@example.com': MANAGER
+          })
+        })
+      }, 15_000)
+
+      it('offers a member, who sees only their own rights, nothing to change', async () => {
+        const server = makeTeamServer({
+          'alice@example.com': ['l', 'r', 'w', 'i', 'p']
+        })
+
+        const menu = await openTeamMenu(server, 'Campaigns')
+
+        await waitFor(() => {
+          expect(
+            server
+              .callsOf('Mailbox/get')
+              .some(
+                ({ ids }) => Array.isArray(ids) && ids.includes('team-projects')
+              )
+          ).toBe(true)
+        })
+        expect(
+          within(menu).getByRole('menuitem', { name: 'Open in new tab' })
+        ).toBeVisible()
+        expect(within(menu).queryByText(/subaddress/i)).toBe(null)
+      })
+
+      it('offers nothing of it on the system folders of a team mailbox', async () => {
+        const server = makeTeamServer({
+          'alice@example.com': MANAGER,
+          anyone: ['p']
+        })
+
+        const menu = await openTeamMenu(server, 'Inbox')
+
+        expect(within(menu).queryByText(/subaddress/i)).toBe(null)
+      })
+    })
+
     it('offers nothing of it on a server that does not deliver subaddresses', async () => {
       await renderTree(makeSubaddressingServer(false))
 

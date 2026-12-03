@@ -98,7 +98,9 @@ describe('availableFolderActions', () => {
   })
 
   it('offers sub-addressing on a personal folder after Rename, as tmail-flutter', () => {
-    expect(ids('work', { subaddressing: { isAllowed: false } })).toEqual([
+    expect(
+      ids('work', { subaddressing: { isAllowed: false, mayChange: true } })
+    ).toEqual([
       'open-in-new-tab',
       'new-subfolder',
       'mark-as-read',
@@ -110,18 +112,80 @@ describe('availableFolderActions', () => {
       'delete'
     ])
     expect(
-      ids('work', { subaddressing: { isAllowed: true } }).slice(5, 9)
+      ids('work', {
+        subaddressing: { isAllowed: true, mayChange: true }
+      }).slice(5, 9)
     ).toEqual(['rename', 'disallow-subaddressing', 'copy-subaddress', 'hide'])
     // Its rights not read yet, or a server without it: none of them
-    for (const subaddressing of [{ isAllowed: null }, null]) {
+    for (const subaddressing of [{ isAllowed: null, mayChange: true }, null]) {
       expect(
         ids('work', { subaddressing }).filter(id => id.includes('subaddress'))
       ).toEqual([])
     }
-    // Neither the system folders nor the team folders
+    // Neither the system folders, the root of a team mailbox nor its
+    // system folders
     for (const mailboxId of ['mailbox-inbox', 'team', 'team-trash']) {
       expect(
-        ids(mailboxId, { subaddressing: { isAllowed: false } }).filter(id =>
+        ids(mailboxId, {
+          subaddressing: { isAllowed: false, mayChange: true }
+        }).filter(id => id.includes('subaddress'))
+      ).toEqual([])
+    }
+  })
+
+  it('offers sub-addressing on a team folder after Rename, to change to its managers only', () => {
+    const rights = { ...TEAM_RIGHTS, mayRename: true, mayDelete: true }
+    const projects = makeMailbox({
+      id: 'team-projects',
+      name: 'Projects',
+      parentId: 'team',
+      namespace: TEAM,
+      myRights: rights
+    })
+    // A folder named as a system one, deeper than the first level
+    const nestedTrash = makeMailbox({
+      id: 'team-nested-trash',
+      name: 'Trash',
+      parentId: 'team-projects',
+      namespace: TEAM,
+      myRights: rights
+    })
+    const mailboxes = [...MAILBOXES, projects, nestedTrash]
+    const actionsOf = (
+      mailbox: typeof projects,
+      isAllowed: boolean | null,
+      mayChange: boolean
+    ): string[] =>
+      availableFolderActions(mailbox, mailboxes, {
+        subaddressing: { isAllowed, mayChange }
+      }).map(item => item.id)
+
+    expect(actionsOf(projects, false, true)).toEqual([
+      'open-in-new-tab',
+      'rename',
+      'allow-subaddressing',
+      'delete'
+    ])
+    expect(actionsOf(projects, true, true)).toEqual([
+      'open-in-new-tab',
+      'rename',
+      'disallow-subaddressing',
+      'copy-subaddress',
+      'delete'
+    ])
+    expect(actionsOf(nestedTrash, true, true)).toContain(
+      'disallow-subaddressing'
+    )
+    // A member copies it when it is on, and changes nothing
+    expect(actionsOf(projects, true, false)).toEqual([
+      'open-in-new-tab',
+      'rename',
+      'copy-subaddress',
+      'delete'
+    ])
+    for (const isAllowed of [false, null]) {
+      expect(
+        actionsOf(projects, isAllowed, false).filter(id =>
           id.includes('subaddress')
         )
       ).toEqual([])
@@ -221,7 +285,7 @@ describe('availableFolderActions', () => {
       availableFolderActions(mailbox, mailboxes, {
         canFilter: true,
         canRecover: true,
-        subaddressing: { isAllowed: false }
+        subaddressing: { isAllowed: false, mayChange: true }
       }).map(item => item.id)
 
     // A folder of its own, no container: neither moved, filtered, hidden,

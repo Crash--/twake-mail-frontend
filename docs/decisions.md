@@ -374,3 +374,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), Paseo, 2026-12-01
 - Why: the user stays in Mail; a Drive that does not serve `OPEN` yet shows an empty frame, so each environment turns it on with a Drive that does.
 - Scope: deployment, the attachments of an email.
+
+## 2026-12-03, [Product] Team mailbox folders take sub-addresses, changed by their managers
+
+- Decision: a folder of a team mailbox, other than its root and its system folders (Inbox, Sent, Trash… under the root), offers sub-addressing as a personal folder does, on the address of the team mailbox (`team+Folder@domain`, the path under the root). A manager of the team mailbox (the `a` right) allows it, disallows it and copies the sub-address; a member copies it when it is on, which James shows them only once it exposes the entry of `anyone` to members (today it does not: a member sees nothing of it).
+- Decided by: chibenwa, request of 2026-12-03
+- Why: tmail-backend delivers `team+Folder@domain` to the folder when anyone may post in it, and lets only a manager change its rights.
+- Scope: desktop and mobile, the folder menu of the team mailboxes.

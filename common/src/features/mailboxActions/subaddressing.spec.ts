@@ -5,10 +5,13 @@ import type { MailboxSummary } from '@common/features/mailbox/queries'
 
 import {
   anyoneRightsWith,
+  isSubaddressable,
   isSubaddressingAllowed,
   isSubaddressingSupported,
+  mayAdministerRights,
   subaddress,
-  subaddressDetail
+  subaddressDetail,
+  subaddressingRecipient
 } from './subaddressing'
 
 const SHARES = LINAGORA_CAPABILITIES.jamesShares
@@ -31,10 +34,13 @@ function sessionWith(
   }
 }
 
+const TEAM = 'TeamMailbox[marketing@example.com]'
+
 function folder(
   id: string,
   name: string,
-  parentId: string | null = null
+  parentId: string | null = null,
+  namespace = 'Personal'
 ): MailboxSummary {
   return {
     id,
@@ -56,9 +62,23 @@ function folder(
       maySubmit: true
     },
     isSubscribed: true,
-    namespace: 'Personal'
+    namespace
   }
 }
+
+function teamFolder(
+  id: string,
+  name: string,
+  parentId: string | null = null
+): MailboxSummary {
+  return folder(id, name, parentId, TEAM)
+}
+
+const TEAM_ROOT = teamFolder('root', 'marketing')
+const TEAM_INBOX = teamFolder('inbox', 'INBOX', 'root')
+const TEAM_PROJECTS = teamFolder('projects', 'Projects', 'root')
+const TEAM_MONGOLIA = teamFolder('mongolia', 'Mongolia', 'projects')
+const TEAM_MAILBOXES = [TEAM_ROOT, TEAM_INBOX, TEAM_PROJECTS, TEAM_MONGOLIA]
 
 describe('subaddressing', () => {
   it('is supported as the shares capability says, of the account first', () => {
@@ -130,5 +150,57 @@ describe('subaddressing', () => {
     expect(subaddress('@linagora.com', 'Mongolia')).toBe(null)
     expect(subaddress('btellier@', 'Mongolia')).toBe(null)
     expect(subaddress('btellier@linagora.com', '')).toBe(null)
+  })
+
+  it('names a team folder by its path under the root of its team mailbox, on its address', () => {
+    expect(subaddressDetail(TEAM_MAILBOXES, 'mongolia')).toBe(
+      'Projects.Mongolia'
+    )
+    expect(subaddressDetail(TEAM_MAILBOXES, 'inbox')).toBe('INBOX')
+    // Its root not known yet: no address
+    expect(subaddressDetail([TEAM_PROJECTS, TEAM_MONGOLIA], 'mongolia')).toBe(
+      null
+    )
+    expect(subaddressingRecipient(TEAM_MONGOLIA, 'alice@example.com')).toBe(
+      'marketing@example.com'
+    )
+    expect(
+      subaddressingRecipient(folder('work', 'Work'), 'alice@example.com')
+    ).toBe('alice@example.com')
+  })
+
+  it('takes a sub-address in a personal folder or a team folder, not a system one', () => {
+    const work = folder('work', 'Work')
+    expect(isSubaddressable(work, [work])).toBe(true)
+    expect(isSubaddressable({ ...work, role: 'inbox' }, [work])).toBe(false)
+
+    expect(isSubaddressable(TEAM_PROJECTS, TEAM_MAILBOXES)).toBe(true)
+    expect(isSubaddressable(TEAM_MONGOLIA, TEAM_MAILBOXES)).toBe(true)
+    expect(isSubaddressable(TEAM_ROOT, TEAM_MAILBOXES)).toBe(false)
+    expect(isSubaddressable(TEAM_INBOX, TEAM_MAILBOXES)).toBe(false)
+    // A system folder of a team mailbox that a server gives a role
+    const sent = { ...teamFolder('sent', 'Envoyés', 'root'), role: 'sent' }
+    expect(isSubaddressable(sent, [...TEAM_MAILBOXES, sent])).toBe(false)
+
+    // A folder another user shares
+    const shared = folder(
+      'shared',
+      'Shared',
+      null,
+      'Delegated[bob@example.com]'
+    )
+    expect(isSubaddressable(shared, [shared])).toBe(false)
+  })
+
+  it('lets change the rights the user who holds the administer right', () => {
+    const rights = {
+      'Bob@Example.com': ['l', 'r', 'a'],
+      'alice@example.com': ['l', 'r'],
+      anyone: ['p']
+    }
+    expect(mayAdministerRights(rights, 'bob@example.com')).toBe(true)
+    expect(mayAdministerRights(rights, 'alice@example.com')).toBe(false)
+    expect(mayAdministerRights(rights, 'carol@example.com')).toBe(false)
+    expect(mayAdministerRights(undefined, 'bob@example.com')).toBe(false)
   })
 })

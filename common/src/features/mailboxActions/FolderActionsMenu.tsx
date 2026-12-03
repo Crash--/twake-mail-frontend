@@ -25,8 +25,10 @@ import {
 } from './folderActionItems'
 import { useFolderActions } from './FolderActionsProvider'
 import {
+  isSubaddressable,
   isSubaddressingAllowed,
-  isSubaddressingSupported
+  isSubaddressingSupported,
+  mayAdministerRights
 } from './subaddressing'
 
 /** The actions that show their progress above the list */
@@ -64,16 +66,15 @@ export function FolderActionsMenu({
   const { t } = useI18n()
   const recovery = useRecovery()
   const { data: mailboxes = [] } = useMailboxes()
-  const { session, accountId } = useJmapSession()
+  const { session, accountId, mailAddress } = useJmapSession()
   const { run } = useFolderActions()
-  // Sub-addressing, for a personal folder of a server that delivers it:
-  // whether it is on is read from the rights of the folder, kept in the
-  // cache until push reports the folder changed
+  // Sub-addressing, for a personal folder or a team mailbox folder, on a
+  // server that delivers it: whether it is on is read from the rights of
+  // the folder, kept a while in the cache
   const hasSubaddressing =
     mailbox !== null &&
     anchor !== null &&
-    mailbox.role === null &&
-    isPersonalMailbox(mailbox) &&
+    isSubaddressable(mailbox, mailboxes) &&
     isSubaddressingSupported(session, accountId)
   const rights = useMailboxRights(hasSubaddressing ? mailbox.id : null)
   // One long folder action at a time, as tmail-flutter
@@ -92,7 +93,13 @@ export function FolderActionsMenu({
             ? {
                 isAllowed: rights.isSuccess
                   ? isSubaddressingAllowed(rights.data)
-                  : null
+                  : null,
+                // A team folder: James shows the entry of `anyone`, and
+                // takes a change to it, to a manager only
+                mayChange:
+                  isPersonalMailbox(mailbox) ||
+                  (rights.isSuccess &&
+                    mayAdministerRights(rights.data, mailAddress))
               }
             : null
         })

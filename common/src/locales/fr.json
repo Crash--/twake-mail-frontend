@@ -892,6 +892,11 @@
         "inbox": "Boîte de réception",
         "smartFeatures": "Fonctions intelligentes",
         "writing": "Rédaction"
+      },
+      "otherApps": {
+        "title": "Utiliser votre messagerie dans d'autres applications",
+        "description": "Lisez et envoyez vos e-mails avec Apple Mail, Outlook ou Thunderbird sur votre téléphone ou votre ordinateur.",
+        "connect": "Connecter une application"
       }
     },
     "backToMail": "Retour aux e-mails",

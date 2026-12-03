@@ -892,6 +892,11 @@
         "inbox": "Posteingang",
         "smartFeatures": "Intelligente Funktionen",
         "writing": "Schreiben"
+      },
+      "otherApps": {
+        "title": "E-Mail in anderen Apps nutzen",
+        "description": "Lesen und senden Sie Ihre E-Mails mit Apple Mail, Outlook oder Thunderbird auf Ihrem Telefon oder Computer.",
+        "connect": "App verbinden"
       }
     },
     "backToMail": "Zurück zur Mail",

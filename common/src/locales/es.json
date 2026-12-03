@@ -892,6 +892,11 @@
         "inbox": "Bandeja de entrada",
         "smartFeatures": "Funciones inteligentes",
         "writing": "Redacción"
+      },
+      "otherApps": {
+        "title": "Usar su correo en otras aplicaciones",
+        "description": "Lea y envíe sus correos con Apple Mail, Outlook o Thunderbird en su teléfono o su ordenador.",
+        "connect": "Conectar una aplicación"
       }
     },
     "backToMail": "Volver al correo",

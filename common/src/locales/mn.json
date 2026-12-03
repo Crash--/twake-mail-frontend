@@ -892,6 +892,11 @@
         "inbox": "Ирсэн захидал",
         "smartFeatures": "Ухаалаг боломжууд",
         "writing": "Захидал бичих"
+      },
+      "otherApps": {
+        "title": "Имэйлээ бусад аппад ашиглах",
+        "description": "Утас эсвэл компьютер дээрээ Apple Mail, Outlook эсвэл Thunderbird ашиглан имэйлээ уншиж, илгээнэ үү.",
+        "connect": "Апп холбох"
       }
     },
     "backToMail": "Шуудан руу буцах",

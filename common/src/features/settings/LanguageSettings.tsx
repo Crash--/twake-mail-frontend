@@ -16,7 +16,7 @@ import type { SettingsSection } from './sections'
 import { SettingsSectionLayout } from './SettingsSectionLayout'
 import {
   canChangeServerSetting,
-  serverSettingsKeys,
+  invalidateServerSettings,
   updateServerSetting
 } from './serverSettings'
 
@@ -45,11 +45,7 @@ export function LanguageSettings({
     if (!canChangeServerSetting(session, 'language')) return
     // As tmail-flutter, a failure only leaves the other devices as they are
     updateServerSetting(client, accountId, 'language', next)
-      .then(() =>
-        queryClient.invalidateQueries({
-          queryKey: serverSettingsKeys.all(accountId)
-        })
-      )
+      .then(() => invalidateServerSettings(queryClient, accountId))
       .catch((error: unknown) => {
         console.warn('[settings] Language not kept on the server', error)
       })

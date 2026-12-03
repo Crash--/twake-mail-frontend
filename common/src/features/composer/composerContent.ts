@@ -8,6 +8,7 @@ import {
 import { isInlineImageType } from '@common/features/email/attachmentPreview'
 import type { IdentitySummary } from '@common/features/identities/queries'
 import { normalizeCid } from '@common/features/email/sanitizeEmailHtml'
+import { isRestricted } from '@common/features/labels/restrictedDistribution'
 
 import {
   isMarkedImportant,
@@ -89,8 +90,16 @@ export interface ComposerContent {
    * came): the next one looks for it (`findStrayVersions`)
    */
   mayHaveStrays: boolean
-  /** "Request read receipt" and "Mark as important" of the "More" menu */
+  /**
+   * "Request read receipt", "Mark as important" and "Restricted
+   * distribution" of the "More" menu
+   */
   options: SendOptions
+  /**
+   * The message answers a restricted email: restricted distribution stays
+   * on, and no recipient can be added (`docs/restricted-distribution.md`)
+   */
+  isRestrictedRequired: boolean
   /**
    * Where read receipts go: the sender of a reopened draft (tmail-flutter);
    * null for the account address
@@ -112,11 +121,14 @@ export interface ComposerContent {
 export interface SendOptions {
   requestReadReceipt: boolean
   isImportant: boolean
+  /** Sent with the `dr` keyword and the `X-Twake-Restricted-Distribution` header */
+  isRestricted: boolean
 }
 
 export const NO_SEND_OPTIONS: SendOptions = {
   requestReadReceipt: false,
-  isImportant: false
+  isImportant: false,
+  isRestricted: false
 }
 
 /**
@@ -145,6 +157,7 @@ export function fingerprint(
     storageHtml,
     options.requestReadReceipt,
     options.isImportant,
+    options.isRestricted,
     // Their local ids: a save moves their blobs, not the files
     attachments
       .filter(attachment => attachment.status === 'done')
@@ -196,6 +209,7 @@ export function newMessageContent(
     draftSession: crypto.randomUUID(),
     mayHaveStrays: false,
     options,
+    isRestrictedRequired: false,
     readReceiptAddress: null,
     templateId: null,
     opensOn: null
@@ -287,6 +301,7 @@ type DraftEmail = Pick<
   | 'replyTo'
   | 'inReplyTo'
   | 'references'
+  | 'keywords'
 > & {
   [IDENTITY_HEADER]?: string | null
   [ANSWERING_HEADER]?: string | null
@@ -325,6 +340,37 @@ function draftIdentity(
     identities[0]?.id ??
     null
   )
+}
+
+/**
+ * Whether a restricted draft answers a restricted email, so that it keeps
+ * the constraints of the answer (no recipient added, the option locked).
+ * The draft knows what it answers (`ANSWERING_HEADER`, written by this app):
+ * the answered email is read again, the source of truth, rather than
+ * trusting the draft alone, so that a reply where the author turned the
+ * option on by hand stays free. When the answered email cannot be told
+ * (deleted since, the request failing, or a draft of another client that
+ * only has `In-Reply-To`), the lock stays: it fails closed.
+ */
+async function answersRestrictedEmail(
+  client: JmapClient,
+  accountId: string,
+  draft: Pick<DraftEmail, 'inReplyTo'>,
+  answering: Answering | null
+): Promise<boolean> {
+  if (answering === null) return (draft.inReplyTo ?? []).length > 0
+  try {
+    const response = await client.call('Email/get', {
+      accountId,
+      ids: [answering.emailId],
+      properties: ['keywords']
+    })
+    const answered = response.list[0]
+    return answered === undefined || isRestricted(answered.keywords)
+  } catch (error: unknown) {
+    console.warn('[composer] Answered email not read', error)
+    return true
+  }
 }
 
 /**
@@ -403,6 +449,8 @@ export async function loadDraftContent(
     bcc: toRecipients(email.bcc),
     replyTo: toRecipients(email.replyTo)
   }
+  const answering = isCopy ? null : parseAnswering(email[ANSWERING_HEADER])
+  const isRestrictedDraft = isRestricted(email.keywords)
   return {
     identityId: draftIdentity(email, identities),
     recipients,
@@ -419,14 +467,19 @@ export async function loadDraftContent(
     // replies and forwards only)
     inReplyTo: asNew ? null : (email.inReplyTo ?? null),
     references: asNew ? null : (email.references ?? null),
-    answering: isCopy ? null : parseAnswering(email[ANSWERING_HEADER]),
+    answering,
     hasBlockedImages: hasBlockedImages(editorHtml),
     draftSession: crypto.randomUUID(),
     mayHaveStrays: false,
     options: {
       requestReadReceipt: (email[READ_RECEIPT_REQUEST_HEADER] ?? '') !== '',
-      isImportant: isMarkedImportant(email)
+      isImportant: isMarkedImportant(email),
+      isRestricted: isRestrictedDraft
     },
+    isRestrictedRequired:
+      isRestrictedDraft &&
+      !isCopy &&
+      (await answersRestrictedEmail(client, accountId, email, answering)),
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- false positive of Rslint (web-infra-dev/rslint#2625)
     readReceiptAddress: isCopy ? null : (email.from?.[0]?.email ?? null),
     templateId: isTemplate ? draftId : null,
@@ -457,6 +510,8 @@ export interface ComposerSnapshot {
   draftSession?: string
   mayHaveStrays?: boolean
   options?: SendOptions
+  /** Absent from the snapshots written before it existed */
+  isRestrictedRequired?: boolean
   readReceiptAddress?: string | null
   templateId?: string | null
   /** Absent from the snapshots written before it existed */
@@ -520,8 +575,10 @@ export async function restoreSnapshotContent(
     mayHaveStrays: snapshot.mayHaveStrays === true,
     options: {
       requestReadReceipt: snapshot.options?.requestReadReceipt === true,
-      isImportant: snapshot.options?.isImportant === true
+      isImportant: snapshot.options?.isImportant === true,
+      isRestricted: snapshot.options?.isRestricted === true
     },
+    isRestrictedRequired: snapshot.isRestrictedRequired === true,
     readReceiptAddress:
       typeof snapshot.readReceiptAddress === 'string'
         ? snapshot.readReceiptAddress

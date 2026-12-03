@@ -103,6 +103,12 @@ export interface RecipientsEditorProps {
   refused?: readonly string[]
   /** The field that takes the focus once shown, opened from outside */
   focusField?: RecipientKind | null
+  /**
+   * False: the recipients can be removed (or moved to another field), none
+   * added: no input, no Cc, Bcc nor Reply to to show, nothing dropped (the
+   * answer to a restricted email, `docs/restricted-distribution.md`)
+   */
+  canAdd?: boolean
 }
 
 /**
@@ -133,7 +139,8 @@ export function RecipientsEditor({
   onExpand,
   autoFocusTo = false,
   refused = [],
-  focusField = null
+  focusField = null,
+  canAdd = true
 }: RecipientsEditorProps): ReactElement {
   const { t } = useI18n()
   const isPhone = useScreenSize() === 'mobile'
@@ -170,11 +177,14 @@ export function RecipientsEditor({
     onShowFrom?.()
   }
 
+  /** The optional fields that can still be shown */
+  const hidden = canAdd ? OPTIONAL_KINDS.filter(kind => !shown.has(kind)) : []
+
   /** On a phone, one chevron shows From, Cc, Bcc and Reply to together */
   const handleShowAll = (): void => {
-    setFocused('cc')
+    if (hidden.length > 0) setFocused('cc')
     onShowFrom?.()
-    OPTIONAL_KINDS.filter(kind => !shown.has(kind)).forEach(onShow)
+    hidden.forEach(onShow)
   }
 
   const handleExpand = (): void => {
@@ -341,9 +351,10 @@ export function RecipientsEditor({
           }
         }),
     accepts: types =>
-      types.includes(DRAGGED_EMAILS_TYPE) ||
-      types.includes(ADDRESS_DRAG_TYPE) ||
-      types.includes('Files'),
+      canAdd &&
+      (types.includes(DRAGGED_EMAILS_TYPE) ||
+        types.includes(ADDRESS_DRAG_TYPE) ||
+        types.includes('Files')),
     onDrop: dataTransfer => {
       dropOn(kind, dataTransfer)
     }
@@ -352,7 +363,6 @@ export function RecipientsEditor({
   const hideLabel = (kind: RecipientKind): string =>
     t('composer.fields.hide', { field: t(LABEL_KEYS[kind]) })
 
-  const hidden = OPTIONAL_KINDS.filter(kind => !shown.has(kind))
   const kinds: RecipientKind[] = [
     'to',
     ...OPTIONAL_KINDS.filter(kind => shown.has(kind))
@@ -378,6 +388,7 @@ export function RecipientsEditor({
           actions={kind === 'to' ? toRef : undefined}
           dnd={dndOf(kind, kinds)}
           refused={refused}
+          canAdd={canAdd}
           endActions={
             kind === 'to' ? (
               isPhone ? (

@@ -70,5 +70,14 @@ declare global {
     RELEASE_NOTES_URL?: string
 
     APP_VERSION?: string
+
+    /**
+     * Texts of the deployment, set by the optional `public/i18n-overrides.js`:
+     * per language, the dotted key of a text of `common/src/locales/<lang>.json`
+     * and the text to show instead. Read by `I18nProvider` only, through the
+     * `overrides` option of twake-i18n, which leaves out a value that is not a
+     * text.
+     */
+    I18N_OVERRIDES?: Record<string, Record<string, unknown>>
   }
 }

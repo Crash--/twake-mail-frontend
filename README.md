@@ -73,6 +73,10 @@ The configuration is read at runtime, so one image serves every deployment:
   `common/src/window.d.ts` and validated at startup by
   `common/src/config/config.ts`. An invalid configuration shows an explicit
   screen listing the problems.
+- `i18n-overrides.js` (optional): the wording of the deployment, texts
+  that replace the ones of the product, see
+  [`public/i18n-overrides.example.js`](public/i18n-overrides.example.js) and
+  [Custom wording](docs/deployment.md#custom-wording).
 - `version.js`: the released version, written by the Docker build.
 - `version.json`: the build served and the release notes, written by the
   Docker build too. A tab whose bundle names another build offers a reload

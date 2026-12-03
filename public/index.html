@@ -51,11 +51,13 @@
     <title>Twake Mail</title>
 
     <!--
-      Runtime configuration, loaded before the error handlers below so that a
-      missing optional file is not mistaken for a failed bundle.
+      Runtime configuration and the optional wording of the deployment, loaded
+      before the error handlers below so that a missing optional file is not
+      mistaken for a failed bundle.
     -->
     <script src="<%= assetPrefix %>/.env.js"></script>
     <script src="<%= assetPrefix %>/version.js"></script>
+    <script src="<%= assetPrefix %>/i18n-overrides.js"></script>
     <script>
       // This catches the unexpected error while loading the JS bundle
       // and shows a friendly "Please refresh" UI instead of a white screen!

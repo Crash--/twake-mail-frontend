@@ -426,6 +426,26 @@ describe('buildEmail', () => {
     expect(IDENTITY_HEADER in (await build(message, 'send'))).toBe(false)
   })
 
+  it('names the user in Sender in the drafts and the message sent, never in templates', async () => {
+    const team = {
+      ...message,
+      from: { name: 'Support', email: 'support@example.com' },
+      sender: { name: 'Alice', email: 'alice@example.com' }
+    }
+
+    expect((await build(team, 'send')).sender).toEqual([
+      { name: 'Alice', email: 'alice@example.com' }
+    ])
+    expect((await build(team, 'draft')).sender).toEqual([
+      { name: 'Alice', email: 'alice@example.com' }
+    ])
+    expect('sender' in (await build(team, 'template'))).toBe(false)
+    // Sent anonymously: only the team mailbox shows
+    expect('sender' in (await build({ ...team, sender: null }, 'send'))).toBe(
+      false
+    )
+  })
+
   it('sends with the Reply-To of the identity when none is typed, drafts without', async () => {
     expect((await build(message, 'send')).replyTo).toEqual([
       { name: 'Alice', email: 'alice@example.com' }

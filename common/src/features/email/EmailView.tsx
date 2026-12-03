@@ -29,7 +29,7 @@ import { EmailLabels } from '@common/features/labels/EmailLabels'
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
 
 import { AddressLine } from './AddressLine'
-import { addressAvatar } from './addresses'
+import { addressAvatar, onBehalfSender } from './addresses'
 import { isMarkedImportant } from './importance'
 import { ImportantMark } from './ImportantMark'
 import { EmailMessageBody } from './EmailMessageBody'
@@ -111,6 +111,8 @@ function EmailContent({
   const subjectRef = useRef<HTMLHeadingElement>(null)
   const senderCardRef = useRef<HTMLButtonElement>(null)
   const [isRecipientsOpen, setIsRecipientsOpen] = useState(false)
+  // Written by someone for the address it is from (a team mailbox)
+  const sentBy = onBehalfSender(email)
   const recipientLines = RECIPIENT_LINES.map(line => ({
     ...line,
     addresses: email[line.field]
@@ -214,6 +216,12 @@ function EmailContent({
                   </time>
                 </MessageText>
               </SenderLine>
+              <AddressLine
+                label="email.sentBy"
+                addresses={sentBy === null ? null : [sentBy]}
+                isOpen
+                data-testid="email-view-sender"
+              />
               <InlineGroup gap={0.5}>
                 {recipientLines.map(({ label, addresses, testId }, index) => (
                   <AddressLine

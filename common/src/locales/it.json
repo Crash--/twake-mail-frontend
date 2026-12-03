@@ -187,7 +187,8 @@
     "smime": {
       "good": "L'autenticità di questo messaggio è stata verificata con la firma S/MIME.",
       "bad": "Questo messaggio non ha superato la verifica della firma S/MIME."
-    }
+    },
+    "sentBy": "Inviato da"
   },
   "login": {
     "title": "Registrazione",
@@ -393,7 +394,8 @@
       "from": "Da",
       "subject": "Oggetto",
       "hide": "Nascondi %{field}",
-      "more": "Altri campi destinatari"
+      "more": "Altri campi destinatari",
+      "sentBy": "Inviato da"
     },
     "window": {
       "minimize": "Minimizzare",
@@ -506,7 +508,10 @@
       "readReceiptEnabled": "La richiesta di conferma di lettura è stata attivata",
       "readReceiptDisabled": "La richiesta di conferma di lettura è stata disattivata",
       "restrictedDistributionEnabled": "Diffusione limitata è attivata",
-      "restrictedDistributionDisabled": "Diffusione limitata è disattivata"
+      "restrictedDistributionDisabled": "Diffusione limitata è disattivata",
+      "sendAnonymously": "Invia in modo anonimo",
+      "anonymousEnabled": "L'invio anonimo è attivato",
+      "anonymousDisabled": "L'invio anonimo è disattivato"
     },
     "attachmentReminder": {
       "title": "Hai dimenticato di allegare un file?",
@@ -894,8 +899,11 @@
         "privacy": "Privacy",
         "inbox": "Posta in arrivo",
         "smartFeatures": "Funzioni intelligenti",
-        "writing": "Scrittura"
-      }
+        "writing": "Scrittura",
+        "teamMailboxes": "Caselle del team"
+      },
+      "anonymousTeamToggle": "Invia sempre in modo anonimo come casella del team",
+      "anonymousTeamDescription": "I messaggi inviati da una casella del team non includono l'intestazione Sender: i destinatari vedono l'indirizzo del team, non il tuo. Puoi comunque cambiarlo per ogni messaggio nell'editor."
     },
     "backToMail": "Torna alla posta",
     "language": {

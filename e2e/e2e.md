@@ -1129,3 +1129,13 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
   - Spec: `tests/restricted-distribution.spec.ts`.
 - [x] `DR-10` A conversation with an ordinary message and a restricted answer: the banner on the restricted one only, Forward in the menu of the ordinary one only; axe. — anfsi#69
   - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `SND-01` A message sent with the identity of a team mailbox shows the read-only `Sent by` line under From, naming the user (none from the user's own address), and arrives with `Sender: <user>`. axe. — web app only (ANFSI #59), no Patrol test
+  - Spec: `tests/sender-header.spec.ts`.
+- [x] `SND-02` "Send anonymously" in the More menu (absent from the user's own address) hides the `Sent by` line, says so in a toast, and the message arrives without `Sender`. — web app only (ANFSI #59), no Patrol test
+  - Spec: `tests/sender-header.spec.ts`.
+- [x] `SND-03` The cross at the end of the `Sent by` line ("Send anonymously") hides it, moves the focus to the More button, checks "Send anonymously" in its menu, and the message arrives without `Sender`. — web app only (ANFSI #59), no Patrol test
+  - Spec: `tests/sender-header.spec.ts`.
+- [x] `SND-04` Settings > Preferences, "Always send anonymously as a team mailbox" stays checked while it is saved (no blink), and a new message as a team mailbox starts anonymous: no `Sent by` line, no `Sender`. axe. — web app only (ANFSI #59), no Patrol test
+  - Spec: `tests/sender-header.spec.ts`.
+- [x] `SND-05` An email whose `Sender` differs from its author shows "Sent by: Name <address>" under the sender; one whose `Sender` is its author does not. axe. — web app only (ANFSI #59), no Patrol test
+  - Spec: `tests/sender-header.spec.ts`.

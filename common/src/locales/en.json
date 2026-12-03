@@ -187,7 +187,8 @@
     "smime": {
       "good": "The authenticity of this message had been verified with SMime signature.",
       "bad": "This message failed SMime signature verification."
-    }
+    },
+    "sentBy": "Sent by"
   },
   "login": {
     "title": "Sign In",
@@ -393,7 +394,8 @@
       "from": "From",
       "subject": "Subject",
       "hide": "Hide %{field}",
-      "more": "More recipient fields"
+      "more": "More recipient fields",
+      "sentBy": "Sent by"
     },
     "window": {
       "minimize": "Minimize",
@@ -506,7 +508,10 @@
       "readReceiptEnabled": "Request read receipt has been enabled",
       "readReceiptDisabled": "Request read receipt has been disabled",
       "restrictedDistributionEnabled": "Restricted distribution is enabled",
-      "restrictedDistributionDisabled": "Restricted distribution is disabled"
+      "restrictedDistributionDisabled": "Restricted distribution is disabled",
+      "sendAnonymously": "Send anonymously",
+      "anonymousEnabled": "Send anonymously is enabled",
+      "anonymousDisabled": "Send anonymously is disabled"
     },
     "attachmentReminder": {
       "title": "Forgot to attach a file?",
@@ -894,8 +899,11 @@
         "privacy": "Privacy",
         "inbox": "Inbox",
         "smartFeatures": "Smart features",
-        "writing": "Writing"
-      }
+        "writing": "Writing",
+        "teamMailboxes": "Team mailboxes"
+      },
+      "anonymousTeamToggle": "Always send anonymously as a team mailbox",
+      "anonymousTeamDescription": "Messages sent from a team mailbox do not include the Sender header: recipients see the address of the team, not yours. You can still change this for each message in the composer."
     },
     "backToMail": "Back to mail",
     "language": {

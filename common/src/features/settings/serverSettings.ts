@@ -16,7 +16,10 @@ import { useJmapSession } from '@common/jmap/JmapSessionProvider'
  * library knows, and the ones of tmail-flutter it does not list yet
  */
 export type ServerSettingKey =
-  KnownSettingKey | 'sentry.user-opt-in' | typeof REMOTE_IMAGES_SETTING_KEY
+  | KnownSettingKey
+  | 'sentry.user-opt-in'
+  | typeof REMOTE_IMAGES_SETTING_KEY
+  | typeof TEAM_MAILBOX_ANONYMOUS_SETTING_KEY
 
 /**
  * Whether the remote content of every email shows without asking ("Block
@@ -24,6 +27,14 @@ export type ServerSettingKey =
  * them)
  */
 export const REMOTE_IMAGES_SETTING_KEY = 'display.remote.images'
+
+/**
+ * Whether the messages sent from a team mailbox leave out the `Sender`
+ * header naming the user (not in tmail-flutter): the composer starts with
+ * "Send anonymously" on
+ */
+export const TEAM_MAILBOX_ANONYMOUS_SETTING_KEY =
+  'team-mailbox.send.anonymously'
 
 /** The settings of the account kept by the server (Linagora `Settings`) */
 export type ServerSettings = Readonly<Record<string, string>>
@@ -137,6 +148,14 @@ export function isLabelCategorizationOn(settings: ServerSettings): boolean {
 export function useShowsSenderPriority(): boolean {
   const { settings } = useServerSettings()
   return isShowingSenderPriority(settings ?? {})
+}
+
+/**
+ * "Always send anonymously as a team mailbox" (off by default): a message
+ * sent from a team mailbox does not name the user in `Sender`
+ */
+export function isSendingAnonymouslyAsTeam(settings: ServerSettings): boolean {
+  return readBooleanSetting(settings, TEAM_MAILBOX_ANONYMOUS_SETTING_KEY, false)
 }
 
 /** Remote images show unless the user chose to block them */

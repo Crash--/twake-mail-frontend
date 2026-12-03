@@ -100,6 +100,58 @@ describe('EmailView', () => {
     expect(screen.queryByTestId('email-view-bcc')).toBe(null)
   })
 
+  it('names who sent an email for the team mailbox it is from', async () => {
+    renderView(
+      makeFakeJmapServer({
+        emails: [
+          makeEmailWithBody(
+            {
+              id: 'e1',
+              subject: 'Press briefing',
+              from: [{ name: 'Communication', email: 'team@example.com' }],
+              sender: [{ name: 'Carol Petit', email: 'carol@example.com' }]
+            },
+            { text: 'Hello' }
+          ),
+          makeEmailWithBody(
+            {
+              id: 'e2',
+              subject: 'Own',
+              sender: [{ name: 'Bob Dupont', email: 'bob@example.com' }]
+            },
+            { text: 'Hello' }
+          )
+        ]
+      })
+    )
+
+    expect(await screen.findByTestId('email-view-sender')).toHaveTextContent(
+      /^Sent by:\s*Carol Petit <carol@example.com>$/
+    )
+  })
+
+  it('names no one else when Sender is the author', async () => {
+    renderView(
+      makeFakeJmapServer({
+        emails: [
+          makeEmailWithBody(
+            {
+              id: 'e1',
+              subject: 'Own',
+              sender: [{ name: 'Bob Dupont', email: 'bob@example.com' }]
+            },
+            { text: 'Hello' }
+          )
+        ]
+      })
+    )
+
+    expect(await screen.findByTestId('email-view-subject')).toHaveTextContent(
+      'Own'
+    )
+    expect(screen.queryByTestId('email-view-sender')).toBe(null)
+  })
+
   it('keeps the comma in the button of the address before it, out of its name', async () => {
     renderView(
       makeFakeJmapServer({

@@ -685,3 +685,17 @@ export function findTeamFolderByAddress(
     )?.id ?? null
   )
 }
+
+/** Whether `address` is the address of a team mailbox the user sees */
+export function isTeamMailboxAddress(
+  mailboxes: readonly Pick<MailboxSummary, 'namespace'>[],
+  address: string
+): boolean {
+  const wanted = address.trim().toLowerCase()
+  return (
+    wanted !== '' &&
+    mailboxes.some(
+      mailbox => teamMailboxAddress(mailbox)?.toLowerCase() === wanted
+    )
+  )
+}

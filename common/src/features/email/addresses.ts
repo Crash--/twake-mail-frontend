@@ -1,4 +1,4 @@
-import type { EmailAddress } from '@linagora/jmap-client-ts'
+import type { Email, EmailAddress } from '@linagora/jmap-client-ts'
 
 import { initialsOf } from '@/ds/RecipientField/initials'
 import {
@@ -79,4 +79,21 @@ export function formatAddressNames(
   addresses: readonly EmailAddress[] | null
 ): string {
   return (addresses ?? []).map(formatAddressName).join(', ')
+}
+
+/**
+ * Who sent an email on behalf of its author (`Sender`, RFC 5322 §3.6.2):
+ * the person who wrote a message of a team mailbox. Null when it names no
+ * one else than the author.
+ */
+export function onBehalfSender(
+  email: Pick<Email, 'from'> & Partial<Pick<Email, 'sender'>>
+): EmailAddress | null {
+  const sender = email.sender?.[0] ?? null
+  if (sender === null || sender.email === '') return null
+  const wanted = sender.email.toLowerCase()
+  const isAuthor = (email.from ?? []).some(
+    author => author.email.toLowerCase() === wanted
+  )
+  return isAuthor ? null : sender
 }

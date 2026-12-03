@@ -187,7 +187,8 @@
     "smime": {
       "good": "L'authenticité de ce message a été vérifiée via la signature SMIME.",
       "bad": "La vérification de la signature SMIME de ce message a échoué."
-    }
+    },
+    "sentBy": "Envoyé par"
   },
   "login": {
     "title": "Se connecter",
@@ -393,7 +394,8 @@
       "from": "De",
       "subject": "Sujet",
       "hide": "Masquer %{field}",
-      "more": "Autres champs de destinataires"
+      "more": "Autres champs de destinataires",
+      "sentBy": "Envoyé par"
     },
     "window": {
       "minimize": "Minimiser",
@@ -506,7 +508,10 @@
       "readReceiptEnabled": "L'accusé de lecture a été activé",
       "readReceiptDisabled": "L'accusé de lecture a été désactivé",
       "restrictedDistributionEnabled": "La diffusion restreinte est activée",
-      "restrictedDistributionDisabled": "La diffusion restreinte est désactivée"
+      "restrictedDistributionDisabled": "La diffusion restreinte est désactivée",
+      "sendAnonymously": "Envoyer anonymement",
+      "anonymousEnabled": "L'envoi anonyme est activé",
+      "anonymousDisabled": "L'envoi anonyme est désactivé"
     },
     "attachmentReminder": {
       "title": "Vous avez oublié la pièce jointe ?",
@@ -894,8 +899,11 @@
         "privacy": "Confidentialité",
         "inbox": "Boîte de réception",
         "smartFeatures": "Fonctions intelligentes",
-        "writing": "Rédaction"
-      }
+        "writing": "Rédaction",
+        "teamMailboxes": "Boîtes d'équipe"
+      },
+      "anonymousTeamToggle": "Toujours envoyer anonymement au nom d'une boîte d'équipe",
+      "anonymousTeamDescription": "Les messages envoyés depuis une boîte d'équipe n'incluent pas l'en-tête Sender : les destinataires voient l'adresse de l'équipe, pas la vôtre. Vous pouvez toujours changer ce choix message par message dans le composer."
     },
     "backToMail": "Retour aux e-mails",
     "language": {

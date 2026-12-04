@@ -7,6 +7,8 @@ import {
   isTeamFolder,
   isTeamRoot,
   isTeamSystemFolder,
+  isTeamTemplates,
+  isTemplatesMailbox,
   teamMailboxAddress
 } from '@common/features/mailbox/mailboxTree'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
@@ -92,14 +94,22 @@ export function mayAdministerRights(
 /**
  * Whether a folder can take a sub-address: a personal folder that is not a
  * system one, or a folder of a team mailbox that is neither its root nor
- * one of its system folders
+ * one of its system folders. Never a Templates folder, at any depth: the
+ * composer trusts its content as the user's own templates, so mail from
+ * outside must not land there.
  */
 export function isSubaddressable(
   mailbox: MailboxSummary,
   mailboxes: readonly MailboxSummary[]
 ): boolean {
-  if (isPersonalMailbox(mailbox)) return mailbox.role === null
-  return isTeamFolder(mailbox) && !isTeamSystemFolder(mailbox, mailboxes)
+  if (isPersonalMailbox(mailbox)) {
+    return mailbox.role === null && !isTemplatesMailbox(mailbox)
+  }
+  return (
+    isTeamFolder(mailbox) &&
+    !isTeamSystemFolder(mailbox, mailboxes) &&
+    !isTeamTemplates(mailbox)
+  )
 }
 
 /** The rights of `anyone` with the posting right given or taken back */

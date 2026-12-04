@@ -395,3 +395,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: chibenwa, request of 2026-12-03
 - Why: tmail-backend delivers `team+Folder@domain` to the folder when anyone may post in it, and lets only a manager change its rights.
 - Scope: desktop and mobile, the folder menu of the team mailboxes.
+
+## 2026-12-04, [Product] The owner of a mailbox chooses whether a delegate sends as them or on their behalf
+
+- Decision: in Settings > Delegation, a "Send as me" switch per delegate sets `sendAs` of `Delegate/set` (tmail-backend). Off, the composer of the delegate, in that mailbox, names the delegate in `Sender` (RFC 5322 §3.6.2) on a read-only "Sent by" line, and the reading views show "Sent by" when `Sender` names someone else than `From`. A delegate whom the owner lets send as them can still choose "Send on behalf" in the More menu of the composer, kept in the browser per owner. All of it shows only when the delegation capability says `sendAsSupported: true`: on an older server every delegate sends as the owner, the behaviour before.
+- Decided by: Benoit Tellier (tmail-backend maintainer), 2026-12-04
+- Why: as Exchange's "Send As" / "Send on Behalf"; the backend adds a missing `Sender` itself (JMAP and SMTP), so other clients keep working; the frontend shows it beforehand.
+- Scope: desktop and mobile, delegation settings, composer, reading view.

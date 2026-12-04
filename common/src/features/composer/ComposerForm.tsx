@@ -16,7 +16,8 @@ import {
   Trash,
   Warning,
   Assistant,
-  FileOutline
+  FileOutline,
+  FromUser
 } from '@linagora/twake-icons'
 import {
   Box,
@@ -30,7 +31,7 @@ import {
 } from '@linagora/twake-mui'
 import { useQuery } from '@tanstack/react-query'
 import type { Editor } from '@tiptap/core'
-import { JmapSetError } from '@linagora/jmap-client-ts'
+import { JmapSetError, type EmailAddress } from '@linagora/jmap-client-ts'
 import {
   useEffect,
   useId,
@@ -82,6 +83,12 @@ import {
   type DriveUploadEnd
 } from '@common/features/drive/useDriveUpload'
 import { useDriveAttachmentPreference } from '@common/features/settings/driveAttachmentPreference'
+import {
+  delegatedAccountsQueryOptions,
+  isSendingAs
+} from '@common/features/delegation/queries'
+import { formatAddress } from '@common/features/email/addresses'
+import { readSendOnBehalf, rememberSendOnBehalf } from './sendOnBehalf'
 import type { TemplateSummary } from '@common/features/templates/queries'
 import {
   ATTACHMENT_DRAG_TYPE,
@@ -115,6 +122,7 @@ import {
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
+import { isSendAsSupported } from '@common/jmap/methodCapabilities'
 
 import {
   buildEmail,
@@ -378,8 +386,55 @@ function LoadedComposerForm({
   const { t, lang } = useI18n()
   const appConfig = useAppConfig()
   const client = useJmapClient()
-  const { accountId, session, view } = useJmapSession()
+  const { accountId, ownAccountId, session, view } = useJmapSession()
   const { notify } = useNotify()
+  // In a mailbox delegated to the user whose owner lets them send only on
+  // their behalf, the message names the user in Sender
+  const delegatedAccounts = useQuery({
+    ...delegatedAccountsQueryOptions(client, ownAccountId),
+    // Before the server has it, every delegate sends as the owner
+    enabled: view.kind === 'delegated' && isSendAsSupported(session)
+  })
+  const ownerName =
+    view.kind === 'delegated'
+      ? (session.accounts[view.accountId]?.name ?? null)
+      : null
+  const delegationOfOwner =
+    ownerName === null || !isSendAsSupported(session)
+      ? undefined
+      : (delegatedAccounts.data ?? []).find(
+          delegation =>
+            delegation.username.toLowerCase() === ownerName.toLowerCase()
+        )
+  // Set by the owner: the user cannot send as them
+  const isOnBehalfForced =
+    delegationOfOwner !== undefined && !isSendingAs(delegationOfOwner)
+  // Else the user may still choose to show themselves as the sender
+  const canChooseOnBehalf =
+    delegationOfOwner !== undefined && isSendingAs(delegationOfOwner)
+  const [isOnBehalfChosen, setIsOnBehalfChosen] = useState(() =>
+    ownerName === null ? false : readSendOnBehalf(session.username, ownerName)
+  )
+  const isOnBehalf = isOnBehalfForced || (canChooseOnBehalf && isOnBehalfChosen)
+  const handleToggleOnBehalf = (): void => {
+    if (ownerName === null) return
+    setMoreAnchor(null)
+    const isOn = !isOnBehalfChosen
+    setIsOnBehalfChosen(isOn)
+    // Kept for the next messages from this mailbox
+    rememberSendOnBehalf(session.username, ownerName, isOn)
+    notify({
+      message: t(
+        isOn
+          ? 'composer.options.sendOnBehalfEnabled'
+          : 'composer.options.sendOnBehalfDisabled'
+      ),
+      severity: 'success'
+    })
+  }
+  const sentById = useId()
+  /** The user, who writes on behalf of the owner of the mailbox */
+  const userAddress: EmailAddress = { name: null, email: session.username }
   const markUnsubscribed = useMarkUnsubscribed()
   const choose = useChoose()
   const confirm = useConfirm()
@@ -556,6 +611,7 @@ function LoadedComposerForm({
         name: identity ? identityDisplayName(identity) : null,
         email: identity?.email ?? ''
       },
+      sender: isOnBehalf ? userAddress : null,
       to: toAddresses(lists.to),
       cc: toAddresses(lists.cc),
       bcc: toAddresses(lists.bcc),
@@ -1926,6 +1982,27 @@ function LoadedComposerForm({
           ) : null}
         </MenuItem>
       ) : null}
+      {canChooseOnBehalf ? (
+        <MenuItem
+          role="menuitemcheckbox"
+          aria-checked={isOnBehalfChosen}
+          onClick={handleToggleOnBehalf}
+          data-testid="composer-send-on-behalf-item"
+        >
+          <ListItemIcon>
+            <Icon icon={FromUser} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={t('composer.options.sendOnBehalf')} />
+          {isOnBehalfChosen ? (
+            <Icon
+              icon={Check}
+              aria-hidden="true"
+              className="u-ml-1 u-flex-shrink-0"
+              data-testid="composer-send-on-behalf-item-check"
+            />
+          ) : null}
+        </MenuItem>
+      ) : null}
       {isPhone ? (
         <MenuItem
           onClick={() => {
@@ -2008,30 +2085,59 @@ function LoadedComposerForm({
             }}
             fromLine={
               isFromShown ? (
-                <FieldLine label={t('composer.fields.from')} labelId={fromId}>
-                  <Select
-                    variant="standard"
-                    disableUnderline
-                    fullWidth
-                    labelId={fromId}
-                    value={identityId ?? ''}
-                    onChange={event => {
-                      handleIdentityChange(event.target.value)
-                    }}
-                    SelectDisplayProps={{
-                      // @ts-expect-error data attributes are valid on the display
-                      'data-testid': 'composer-identity-select'
-                    }}
-                  >
-                    {identities.map(identity => (
-                      <MenuItem key={identity.id} value={identity.id}>
-                        {identitySender(identity)}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FieldLine>
+                <>
+                  <FieldLine label={t('composer.fields.from')} labelId={fromId}>
+                    <Select
+                      variant="standard"
+                      disableUnderline
+                      fullWidth
+                      labelId={fromId}
+                      value={identityId ?? ''}
+                      onChange={event => {
+                        handleIdentityChange(event.target.value)
+                      }}
+                      SelectDisplayProps={{
+                        // @ts-expect-error data attributes are valid on the display
+                        'data-testid': 'composer-identity-select'
+                      }}
+                    >
+                      {identities.map(identity => (
+                        <MenuItem key={identity.id} value={identity.id}>
+                          {identitySender(identity)}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FieldLine>
+                  {/* Read only: set by the owner, or in the More menu */}
+                  {isOnBehalf ? (
+                    <FieldLine
+                      label={t('composer.fields.sentBy')}
+                      htmlFor={sentById}
+                    >
+                      {isOnBehalfForced ? (
+                        <Icon
+                          icon={Lock}
+                          size={14}
+                          aria-hidden="true"
+                          className="u-mr-half u-flex-shrink-0"
+                        />
+                      ) : null}
+                      <Typography
+                        component="output"
+                        id={sentById}
+                        variant="body2"
+                        color="text.secondary"
+                        noWrap
+                        data-testid="composer-sent-by"
+                      >
+                        {formatAddress(userAddress)}
+                      </Typography>
+                    </FieldLine>
+                  ) : null}
+                </>
               ) : null
             }
+
             onShowFrom={
               identities.length > 1 && !isFromShown
                 ? () => {

@@ -117,6 +117,12 @@ export interface ComposedMessage {
   /** Identity sending it, kept in the drafts and templates (`IDENTITY_HEADER`) */
   identityId: string | null
   from: EmailAddress
+  /**
+   * Who writes it on behalf of `from` (`Sender`, RFC 5322 §3.6.2): the
+   * user, delegate of a mailbox whose owner lets them send only on their
+   * behalf; null to leave it out. Templates never keep it.
+   */
+  sender?: EmailAddress | null
   to: EmailAddress[]
   cc?: EmailAddress[]
   bcc?: EmailAddress[]
@@ -265,6 +271,7 @@ export async function buildEmail(
         ? (message.identityReplyTo ?? [])
         : []
   const readReceiptTo = message.readReceiptTo ?? null
+  const sender = purpose === 'template' ? null : (message.sender ?? null)
   const userAgent = message.userAgent ?? ''
   const language = message.language ?? ''
   const partLanguage =
@@ -280,6 +287,7 @@ export async function buildEmail(
         : {})
     },
     from: [message.from],
+    ...(sender === null ? {} : { sender: [sender] }),
     to: message.to,
     cc: message.cc ?? [],
     bcc: message.bcc ?? [],

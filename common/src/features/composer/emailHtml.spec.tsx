@@ -18,6 +18,7 @@ import {
   BLOCKQUOTE_STYLE,
   blockRemoteImages,
   fromEmailHtml,
+  hasBlockedImages,
   htmlToText,
   toEmailHtml,
   toStorageHtml
@@ -237,6 +238,37 @@ describe('the quote, edited as the rest of the text', () => {
       'src="https://tracker.example/p.png"'
     )
     expect(toEmailHtml(editable)).toContain('src="cid:logo"')
+  })
+})
+
+describe('blockRemoteImages', () => {
+  it.each([
+    ['a tab in the scheme', 'h\tttps://tracker.example/p.png'],
+    ['a line break before the colon', 'https\n://tracker.example/p.png'],
+    ['a line break after the colon', 'https:\n//tracker.example/p.png'],
+    ['a leading carriage return', '\rhttp://tracker.example/p.png'],
+    ['an upper-case scheme', 'HTTPS://tracker.example/p.png'],
+    ['no scheme', '//tracker.example/p.png']
+  ])('blocks and counts a remote image with %s', (_case, src) => {
+    const image = document.createElement('img')
+    image.setAttribute('src', src)
+    const editable = blockRemoteImages(`<div>${image.outerHTML}</div>`)
+    const blocked = new DOMParser()
+      .parseFromString(editable, 'text/html')
+      .querySelector('img')
+    expect(blocked?.getAttribute('src')).toBe('')
+    // Kept as written, for the email sent (HTML parsing turns `\r` into `\n`)
+    expect(blocked?.getAttribute('data-blocked-src')).toContain(
+      '//tracker.example/p.png'
+    )
+    expect(hasBlockedImages(editable)).toBe(true)
+  })
+
+  it('leaves the images that load nothing remote', () => {
+    const editable = blockRemoteImages(
+      '<div><img src="cid:logo"><img src="data:image/png;base64,AA=="></div>'
+    )
+    expect(hasBlockedImages(editable)).toBe(false)
   })
 })
 

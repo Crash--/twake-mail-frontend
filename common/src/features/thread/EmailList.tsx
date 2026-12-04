@@ -1,5 +1,7 @@
+import { Plus, Template } from '@linagora/twake-icons'
 import {
   Box,
+  Button,
   CircularProgress,
   Typography,
   type VirtualizedTableColumn,
@@ -34,6 +36,8 @@ import { ListPane } from '@/ds/ListPane/ListPane'
 import { SENDER_WIDTH } from '@/ds/RowSender/RowSender'
 import { ThinProgressBar } from '@/ds/ThinProgressBar/ThinProgressBar'
 import { useFloatingActionInset } from '@/ds/FloatingActionButton/FloatingActionButton'
+import { IconAction } from '@/ds/IconAction/IconAction'
+import { ToolbarButton } from '@/ds/ToolbarButton/ToolbarButton'
 import { useIsHandheld, useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import {
   VirtualizedListTable,
@@ -75,7 +79,8 @@ import {
   emailPath as mailboxEmailPath,
   isEmailRow,
   type EmailColumnId,
-  type EmailRowData
+  type EmailRowData,
+  type TemplateRowActions
 } from './EmailCell'
 import {
   emailListSourceQueryOptions,
@@ -290,9 +295,15 @@ export function EmailList(props: EmailListProps): ReactElement {
   const mailboxes = useMailboxes()
   const mailbox =
     mailboxes.data?.find(candidate => candidate.id === mailboxId) ?? null
+  // The personal Templates folder lists templates, not emails: no filter,
+  // no correspondents, a click edits the template
+  const isTemplatesFolder =
+    search === null && mailbox !== null && isTemplatesMailbox(mailbox)
   const filterScope =
     search === null
-      ? mailboxFilterScope(mailboxId ?? '')
+      ? isTemplatesFolder
+        ? null
+        : mailboxFilterScope(mailboxId ?? '')
       : (search.filterScope ?? null)
   const listFilter = useListFilter(filterScope)
   // Nothing to filter in an empty Trash or Spam: the filters are gone
@@ -586,43 +597,46 @@ export function EmailList(props: EmailListProps): ReactElement {
   const { canHover, isTouch } = useRowPointer()
   const isSearch = search !== null
   const columns = useMemo<(VirtualizedTableColumn & { id: EmailColumnId })[]>(
-    () => [
-      {
-        id: 'lead',
-        label: `${t('thread.columns.select')}, ${t('thread.columns.status')}`,
-        width: getLeadWidth(isTouch),
-        sortable: false,
-        disablePadding: true
-      },
-      {
-        id: 'sender',
-        label: t(showRecipients ? 'email.to' : 'thread.columns.sender'),
-        width: SENDER_WIDTH,
-        sortable: false,
-        disablePadding: true
-      },
-      {
-        id: 'subject',
-        label: t('thread.columns.subject'),
-        sortable: false,
-        disablePadding: true
-      },
-      {
-        // The attachment and the date, which the actions replace on hover;
-        // beside them without hover
-        id: 'trailing',
-        label: `${t('email.attachment')}, ${t('thread.columns.date')}, ${t('thread.columns.actions')}`,
-        // Search results say their folder there too; with hover all of it
-        // runs out of the cell, over the room kept in the subject
-        width:
-          getTrailingWidth({ canHover, isTouch }) +
-          (isSearch && !canHover ? MAILBOX_TAG_ROOM : 0),
-        textAlign: 'right',
-        sortable: false,
-        disablePadding: true
-      }
-    ],
-    [t, showRecipients, canHover, isTouch, isSearch]
+    () =>
+      (
+        [
+          {
+            id: 'lead',
+            label: `${t('thread.columns.select')}, ${t('thread.columns.status')}`,
+            width: getLeadWidth(isTouch),
+            sortable: false,
+            disablePadding: true
+          },
+          {
+            id: 'sender',
+            label: t(showRecipients ? 'email.to' : 'thread.columns.sender'),
+            width: SENDER_WIDTH,
+            sortable: false,
+            disablePadding: true
+          },
+          {
+            id: 'subject',
+            label: t('thread.columns.subject'),
+            sortable: false,
+            disablePadding: true
+          },
+          {
+            // The attachment and the date, which the actions replace on hover;
+            // beside them without hover
+            id: 'trailing',
+            label: `${t('email.attachment')}, ${t('thread.columns.date')}, ${t('thread.columns.actions')}`,
+            // Search results say their folder there too; with hover all of it
+            // runs out of the cell, over the room kept in the subject
+            width:
+              getTrailingWidth({ canHover, isTouch }) +
+              (isSearch && !canHover ? MAILBOX_TAG_ROOM : 0),
+            textAlign: 'right',
+            sortable: false,
+            disablePadding: true
+          }
+        ] satisfies (VirtualizedTableColumn & { id: EmailColumnId })[]
+      ).filter(column => !isTemplatesFolder || column.id !== 'sender'),
+    [t, showRecipients, canHover, isTouch, isSearch, isTemplatesFolder]
   )
 
   // Below the desktop size, as tmail-flutter's compact tiles: the avatar
@@ -720,6 +734,21 @@ export function EmailList(props: EmailListProps): ReactElement {
     },
     [openComposer]
   )
+  const handleCreateTemplate = useCallback((): void => {
+    openComposer({ asTemplate: true })
+  }, [openComposer])
+  const templateActions = useMemo(
+    (): TemplateRowActions | null =>
+      isTemplatesFolder
+        ? {
+            onUse: handleOpenTemplate,
+            onEdit: email => {
+              openComposer({ templateId: email.id, asTemplate: true })
+            }
+          }
+        : null,
+    [isTemplatesFolder, handleOpenTemplate, openComposer]
+  )
 
   const componentsProps = useMemo(
     () => ({
@@ -740,6 +769,7 @@ export function EmailList(props: EmailListProps): ReactElement {
             onOpenDraft={handleOpenDraft}
             onOpenTemplate={handleOpenTemplate}
             templateMailboxIds={templateMailboxIds}
+            templateActions={templateActions}
             showImportant={showImportant}
             labels={labels}
             showActionRequired={showActionRequired}
@@ -768,6 +798,7 @@ export function EmailList(props: EmailListProps): ReactElement {
       handleOpenDraft,
       handleOpenTemplate,
       templateMailboxIds,
+      templateActions,
       showImportant,
       labels,
       showActionRequired
@@ -830,6 +861,23 @@ export function EmailList(props: EmailListProps): ReactElement {
     )
   } else if (emails.length === 0 && search !== null) {
     content = search.empty
+  } else if (emails.length === 0 && isTemplatesFolder) {
+    content = (
+      <EmptyListView
+        icon={Template}
+        title={t('templates.empty.title')}
+        text={t('templates.empty.text')}
+        data-testid="empty-thread-view"
+      >
+        <Button
+          variant="contained"
+          onClick={handleCreateTemplate}
+          data-testid="templates-create-button"
+        >
+          {t('templates.create')}
+        </Button>
+      </EmptyListView>
+    )
   } else if (emails.length === 0) {
     content = (
       <EmptyListView
@@ -904,6 +952,25 @@ export function EmailList(props: EmailListProps): ReactElement {
           onSelect: listFilter.select,
           onClear: listFilter.clear
         }
+  // A new template from the list too (the empty folder has its own button)
+  const createTemplateButton =
+    !isTemplatesFolder || emails.length === 0 ? undefined : screenSize ===
+      'mobile' ? (
+      <IconAction
+        label={t('templates.createTooltip')}
+        icon={Plus}
+        onClick={handleCreateTemplate}
+        data-testid="templates-toolbar-create-button"
+      />
+    ) : (
+      <ToolbarButton
+        label={t('templates.create')}
+        tooltip={t('templates.createTooltip')}
+        icon={Plus}
+        onClick={handleCreateTemplate}
+        data-testid="templates-toolbar-create-button"
+      />
+    )
   // Below the desktop size there is no filter button, the search field
   // filters; the selection bar goes over the app bar
   const selectionSlot = useSelectionBarSlot()
@@ -934,7 +1001,7 @@ export function EmailList(props: EmailListProps): ReactElement {
             isLoading={query.isPending}
             mailbox={mailbox}
             filter={screenSize === 'desktop' ? listToolbarFilter : null}
-            end={search?.toolbarEnd}
+            end={search?.toolbarEnd ?? createTemplateButton}
             isRefreshing={isRefreshing}
             onRefresh={handleRefresh}
           />

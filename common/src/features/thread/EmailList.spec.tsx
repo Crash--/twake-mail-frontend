@@ -14,6 +14,7 @@ import {
   makeEmail,
   makeDefaultMailboxes,
   makeFakeJmapServer,
+  makeMailbox,
   makeTeamMailboxes,
   type FakeJmapServer
 } from '@common/testing/fakeJmapServer'
@@ -1669,6 +1670,75 @@ describe('EmailList', () => {
       const row = await screen.findByTestId('email-list-item')
       expect(await within(row).findAllByTestId('label-chip')).toHaveLength(1)
       expect(within(row).getByTestId('label-chip-more')).toHaveTextContent('+2')
+    })
+  })
+
+  describe('Templates folder', () => {
+    function serverWithTemplates(
+      templates: ReturnType<typeof makeEmail>[]
+    ): FakeJmapServer {
+      return makeFakeJmapServer({
+        mailboxes: [
+          ...makeDefaultMailboxes(),
+          makeMailbox({ id: 'mailbox-templates', name: 'Templates' })
+        ],
+        emails: templates
+      })
+    }
+
+    it('says there is no template yet and offers to create one', async () => {
+      renderList(serverWithTemplates([]), 'mailbox-templates')
+
+      const empty = await screen.findByTestId('empty-thread-view')
+      expect(empty).toHaveTextContent('No templates yet')
+      expect(
+        within(empty).getByRole('button', { name: 'Create' })
+      ).toBeInTheDocument()
+    })
+
+    it('lists the templates with their mark, without star nor correspondent, and the template actions', async () => {
+      renderList(
+        serverWithTemplates([
+          makeEmail({
+            id: 'template-1',
+            mailboxIds: { 'mailbox-templates': true },
+            keywords: { $seen: true },
+            subject: 'Weekly report',
+            preview: 'Done this week',
+            to: [{ name: null, email: 'boss@example.com' }]
+          })
+        ]),
+        'mailbox-templates'
+      )
+      const row = await screen.findByTestId('email-list-item')
+
+      expect(
+        within(row).getByTestId('email-list-item-subject')
+      ).toHaveTextContent('Weekly report')
+      expect(within(row).getByTestId('email-list-item-avatar')).toHaveAttribute(
+        'aria-hidden',
+        'true'
+      )
+      expect(within(row).queryByTestId('email-list-item-star')).toBe(null)
+      expect(within(row).queryByTestId('email-list-item-sender')).toBe(null)
+      expect(within(row).getByRole('link')).toHaveAccessibleName(/^Template, /)
+      // No filter for templates
+      expect(screen.queryByTestId('list-filter-button')).toBe(null)
+      expect(
+        screen.getByRole('button', { name: 'Create a template' })
+      ).toBeInTheDocument()
+
+      await userEvent.hover(row)
+
+      expect(
+        await within(row).findByRole('button', { name: 'Use template' })
+      ).toBeInTheDocument()
+      expect(
+        within(row).getByRole('button', { name: 'Edit template' })
+      ).toBeInTheDocument()
+      expect(
+        within(row).queryByRole('button', { name: 'Mark as unread' })
+      ).toBe(null)
     })
   })
 })

@@ -1736,6 +1736,118 @@ describe('ComposerForm', () => {
       })
     })
 
+    describe('template editor', () => {
+      function serverWithTemplate(): FakeJmapServer {
+        return makeFakeJmapServer({
+          mailboxes: [
+            ...makeDefaultMailboxes(),
+            makeMailbox({ id: 'mailbox-templates', name: 'Templates' })
+          ],
+          emails: [
+            makeEmailWithBody(
+              {
+                id: 'template-1',
+                mailboxIds: { 'mailbox-templates': true },
+                keywords: { $seen: true },
+                subject: 'Weekly report',
+                preview: 'Done this week'
+              },
+              { html: '<div>Done this week:</div>' }
+            )
+          ]
+        })
+      }
+
+      it('saves a new template with Save, without Send nor draft, and closes', async () => {
+        const jmapServer = serverWithTemplate()
+        renderComposer(jmapServer)
+        const composer = await openComposer('New template')
+
+        expect(within(composer).queryByRole('button', { name: 'Send' })).toBe(
+          null
+        )
+        expect(
+          within(composer).queryByTestId('composer-delete-draft-button')
+        ).toBe(null)
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        // A template may carry the Reply-To its messages go out with
+        expect(
+          screen.getByRole('menuitem', { name: 'Reply to' })
+        ).toBeInTheDocument()
+        expect(
+          screen.queryByRole('menuitem', { name: 'Save as template' })
+        ).toBe(null)
+        await userEvent.keyboard('{Escape}')
+        await fill(composer, { subject: 'Monthly report' })
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Save' })
+        )
+
+        expect(await screen.findByTestId('toast')).toHaveTextContent(
+          'Save message to template folder successfully'
+        )
+        await waitFor(() => {
+          expect(screen.queryByRole('textbox', { name: 'Message body' })).toBe(
+            null
+          )
+        })
+        expect(
+          templatesOf(jmapServer)
+            .map(email => email.subject)
+            .sort()
+        ).toEqual(['Monthly report', 'Weekly report'])
+        expect(draftsOf(jmapServer)).toEqual([])
+      })
+
+      it('replaces the template it edits', async () => {
+        const jmapServer = serverWithTemplate()
+        renderComposer(jmapServer)
+        const composer = await openComposer('Edit template')
+        await waitFor(() => {
+          expect(
+            within(composer).getByRole('textbox', { name: 'Subject' })
+          ).toHaveValue('Weekly report')
+        })
+        const subject = within(composer).getByRole('textbox', {
+          name: 'Subject'
+        })
+        // The window moves the focus once loaded: a typed text could land
+        // in the body
+        fireEvent.change(subject, { target: { value: 'Weekly report v2' } })
+        expect(subject).toHaveValue('Weekly report v2')
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Save' })
+        )
+
+        expect(await screen.findByTestId('toast')).toHaveTextContent(
+          'Update message to template folder successfully'
+        )
+        await waitFor(() => {
+          expect(templatesOf(jmapServer).map(email => email.subject)).toEqual([
+            'Weekly report v2'
+          ])
+        })
+        expect(draftsOf(jmapServer)).toEqual([])
+      })
+
+      it('asks to save the changes of the template on close', async () => {
+        renderComposer(serverWithTemplate())
+        const composer = await openComposer('New template')
+        await fill(composer, { subject: 'Monthly report' })
+
+        await userEvent.click(
+          within(composer).getByTestId('composer-close-button')
+        )
+
+        expect(
+          await screen.findByText('Save the changes to this template?')
+        ).toBeInTheDocument()
+      })
+    })
+
     describe('insert template', () => {
       function serverWithTemplates(): FakeJmapServer {
         return makeFakeJmapServer({
@@ -2008,6 +2120,7 @@ describe('ComposerForm', () => {
                 subject: 'Weekly report',
                 preview: 'Done this week',
                 to: [{ name: null, email: 'boss@example.com' }],
+                headers: { Importance: 'high' },
                 attachments: [
                   makeBodyPart({
                     partId: '2',
@@ -2025,7 +2138,7 @@ describe('ComposerForm', () => {
         })
       }
 
-      it('brings the recipients, subject, body and files of the template into an empty new message', async () => {
+      it('brings the recipients, subject, body, files and options of the template into an empty new message', async () => {
         renderComposer(serverWithSourceAndTemplate())
         const composer = await openComposer()
         const picker = await openPicker(composer)
@@ -2047,6 +2160,12 @@ describe('ComposerForm', () => {
         expect(
           await within(composer).findByText(/checklist/)
         ).toBeInTheDocument()
+        // Its options too
+        await userEvent.click(control(composer, 'button', 'More'))
+        expect(
+          screen.getByRole('menuitemcheckbox', { name: 'Mark as important' })
+        ).toHaveAttribute('aria-checked', 'true')
+        await userEvent.keyboard('{Escape}')
       })
 
       it('replaces the recipients too when the template replaces the message', async () => {
@@ -2122,6 +2241,12 @@ describe('ComposerForm', () => {
             expect(body.textContent.split('Done this week:')).toHaveLength(3)
           })
           expect(within(composer).getAllByText(/checklist/)).toHaveLength(1)
+          // The options of the answer stay as they are
+          await userEvent.click(control(composer, 'button', 'More'))
+          expect(
+            screen.getByRole('menuitemcheckbox', { name: 'Mark as important' })
+          ).toHaveAttribute('aria-checked', 'false')
+          await userEvent.keyboard('{Escape}')
         })
       })
 

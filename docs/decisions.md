@@ -409,3 +409,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, 2026-12-03, for a customer that names its team mailboxes after its units.
 - Why: a customer wording changes no behaviour, and a file of the deployment needs no build, no fork of the locales and no new setting per text. The merge lives in twake-i18n so that every Twake SPA offers the same file.
 - Scope: `common/src/i18n/I18nProvider.tsx`, `public/index.html`, `deploy/docker/nginx.conf`, `apps/private/Dockerfile`, `public/i18n-overrides.example.js`, `docs/deployment.md`, README; twake-i18n (linagora/cozy-libs).
+
+## 2026-12-04, [UX] A template fills a new message, and only adds text and files to an answer
+
+- Decision: "Insert template" opens a card above the "More" button of the composer (a sheet on phones), a flat list of the templates with a search field. Into an answer (reply, reply all, forward), the template body goes at the cursor (at the top, above the signature, when the body never had it), without the "insert or replace" question and without replacing a selection; the recipients, identity, subject, signature, quote and options of the answer stay, the files of the template are added to the ones already attached (a file already there is not added twice). Ctrl/⌘+Z undoes the insertion. A new message gets the whole template: its recipients, subject, body and files (the signature and automatic Bcc stay the identity's); when something is already written, the user chooses between inserting at the cursor (the recipients and files of the template added, the subject kept unless empty) and replacing the whole message with the template.
+- Decided by: product, 2026-12-04 (Figma Teammail 1.1, "Rules — inserting a template in a reply", amended the same day)
+- Why: a template is a whole message to send again; in an answer, changing the subject would break the thread, and replacing the message would drop the quote and the recipients the answer was opened with.
+- Scope: desktop and mobile, the composer. The folder chips of the design (Personal, Organization, team mailboxes) wait for templates other than the personal ones.

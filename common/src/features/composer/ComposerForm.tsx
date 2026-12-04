@@ -475,6 +475,8 @@ function LoadedComposerForm({
   const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null)
   const [focusField, setFocusField] = useState<RecipientKind | null>(null)
   const [isPickerOpen, setIsPickerOpen] = useState(false)
+  /** What the template picker opens above: the "More" button */
+  const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)
   const isMoreFocusDueRef = useRef(false)
   const [saveState, setSaveState] = useState<SaveState>('idle')
   /**
@@ -1192,6 +1194,7 @@ function LoadedComposerForm({
   const handleOpenTemplatePicker = (): void => {
     setMoreAnchor(null)
     isMoreFocusDueRef.current = false
+    setPickerAnchor(moreButtonRef.current)
     setIsPickerOpen(true)
   }
 
@@ -1208,15 +1211,35 @@ function LoadedComposerForm({
   }, [isPickerOpen])
 
   /**
-   * "Insert template": its subject and body (its files and recipients stay
-   * out). Into an empty message, the body goes where the cursor is, above
-   * the signature. Into a message with something written, the user says: at
-   * the cursor (the subject is kept unless it is empty), or the whole
-   * message replaced (the quote and the signature too), the one choice
-   * that loses nothing by default. The signature is the identity's, not the
-   * template's: the one of the template is dropped and the message keeps
-   * (or gets back) the signature of its current identity, never two.
+   * "Insert template" into a new message brings the whole template:
+   * recipients, subject, body and files. Into an empty message, the body
+   * goes where the cursor is, above the signature. Into a message with
+   * something written, the user says: at the cursor (the subject is kept
+   * unless it is empty, the recipients and files of the template are added
+   * to the ones there), or the whole message replaced by the template (its
+   * recipients and files too), the one choice that loses nothing by
+   * default. The signature is the identity's, not the template's: the one
+   * of the template is dropped and the message keeps (or gets back) the
+   * signature of its current identity, never two, and its automatic Bcc.
+   *
+   * An answer (reply, reply all, forward) only gets text: the body goes at
+   * the cursor (at the top, above the signature, when the body never had
+   * it), without asking and without replacing a selection; its recipients,
+   * identity, subject (so the thread holds), signature and quote stay. The
+   * files of the template are added to the ones already attached. One
+   * transaction: Ctrl/⌘+Z undoes the insertion.
    */
+  /** The files of a template not already attached (by blob), attached */
+  const addTemplateFiles = (
+    templateFiles: readonly AttachedFile[],
+    attachedFiles: readonly AttachedFile[] = files.attachments
+  ): void => {
+    const attached = new Set(attachedFiles.map(file => file.blobId))
+    for (const file of templateFiles) {
+      if (!attached.has(file.blobId)) files.addUploaded(file)
+    }
+  }
+
   const handleInsertTemplate = async (
     template: TemplateSummary
   ): Promise<void> => {
@@ -1232,6 +1255,23 @@ function LoadedComposerForm({
         images,
         { isTemplate: true }
       )
+      if (content.answering !== null) {
+        const { to } = editor.state.selection
+        editor
+          .chain()
+          .focus()
+          .setTextSelection(to)
+          .insertContent(removeSignatures(loaded.html))
+          .run()
+        addTemplateFiles(loaded.attachments)
+        if (loaded.hasBlockedImages) setHasBlockedImages(true)
+        markChanged()
+        notify({
+          message: t('composer.template.inserted'),
+          severity: 'success'
+        })
+        return
+      }
       const isEmpty =
         subject.trim() === '' &&
         writtenText('', getEditorHtml(editor)).trim() === ''
@@ -1250,16 +1290,29 @@ function LoadedComposerForm({
         mode = choice === 'confirm' ? 'insert' : 'replace'
       }
       const body = removeSignatures(loaded.html)
+      const current = identities.find(candidate => candidate.id === identityId)
       if (mode === 'replace') {
         editor.chain().focus().setContent(body).run()
-        const current = identities.find(
-          candidate => candidate.id === identityId
-        )
         replaceSignature(editor, current ? signatureHtml(current) : null)
         setSubject(loaded.subject)
+        setRecipients({
+          ...loaded.recipients,
+          bcc: mergeRecipients(loaded.recipients.bcc, identityBcc(current))
+        })
+        setShown(new Set(loaded.shown))
+        for (const file of files.attachments) files.remove(file.id)
+        addTemplateFiles(loaded.attachments, [])
       } else {
         if (subject.trim() === '') setSubject(loaded.subject)
         editor.chain().focus().insertContent(body).run()
+        setRecipients(lists => ({
+          to: mergeRecipients(lists.to, loaded.recipients.to),
+          cc: mergeRecipients(lists.cc, loaded.recipients.cc),
+          bcc: mergeRecipients(lists.bcc, loaded.recipients.bcc),
+          replyTo: mergeRecipients(lists.replyTo, loaded.recipients.replyTo)
+        }))
+        setShown(kinds => new Set([...kinds, ...loaded.shown]))
+        addTemplateFiles(loaded.attachments)
       }
       if (loaded.hasBlockedImages) setHasBlockedImages(true)
       markChanged()
@@ -2320,6 +2373,7 @@ function LoadedComposerForm({
         <TemplatePicker
           open={isPickerOpen}
           onClose={handleClosePicker}
+          anchorEl={pickerAnchor}
           mailboxes={mailboxes}
           onPick={template => {
             void handleInsertTemplate(template)

@@ -402,6 +402,9 @@ function readBlocks(css: string): CssBlock[] | null {
   return depth === 0 ? blocks : null
 }
 
+/** The whitespace, CDO and CDC tokens a browser skips before a top-level rule */
+const LEADING_CDO_CDC = /^(?:\s|<!--|-->)+/
+
 function sanitizeRules(
   css: string,
   options: CssOptions,
@@ -414,10 +417,15 @@ function sanitizeRules(
   const rules: string[] = []
   let blockedRemoteContent = 0
   for (const { prelude, body } of blocks) {
-    const selector = prelude.trim()
+    // At the top level of a sheet, the browser skips the CDO / CDC tokens
+    // (`<!--`, `-->`) before a rule (CSS Syntax 3, §5.4.1): `-->@page` is an
+    // at-rule. Elsewhere they make the selector invalid
+    const selector = (
+      nesting === 0 ? prelude.replace(LEADING_CDO_CDC, '') : prelude
+    ).trim()
     // A CSS escape (`\3c`) is read back as a raw `<` by whoever parses the
     // sheet and serializes it again (CSSOM): it never survives
-    if (selector === '' || /[<{}\\]/.test(selector)) continue
+    if (selector === '' || /[<{}\\]|-->/.test(selector)) continue
     // A string, a comment or a url( the browser reads differently from
     // readBlocks could swallow the `{` of the rule and let its `}` close the
     // @scope

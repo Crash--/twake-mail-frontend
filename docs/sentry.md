@@ -159,9 +159,11 @@ keys) and `common/src/app/sentryEvents.ts` (the shape of events).
   headers, cookies, bodies and query strings of the SDK request data are
   dropped, only the URL and method stay.
 - **Identifiers in URLs**: `/mailbox/<id>`, `/label/<id>`, `/email/<id>` become
-  `:id`, everything after `/download/` and `/upload/` (account, blob, file
-  name) is replaced, query strings and fragments are cut, also inside the URLs
-  quoted in a message. The JMAP ids (`accountId`, `blobId`, `emailId`,
+  `:id`, everything after `/download/`, `/upload/`, `/downloadAll/` (account,
+  blob, email, file name) and the Twake Drive `/downloads/` (download secret,
+  file name) is replaced, the content of `data:` and `blob:` URLs is dropped,
+  query strings and fragments are cut, also inside the URLs quoted in a
+  message. The JMAP ids (`accountId`, `blobId`, `emailId`,
   `threadId`, `mailboxIds`) are replaced as keys. Flutter keeps query strings
   and ids (its ADR 0077); the React app is stricter.
 - **JMAP client errors** (`JmapMethodError`, `JmapRequestError`...): only what

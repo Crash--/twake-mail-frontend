@@ -46,7 +46,7 @@ Timings: the original pattern on its attack string, before / after the fix
 | `email/autolink.ts` | `[»”’›]+$` (u) | linkified text | 1.4 s / 20 000 | linear | `(?<![»”’›])` |
 | `email/autolink.ts` (linkifyjs 4.3.3, not a regex) | `find(text)` | text nodes of the bodies | 10 s for 50 000 chars of `a-a-…` | 2 ms | runs of more than 2 048 non-space characters stay text (see below) |
 | `utils/scrubSensitiveData.ts` | e-mail, URL with query, JWT patterns (g) | Sentry events | 0.5–1.8 s / 20 000 | 1–5 ms / 56 000 | tried on run starts only, skipping the run after a failure |
-| `utils/scrubSensitiveData.ts` `scrubPath` | `\/(download\|upload)\/.*$` | URLs in Sentry events | 0.2 s / 20 000 | 5 ms / 56 000 | searched on the last line only |
+| `utils/scrubSensitiveData.ts` `scrubPath` | `\/(downloads?\|uploads?\|downloadAll)\/.*$` | URLs in Sentry events | 0.2 s / 20 000 | 5 ms / 56 000 | searched on the last line only |
 | `search/searchFilter.ts`, `paywall/paywallUrl.ts` | `^[^\s@…]+@[^\s@…]+\.[^\s@…]+$` | typed search, owner address | 0.3–1.1 s / 20 000 | 0.5 ms / 50 000 | lookahead `(?=[^\s@…]+$)`, implied by the rest |
 | `recovery/recovery.ts` | `(\d+)\s*day`, `(\d+)\s*hour` | vault capability | 1.1 s / 20 000 | 1 ms / 50 000 | `(?<!\d)` |
 | `config/config.ts`, `config/issuerDiscovery.ts`, `calendar/calendarUrl.ts`, `drive/driveApi.ts` | `\/+$` | configuration (trusted) | 7.4 s / 50 000 | linear | `(?<!\/)` |

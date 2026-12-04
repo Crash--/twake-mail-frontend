@@ -88,6 +88,20 @@ describe('scrubUrl, more', () => {
       'https://jmap.example.com/upload/acc/',
       'https://jmap.example.com/upload/[Filtered]'
     ],
+    [
+      'https://u.example.com/files/downloads/s3cr3t/report.pdf',
+      'https://u.example.com/files/downloads/[Filtered]'
+    ],
+    [
+      'https://u.example.com/sharings/drives/d1/downloads/s3cr3t/x.pdf',
+      'https://u.example.com/sharings/drives/d1/downloads/[Filtered]'
+    ],
+    [
+      'https://jmap.example.com/jmap/downloadAll/acc/email1',
+      'https://jmap.example.com/jmap/downloadAll/[Filtered]'
+    ],
+    ['data:image/png;base64,iVBORw0KGgo=', 'data:[Filtered]'],
+    ['blob:https://mail.example.com/0b5c-4e1f', 'blob:[Filtered]'],
     ['/search?q=bob%40example.com', '/search'],
     ['/settings/preferences', '/settings/preferences']
   ])('%s becomes %s', (url, expected) => {
@@ -219,11 +233,15 @@ describe('scrubSensitiveData against ReDoS', () => {
     }
   })
 
-  it('masks what follows /download/ on the last line only, as before', () => {
+  it('masks what follows /download/ on the last line only', () => {
     const original = (path: string): string =>
-      path.replace(/\/(download|upload)\/.*$/i, '/$1/[Filtered]')
+      path.replace(
+        /\/(downloads?|uploads?|downloadAll)\/.*$/i,
+        '/$1/[Filtered]'
+      )
     for (const path of randomTexts([
       '/download/',
+      '/downloads/',
       '/UPLOAD/',
       'a',
       '/',

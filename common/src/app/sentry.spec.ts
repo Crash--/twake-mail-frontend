@@ -283,6 +283,25 @@ describe('SentryLifecycle', () => {
       expect(body).toContain('/mailbox/:id/email/:id')
     })
 
+    it('scrubs the breadcrumb of a Twake Drive download', async () => {
+      const body = await capture(() => {
+        Sentry.addBreadcrumb({
+          type: 'http',
+          category: 'fetch',
+          data: {
+            url: 'https://user1.twake.example.com/files/downloads/s3cr3t/salaries-2026.pdf',
+            method: 'GET',
+            status_code: 200
+          }
+        })
+        Sentry.captureException(new Error('boom'))
+      })
+
+      expect(body).toContain('/files/downloads/[Filtered]')
+      expect(body).not.toContain('s3cr3t')
+      expect(body).not.toContain('salaries')
+    })
+
     it('drops the query string and the OIDC callback parameters of the page URL', async () => {
       const body = await capture(() => {
         Sentry.captureException(new Error('boom'), {

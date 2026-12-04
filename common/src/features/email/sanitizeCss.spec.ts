@@ -125,6 +125,30 @@ describe('sanitizeStyleSheet', () => {
       expect(sanitizeStyleSheet(css, BLOCKED).blockedRemoteContent).toBe(1)
     })
   })
+
+  describe('CDO / CDC tokens', () => {
+    it.each([
+      '-->@font-face { font-family: x; line-height: 2 }',
+      '--> @page { margin: 0 }',
+      '-->-->@font-palette-values --p { font-family: x }',
+      '<!-- @page { margin: 0 }'
+    ])('drops the at-rule a browser reads in %s', css => {
+      expect(sanitizeStyleSheet(css, ALLOWED).css).toBe('')
+    })
+
+    it('keeps a style rule after a CDC', () => {
+      expect(sanitizeStyleSheet('--> p { color: red }', BLOCKED).css).toBe(
+        'p { color: red }'
+      )
+    })
+
+    it('drops a rule of a @media block whose selector holds a CDC', () => {
+      expect(
+        sanitizeStyleSheet('@media screen { --> p { color: red } }', BLOCKED)
+          .css
+      ).toBe('')
+    })
+  })
 })
 
 describe('sanitizeDeclarations', () => {

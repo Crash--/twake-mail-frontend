@@ -125,8 +125,11 @@ export function normalizeCid(cid: string): string {
   return cid.replace(/^<|>$/g, '')
 }
 
-/** Without whitespace nor control characters, which hide schemes */
-function compactUrl(value: string): string {
+/**
+ * Without whitespace nor control characters, which hide schemes (the browser
+ * drops tabs and line breaks anywhere in a URL)
+ */
+export function compactUrl(value: string): string {
   return Array.from(value)
     .filter(char => char.charCodeAt(0) > 0x20)
     .join('')

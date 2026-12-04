@@ -8,6 +8,8 @@
  * tmail-flutter (Summernote) write them.
  */
 
+import { compactUrl } from '@common/features/email/sanitizeEmailHtml'
+
 /** tmail-flutter's quote style (html_extension.dart, addBlockQuoteTag) */
 export const BLOCKQUOTE_STYLE =
   'margin-left:8px;margin-right:8px;padding-left:12px;padding-right:12px;border-left:5px solid #eee;'
@@ -297,7 +299,8 @@ function blockRemoteSources(images: readonly Element[]): number {
   let count = 0
   for (const image of images) {
     const src = image.getAttribute('src') ?? ''
-    if (!/^(https?:)?\/\//i.test(src.trim())) continue
+    // As the sanitizer and the browser read it: `h\tttps://` is remote
+    if (!/^(https?:)?\/\//i.test(compactUrl(src))) continue
     image.setAttribute('data-blocked-src', src)
     image.setAttribute('src', '')
     image.removeAttribute('srcset')

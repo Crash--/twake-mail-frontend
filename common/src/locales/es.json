@@ -187,7 +187,8 @@
     "smime": {
       "good": "La autenticidad de este mensaje se ha verificado con la firma S/MIME.",
       "bad": "Este mensaje no ha superado la verificación de la firma S/MIME."
-    }
+    },
+    "sentBy": "Enviado por"
   },
   "login": {
     "title": "Iniciar sesión",
@@ -393,7 +394,8 @@
       "from": "De",
       "subject": "Asunto",
       "hide": "Ocultar %{field}",
-      "more": "Más campos de destinatarios"
+      "more": "Más campos de destinatarios",
+      "sentBy": "Enviado por"
     },
     "window": {
       "minimize": "Minimizar",
@@ -506,7 +508,10 @@
       "readReceiptEnabled": "Se ha activado la solicitud de acuse de lectura",
       "readReceiptDisabled": "Se ha desactivado la solicitud de acuse de lectura",
       "restrictedDistributionEnabled": "Difusión restringida está activada",
-      "restrictedDistributionDisabled": "Difusión restringida está desactivada"
+      "restrictedDistributionDisabled": "Difusión restringida está desactivada",
+      "sendOnBehalf": "Enviar en su nombre",
+      "sendOnBehalfEnabled": "Su dirección aparecerá como remitente",
+      "sendOnBehalfDisabled": "El mensaje saldrá como el titular del buzón"
     },
     "attachmentReminder": {
       "title": "¿Ha olvidado adjuntar un archivo?",
@@ -1622,7 +1627,8 @@
       "otherDomain": "Solo las personas de %{domain} pueden recibir acceso.",
       "alreadyDelegate": "Esta persona ya tiene acceso.",
       "teamMailbox": "No se puede dar acceso a un buzón de equipo.",
-      "empty": "Escribe la dirección de la persona a la que dar acceso."
+      "empty": "Escribe la dirección de la persona a la que dar acceso.",
+      "sendAs": "No se pudo cambiar el ajuste."
     },
     "switcher": {
       "own": "Tu buzón",
@@ -1635,7 +1641,16 @@
     },
     "banner": {
       "delegated": "Está en el buzón de %{name} (%{email}). Los correos que envíe desde aquí salen en nombre de %{name}.",
-      "team": "Está en el buzón de equipo %{name} (%{email}). Los correos que envíe desde aquí salen desde esta dirección."
+      "team": "Está en el buzón de equipo %{name} (%{email}). Los correos que envíe desde aquí salen desde esta dirección.",
+      "delegatedOnBehalf": "Está en el buzón de %{name} (%{email}). Los correos que envíe desde aquí salen de parte de %{name} y le muestran a usted como remitente."
+    },
+    "sendAs": {
+      "label": "Enviar como yo",
+      "of": "Permitir que %{name} envíe como usted; si está desactivado, sus mensajes indican que se enviaron en su nombre",
+      "asOwner": "Envía como esta persona",
+      "onBehalf": "Envía en nombre de esta persona",
+      "addAsYou": "Puede enviar correos como usted.",
+      "addOnBehalf": "Solo puede enviar correos en su nombre: sus correos la muestran como remitente."
     }
   },
   "restrictedDistribution": {

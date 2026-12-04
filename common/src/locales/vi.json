@@ -187,7 +187,8 @@
     "smime": {
       "good": "Tin nhắn đã được xác thực với chữ kí SMime.",
       "bad": "Xác thực SMime không thành công."
-    }
+    },
+    "sentBy": "Gửi bởi"
   },
   "login": {
     "title": "Đăng nhập",
@@ -393,7 +394,8 @@
       "from": "Từ",
       "subject": "Tiêu đề",
       "hide": "Ẩn %{field}",
-      "more": "Các trường người nhận khác"
+      "more": "Các trường người nhận khác",
+      "sentBy": "Gửi bởi"
     },
     "window": {
       "minimize": "Thu nhỏ",
@@ -506,7 +508,10 @@
       "readReceiptEnabled": "Đã bật yêu cầu xác nhận đọc",
       "readReceiptDisabled": "Đã tắt yêu cầu xác nhận đọc",
       "restrictedDistributionEnabled": "Đã kích hoạt phân phối hạn chế",
-      "restrictedDistributionDisabled": "Đã vô hiệu phân phối hạn chế"
+      "restrictedDistributionDisabled": "Đã vô hiệu phân phối hạn chế",
+      "sendOnBehalf": "Gửi thay mặt",
+      "sendOnBehalfEnabled": "Địa chỉ của bạn sẽ hiển thị là người gửi",
+      "sendOnBehalfDisabled": "Thư sẽ được gửi dưới tên chủ hộp thư"
     },
     "attachmentReminder": {
       "title": "Có thể bạn đã quên đính kèm tệp?",
@@ -1622,7 +1627,8 @@
       "otherDomain": "Chỉ người thuộc %{domain} mới có thể được cấp quyền.",
       "alreadyDelegate": "Người này đã có quyền truy cập.",
       "teamMailbox": "Không thể cấp quyền truy cập cho hộp thư nhóm.",
-      "empty": "Nhập địa chỉ của người cần cấp quyền."
+      "empty": "Nhập địa chỉ của người cần cấp quyền.",
+      "sendAs": "Không thể thay đổi cài đặt."
     },
     "switcher": {
       "own": "Hộp thư của bạn",
@@ -1635,7 +1641,16 @@
     },
     "banner": {
       "delegated": "Bạn đang ở hộp thư của %{name} (%{email}). Email bạn gửi từ đây sẽ được gửi dưới tên %{name}.",
-      "team": "Bạn đang ở hộp thư nhóm %{name} (%{email}). Email bạn gửi từ đây sẽ được gửi từ địa chỉ này."
+      "team": "Bạn đang ở hộp thư nhóm %{name} (%{email}). Email bạn gửi từ đây sẽ được gửi từ địa chỉ này.",
+      "delegatedOnBehalf": "Bạn đang ở hộp thư của %{name} (%{email}). Email bạn gửi từ đây được gửi thay mặt %{name} và ghi bạn là người gửi."
+    },
+    "sendAs": {
+      "label": "Gửi với tư cách tôi",
+      "of": "Cho phép %{name} gửi với tư cách bạn; khi tắt, thư của họ cho biết được gửi thay mặt bạn",
+      "asOwner": "Bạn gửi với tư cách người này",
+      "onBehalf": "Bạn gửi thay mặt người này",
+      "addAsYou": "Người này có thể gửi email với tư cách bạn.",
+      "addOnBehalf": "Người này chỉ có thể gửi email thay mặt bạn: email của họ ghi họ là người gửi."
     }
   },
   "restrictedDistribution": {

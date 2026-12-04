@@ -97,6 +97,31 @@ describe('availableFolderActions', () => {
     expect(ids('team', { canFilter: true })).not.toContain('create-filter')
   })
 
+  it('never offers sub-addressing on a Templates folder', () => {
+    const templates = makeMailbox({ id: 'templates', name: 'Templates' })
+    const teamTemplates = makeMailbox({
+      id: 'team-templates',
+      name: 'Templates',
+      parentId: 'team-projects',
+      namespace: TEAM,
+      myRights: TEAM_RIGHTS
+    })
+    const teamProjects = makeMailbox({
+      id: 'team-projects',
+      name: 'Projects',
+      parentId: 'team',
+      namespace: TEAM,
+      myRights: TEAM_RIGHTS
+    })
+    const mailboxes = [...MAILBOXES, templates, teamProjects, teamTemplates]
+    for (const mailbox of [templates, teamTemplates]) {
+      const actions = availableFolderActions(mailbox, mailboxes, {
+        subaddressing: { isAllowed: false, mayChange: true }
+      }).map(item => item.id)
+      expect(actions.filter(id => id.includes('subaddress'))).toEqual([])
+    }
+  })
+
   it('offers sub-addressing on a personal folder after Rename, as tmail-flutter', () => {
     expect(
       ids('work', { subaddressing: { isAllowed: false, mayChange: true } })

@@ -249,7 +249,9 @@ export function availableFolderActions(
     ids.push('move')
     if (canMoveContent) ids.push('move-content')
     ids.push('rename')
-    ids.push(...subaddressingIds(subaddressing))
+    if (isSubaddressable(mailbox, mailboxes)) {
+      ids.push(...subaddressingIds(subaddressing))
+    }
     ids.push(visibility)
     if (rights.mayDelete) ids.push('delete')
   }

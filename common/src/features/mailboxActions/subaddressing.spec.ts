@@ -192,6 +192,33 @@ describe('subaddressing', () => {
     expect(isSubaddressable(shared, [shared])).toBe(false)
   })
 
+  it('never takes a sub-address in a Templates folder, which the composer trusts', () => {
+    const templates = folder('templates', 'Templates')
+    expect(isSubaddressable(templates, [templates])).toBe(false)
+    const lowerCase = folder('templates', 'templates')
+    expect(isSubaddressable(lowerCase, [lowerCase])).toBe(false)
+    // A personal subfolder named so is not the Templates folder
+    const work = folder('work', 'Work')
+    const nested = folder('nested', 'Templates', 'work')
+    expect(isSubaddressable(nested, [work, nested])).toBe(true)
+
+    const teamTemplates = teamFolder('team-templates', 'Templates', 'root')
+    expect(
+      isSubaddressable(teamTemplates, [...TEAM_MAILBOXES, teamTemplates])
+    ).toBe(false)
+    const nestedTeamTemplates = teamFolder(
+      'nested-templates',
+      'Templates',
+      'projects'
+    )
+    expect(
+      isSubaddressable(nestedTeamTemplates, [
+        ...TEAM_MAILBOXES,
+        nestedTeamTemplates
+      ])
+    ).toBe(false)
+  })
+
   it('lets change the rights the user who holds the administer right', () => {
     const rights = {
       'Bob@Example.com': ['l', 'r', 'a'],

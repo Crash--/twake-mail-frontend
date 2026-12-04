@@ -268,7 +268,11 @@ function ExpandedBody({
         className="u-mt-half"
       />
       <RestrictedDistributionBanner email={detail} />
-      <TwpWarningBanners email={detail} mailboxId={mailboxId} />
+      <TwpWarningBanners
+        email={detail}
+        mailboxId={mailboxId}
+        focusTargetAfterLast={headerRef}
+      />
       <EmailMessageBody
         email={detail}
         onRemoteContentShown={onRemoteContentShown}

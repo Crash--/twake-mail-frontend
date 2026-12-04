@@ -244,7 +244,11 @@ function EmailContent({
           }
         />
         <RestrictedDistributionBanner email={email} />
-        <TwpWarningBanners email={email} mailboxId={mailboxId} />
+        <TwpWarningBanners
+          email={email}
+          mailboxId={mailboxId}
+          focusTargetAfterLast={subjectRef}
+        />
         <EmailMessageBody
           email={email}
           onRemoteContentShown={handleRemoteContentShown}

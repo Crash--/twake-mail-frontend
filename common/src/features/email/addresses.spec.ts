@@ -38,6 +38,26 @@ describe('addressDisplayName', () => {
     ).toBe('')
   })
 
+  it.each([
+    ['a full-width at sign', 'support＠yourbank.com'],
+    ['a small at sign', 'support﹫yourbank.com'],
+    ['a full-width dot', 'support@yourbank．com'],
+    ['a one dot leader', 'support@yourbank․com'],
+    ['look-alikes mixed', 'Support (support＠yourbank․com)']
+  ])('drops a name holding another address written with %s', (_, name) => {
+    expect(addressDisplayName({ name, email: 'x@evil.com' })).toBe('')
+    expect(formatAddressName({ name, email: 'x@evil.com' })).toBe('x@evil.com')
+  })
+
+  it('keeps a name holding the real address written with look-alikes', () => {
+    expect(
+      addressDisplayName({
+        name: 'Bob (bob＠example．com)',
+        email: 'bob@example.com'
+      })
+    ).toBe('Bob (bob＠example．com)')
+  })
+
   it('keeps a name holding the real address, whatever its case', () => {
     expect(
       addressDisplayName({

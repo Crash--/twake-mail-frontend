@@ -35,6 +35,11 @@ function delegateItems(page: Page): Locator {
 
 const DELEGATION = 'urn:apache:james:params:jmap:delegation'
 
+/** The text, matched as is in a pattern (an address may hold a `+`) */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 /** The owner lets `delegate` send only on their behalf (`Delegate/set`) */
 async function restrictToOnBehalf(
   owner: JmapClient,
@@ -495,7 +500,7 @@ test.describe('DLG delegation', () => {
     await openDelegation(mailbox)
 
     const sendAs = delegateItems(page).getByRole('switch', {
-      name: new RegExp(`^Let ${assistant.email} send as you`)
+      name: new RegExp(`^Let ${escapeRegExp(assistant.email)} send as you`)
     })
     await expect(sendAs).toBeChecked()
     await expectNoA11yViolations(page)

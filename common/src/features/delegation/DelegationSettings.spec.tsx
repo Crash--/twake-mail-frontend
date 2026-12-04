@@ -151,6 +151,38 @@ describe('DelegationSettings', () => {
     })
   })
 
+  it('keeps the switch of each delegate disabled while its own change is saved', async () => {
+    const { server } = setup({
+      delegates: ['bob@example.com', 'carol@example.com']
+    })
+    const bob = await screen.findByRole('switch', {
+      name: /^Let Bob Assistant send as you/
+    })
+    const carol = screen.getByRole('switch', {
+      name: /^Let carol@example.com send as you/
+    })
+    const release = server.holdRequests('Delegate/set')
+
+    await userEvent.click(bob)
+    await waitFor(() => {
+      expect(bob).toBeDisabled()
+    })
+    await userEvent.click(carol)
+    await waitFor(() => {
+      expect(carol).toBeDisabled()
+    })
+    // Bob's change is still in flight
+    expect(bob).toBeDisabled()
+
+    release()
+    await waitFor(() => {
+      expect(bob).toBeEnabled()
+    })
+    await waitFor(() => {
+      expect(carol).toBeEnabled()
+    })
+  })
+
   it('says whether the user sends as the owners of the mailboxes delegated to them, or on their behalf', async () => {
     const server = makeFakeJmapServer({
       capabilities: FAKE_DELEGATION_CAPABILITIES,

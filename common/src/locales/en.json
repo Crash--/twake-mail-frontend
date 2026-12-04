@@ -512,7 +512,10 @@
       "restrictedDistributionDisabled": "Restricted distribution is disabled",
       "sendAnonymously": "Send anonymously",
       "anonymousEnabled": "Send anonymously is enabled",
-      "anonymousDisabled": "Send anonymously is disabled"
+      "anonymousDisabled": "Send anonymously is disabled",
+      "sendOnBehalf": "Send on behalf",
+      "sendOnBehalfEnabled": "Your address will show as the sender",
+      "sendOnBehalfDisabled": "The message will go out as the owner of the mailbox"
     },
     "attachmentReminder": {
       "title": "Forgot to attach a file?",
@@ -1634,7 +1637,8 @@
       "otherDomain": "Only people of %{domain} can be given access.",
       "alreadyDelegate": "This person already has access.",
       "teamMailbox": "A team mailbox cannot be given access.",
-      "empty": "Enter the address of the person to give access to."
+      "empty": "Enter the address of the person to give access to.",
+      "sendAs": "The setting could not be changed."
     },
     "switcher": {
       "own": "Your mailbox",
@@ -1647,7 +1651,16 @@
     },
     "banner": {
       "delegated": "You are in the mailbox of %{name} (%{email}). Emails you send from here go out as %{name}.",
-      "team": "You are in the team mailbox %{name} (%{email}). Emails you send from here go out from this address."
+      "team": "You are in the team mailbox %{name} (%{email}). Emails you send from here go out from this address.",
+      "delegatedOnBehalf": "You are in the mailbox of %{name} (%{email}). Emails you send from here go out on behalf of %{name}: they show you as the sender."
+    },
+    "sendAs": {
+      "label": "Send as me",
+      "of": "Let %{name} send as you; when off, their messages show they were sent on your behalf",
+      "asOwner": "You send as them",
+      "onBehalf": "You send on their behalf",
+      "addAsYou": "They can send emails as you.",
+      "addOnBehalf": "They can send emails only on your behalf: their emails show them as the sender."
     }
   },
   "restrictedDistribution": {

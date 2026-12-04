@@ -331,6 +331,7 @@ export class ComposerPage {
       | 'insert-template'
       | 'read-receipt'
       | 'mark-important'
+      | 'send-on-behalf'
   ): Promise<ComposerPage> {
     const saveDraftButton = this.page.getByTestId('composer-save-draft-button')
     if (item === 'save-draft' && (await saveDraftButton.isVisible())) {

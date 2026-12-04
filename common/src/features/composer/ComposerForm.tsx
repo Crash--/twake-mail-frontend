@@ -17,7 +17,8 @@ import {
   Warning,
   Assistant,
   FileOutline,
-  EyeClosed
+  EyeClosed,
+  FromUser
 } from '@linagora/twake-icons'
 import {
   Box,
@@ -85,6 +86,12 @@ import {
   type DriveUploadEnd
 } from '@common/features/drive/useDriveUpload'
 import { useDriveAttachmentPreference } from '@common/features/settings/driveAttachmentPreference'
+import {
+  delegatedAccountsQueryOptions,
+  isSendingAs
+} from '@common/features/delegation/queries'
+import { formatAddress } from '@common/features/email/addresses'
+import { readSendOnBehalf, rememberSendOnBehalf } from './sendOnBehalf'
 import type { TemplateSummary } from '@common/features/templates/queries'
 import {
   ATTACHMENT_DRAG_TYPE,
@@ -126,6 +133,7 @@ import {
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
+import { isSendAsSupported } from '@common/jmap/methodCapabilities'
 
 import {
   buildEmail,
@@ -389,8 +397,52 @@ function LoadedComposerForm({
   const { t, lang } = useI18n()
   const appConfig = useAppConfig()
   const client = useJmapClient()
-  const { accountId, session, view } = useJmapSession()
+  const { accountId, ownAccountId, session, view } = useJmapSession()
   const { notify } = useNotify()
+  // In a mailbox delegated to the user whose owner lets them send only on
+  // their behalf, the message names the user in Sender
+  const delegatedAccounts = useQuery({
+    ...delegatedAccountsQueryOptions(client, ownAccountId),
+    // Before the server has it, every delegate sends as the owner
+    enabled: view.kind === 'delegated' && isSendAsSupported(session)
+  })
+  const ownerName =
+    view.kind === 'delegated'
+      ? (session.accounts[view.accountId]?.name ?? null)
+      : null
+  const delegationOfOwner =
+    ownerName === null || !isSendAsSupported(session)
+      ? undefined
+      : (delegatedAccounts.data ?? []).find(
+          delegation =>
+            delegation.username.toLowerCase() === ownerName.toLowerCase()
+        )
+  // Set by the owner: the user cannot send as them
+  const isOnBehalfForced =
+    delegationOfOwner !== undefined && !isSendingAs(delegationOfOwner)
+  // Else the user may still choose to show themselves as the sender
+  const canChooseOnBehalf =
+    delegationOfOwner !== undefined && isSendingAs(delegationOfOwner)
+  const [isOnBehalfChosen, setIsOnBehalfChosen] = useState(() =>
+    ownerName === null ? false : readSendOnBehalf(session.username, ownerName)
+  )
+  const isOnBehalf = isOnBehalfForced || (canChooseOnBehalf && isOnBehalfChosen)
+  const handleToggleOnBehalf = (): void => {
+    if (ownerName === null) return
+    setMoreAnchor(null)
+    const isOn = !isOnBehalfChosen
+    setIsOnBehalfChosen(isOn)
+    // Kept for the next messages from this mailbox
+    rememberSendOnBehalf(session.username, ownerName, isOn)
+    notify({
+      message: t(
+        isOn
+          ? 'composer.options.sendOnBehalfEnabled'
+          : 'composer.options.sendOnBehalfDisabled'
+      ),
+      severity: 'success'
+    })
+  }
   const markUnsubscribed = useMarkUnsubscribed()
   const choose = useChoose()
   const confirm = useConfirm()
@@ -568,7 +620,10 @@ function LoadedComposerForm({
     return editor ? fingerprintOf(editor) : null
   }
 
-  /** The user, who writes the message of a team mailbox (`Sender`) */
+  /**
+   * The user, who writes the message of a team mailbox, or on behalf of the
+   * owner of a mailbox delegated to them (`Sender`)
+   */
   const userAddress = (): EmailAddress => {
     const own = identities.find(
       item => item.email.toLowerCase() === session.username.toLowerCase()
@@ -579,8 +634,9 @@ function LoadedComposerForm({
     }
   }
 
+  const isTeamSenderShown = isTeamIdentity && !options.isAnonymous
   const messageSender = (): EmailAddress | null =>
-    isTeamIdentity && !options.isAnonymous ? userAddress() : null
+    isTeamSenderShown || isOnBehalf ? userAddress() : null
 
   const composed = (editor: Editor): ComposedMessage => {
     const identity = identities.find(item => item.id === identityId)
@@ -1981,6 +2037,27 @@ function LoadedComposerForm({
           ) : null}
         </MenuItem>
       ) : null}
+      {canChooseOnBehalf ? (
+        <MenuItem
+          role="menuitemcheckbox"
+          aria-checked={isOnBehalfChosen}
+          onClick={handleToggleOnBehalf}
+          data-testid="composer-send-on-behalf-item"
+        >
+          <ListItemIcon>
+            <Icon icon={FromUser} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={t('composer.options.sendOnBehalf')} />
+          {isOnBehalfChosen ? (
+            <Icon
+              icon={Check}
+              aria-hidden="true"
+              className="u-ml-1 u-flex-shrink-0"
+              data-testid="composer-send-on-behalf-item-check"
+            />
+          ) : null}
+        </MenuItem>
+      ) : null}
       {isPhone ? (
         <MenuItem
           onClick={() => {
@@ -2086,36 +2163,44 @@ function LoadedComposerForm({
                       ))}
                     </Select>
                   </FieldLine>
-                  {/* Sent anonymously, no one but the team shows */}
-                  {isTeamIdentity && !options.isAnonymous ? (
+                  {/* Team mailbox: sent anonymously, no one but the team
+                      shows. Delegated mailbox: read only, set by the owner,
+                      or in the More menu */}
+                  {isTeamSenderShown || isOnBehalf ? (
                     <FieldLine
                       label={t('composer.fields.sentBy')}
                       htmlFor={sentById}
                       endActions={
-                        // A shortcut for "Send anonymously" of "More"
-                        <Tooltip title={t('composer.options.sendAnonymously')}>
-                          <IconButton
-                            size="xsmall"
-                            aria-label={t('composer.options.sendAnonymously')}
-                            onClick={() => {
-                              handleToggleOption('isAnonymous')
-                              // The line goes: the focus to the menu
-                              // holding the option
-                              moreButtonRef.current?.focus()
-                            }}
-                            data-testid="composer-hide-sent-by-button"
+                        isTeamSenderShown ? (
+                          // A shortcut for "Send anonymously" of "More"
+                          <Tooltip
+                            title={t('composer.options.sendAnonymously')}
                           >
-                            <Icon icon={Cross} size={16} aria-hidden="true" />
-                          </IconButton>
-                        </Tooltip>
+                            <IconButton
+                              size="xsmall"
+                              aria-label={t('composer.options.sendAnonymously')}
+                              onClick={() => {
+                                handleToggleOption('isAnonymous')
+                                // The line goes: the focus to the menu
+                                // holding the option
+                                moreButtonRef.current?.focus()
+                              }}
+                              data-testid="composer-hide-sent-by-button"
+                            >
+                              <Icon icon={Cross} size={16} aria-hidden="true" />
+                            </IconButton>
+                          </Tooltip>
+                        ) : null
                       }
                     >
-                      <Icon
-                        icon={Lock}
-                        size={14}
-                        aria-hidden="true"
-                        className="u-mr-half u-flex-shrink-0"
-                      />
+                      {isTeamSenderShown || isOnBehalfForced ? (
+                        <Icon
+                          icon={Lock}
+                          size={14}
+                          aria-hidden="true"
+                          className="u-mr-half u-flex-shrink-0"
+                        />
+                      ) : null}
                       <Typography
                         component="output"
                         id={sentById}
@@ -2131,6 +2216,7 @@ function LoadedComposerForm({
                 </>
               ) : null
             }
+
             onShowFrom={
               identities.length > 1 && !isFromShown
                 ? () => {

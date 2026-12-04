@@ -23,19 +23,22 @@ export interface TemplatePickerProps {
   onClose: () => void
   mailboxes: readonly MailboxSummary[]
   onPick: (template: TemplateSummary) => void
+  /** What the picker opens above on desktop and tablets (the "More" button) */
+  anchorEl?: HTMLElement | null
 }
 
 /**
  * "Insert template": the templates of the Templates folders (the user's and
- * the team mailboxes they read) in a filterable list, a sheet on phones, a
- * dialog elsewhere. Picking one hands it to `onPick`; what it does with the
- * message is up to the composer.
+ * the team mailboxes they read) in a flat filterable list, a sheet on
+ * phones, a card above `anchorEl` elsewhere. Picking one hands it to
+ * `onPick`; what it does with the message is up to the composer.
  */
 export function TemplatePicker({
   open,
   onClose,
   mailboxes,
-  onPick
+  onPick,
+  anchorEl = null
 }: TemplatePickerProps): ReactElement {
   const { t } = useI18n()
   const folderIds = useMemo(
@@ -76,6 +79,7 @@ export function TemplatePicker({
       title={t('composer.template.pickerTitle')}
       closeLabel={t('common.close')}
       disableRestoreFocus
+      anchorEl={anchorEl}
       data-testid="template-picker"
       closeButtonTestId="template-picker-close-button"
     >
@@ -100,6 +104,7 @@ export function TemplatePicker({
           options={options}
           onSelect={handleSelect}
           filterLabel={t('composer.template.filter')}
+          fieldVariant="search"
           listLabel={t('composer.template.list')}
           emptyLabel={t('composer.template.empty')}
           resultsLabel={count =>

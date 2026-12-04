@@ -187,7 +187,8 @@
     "smime": {
       "good": "Tin nhắn đã được xác thực với chữ kí SMime.",
       "bad": "Xác thực SMime không thành công."
-    }
+    },
+    "sentBy": "Gửi bởi"
   },
   "login": {
     "title": "Đăng nhập",
@@ -393,7 +394,8 @@
       "from": "Từ",
       "subject": "Tiêu đề",
       "hide": "Ẩn %{field}",
-      "more": "Các trường người nhận khác"
+      "more": "Các trường người nhận khác",
+      "sentBy": "Gửi bởi"
     },
     "window": {
       "minimize": "Thu nhỏ",
@@ -506,7 +508,10 @@
       "readReceiptEnabled": "Đã bật yêu cầu xác nhận đọc",
       "readReceiptDisabled": "Đã tắt yêu cầu xác nhận đọc",
       "restrictedDistributionEnabled": "Đã kích hoạt phân phối hạn chế",
-      "restrictedDistributionDisabled": "Đã vô hiệu phân phối hạn chế"
+      "restrictedDistributionDisabled": "Đã vô hiệu phân phối hạn chế",
+      "sendAnonymously": "Gửi ẩn danh",
+      "anonymousEnabled": "Đã bật gửi ẩn danh",
+      "anonymousDisabled": "Đã tắt gửi ẩn danh"
     },
     "attachmentReminder": {
       "title": "Có thể bạn đã quên đính kèm tệp?",
@@ -894,8 +899,11 @@
         "privacy": "Quyền riêng tư",
         "inbox": "Hộp thư đến",
         "smartFeatures": "Tính năng thông minh",
-        "writing": "Soạn thư"
-      }
+        "writing": "Soạn thư",
+        "teamMailboxes": "Hộp thư nhóm"
+      },
+      "anonymousTeamToggle": "Luôn gửi ẩn danh khi gửi từ hộp thư nhóm",
+      "anonymousTeamDescription": "Thư gửi từ hộp thư nhóm không có tiêu đề Sender: người nhận thấy địa chỉ của nhóm, không phải của bạn. Bạn vẫn có thể thay đổi cho từng thư trong trình soạn thư."
     },
     "backToMail": "Quay lại hộp thư",
     "language": {

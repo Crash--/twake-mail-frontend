@@ -9,6 +9,7 @@ import {
   Hand,
   Image,
   LabelOutlined,
+  Team,
   WarningCircle
 } from '@linagora/twake-icons'
 import { useQueryClient } from '@tanstack/react-query'
@@ -24,6 +25,8 @@ import {
 import { hasAiCapability } from '@common/features/ai/aiNeedsAction'
 import { useDriveSdk } from '@common/features/drive/useDrivePicker'
 import { useLabelVisibility } from '@common/features/labels/labelVisibility'
+import { isTeamMailbox } from '@common/features/mailbox/mailboxTree'
+import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
 import { scribeEndpoint } from '@common/features/scribe/scribe'
 import { useScribePreference } from '@common/features/scribe/scribePreference'
@@ -41,10 +44,12 @@ import {
   AI_LABEL_CATEGORIZATION_KEY,
   isAlwaysRequestingReadReceipts,
   isLabelCategorizationOn,
+  isSendingAnonymouslyAsTeam,
   isShowingRemoteImages,
   isShowingSenderPriority,
   REMOTE_IMAGES_SETTING_KEY,
   serverSettingsKeys,
+  TEAM_MAILBOX_ANONYMOUS_SETTING_KEY,
   type ServerSettingKey,
   updateServerSetting,
   useServerSettings
@@ -104,9 +109,18 @@ export function PreferencesSettings({
   const hasLabels = LINAGORA_CAPABILITIES.labels in session.capabilities
   const [isScribeOn, setScribeOn] = useScribePreference()
   const hasScribe = scribeEndpoint(session, accountId) !== null
-  const { settings } = useServerSettings()
+  const { settings: savedSettings } = useServerSettings()
+  // The values being saved show at once, not the previous ones until the
+  // server answers (the switch went back, then forth: it blinked); the
+  // switches stay enabled meanwhile (greyed, the whole row blinked)
+  const [pending, setPending] = useState<Readonly<Record<string, string>>>({})
+  const settings =
+    savedSettings === null ? null : { ...savedSettings, ...pending }
   const errorReporting = useSentryReporting()
   const theme = useThemePreference()
+  // Offered to the users who can send as a team mailbox
+  const { data: mailboxes = [] } = useMailboxes()
+  const hasTeamMailboxes = mailboxes.some(isTeamMailbox)
   const [saving, setSaving] = useState<ServerSettingKey | null>(null)
 
   const changeServerSetting = (
@@ -115,6 +129,7 @@ export function PreferencesSettings({
     onRefused?: () => void
   ): void => {
     setSaving(key)
+    setPending(current => ({ ...current, [key]: value }))
     updateServerSetting(client, accountId, key, value)
       .then(async isSaved => {
         if (!isSaved) throw new Error(`Settings/set refused ${key}`)
@@ -129,6 +144,13 @@ export function PreferencesSettings({
       })
       .finally(() => {
         setSaving(null)
+        // Read again, or refused: the server's value from now on, unless
+        // the user changed it again meanwhile
+        setPending(current => {
+          if (current[key] !== value) return current
+          const { [key]: _saved, ...others } = current
+          return others
+        })
       })
   }
 
@@ -176,7 +198,6 @@ export function PreferencesSettings({
               description={t('settings.preferences.readReceiptsDescription')}
               toggleLabel={t('settings.preferences.readReceiptsToggle')}
               isChecked={isAlwaysRequestingReadReceipts(settings)}
-              isDisabled={saving === 'read.receipts.always'}
               onChange={isOn => {
                 changeServerSetting('read.receipts.always', String(isOn))
               }}
@@ -191,7 +212,6 @@ export function PreferencesSettings({
               // "Block remote images", kept in "Show remote images": a
               // value the user chose before stays
               isChecked={!isShowingRemoteImages(settings)}
-              isDisabled={saving === REMOTE_IMAGES_SETTING_KEY}
               onChange={isBlocking => {
                 changeServerSetting(
                   REMOTE_IMAGES_SETTING_KEY,
@@ -207,7 +227,6 @@ export function PreferencesSettings({
               description={t('settings.preferences.errorReportingDescription')}
               toggleLabel={t('settings.preferences.errorReportingToggle')}
               isChecked={errorReporting.isOptedIn}
-              isDisabled={saving === 'sentry.user-opt-in'}
               onChange={isOn => {
                 changeServerSetting('sentry.user-opt-in', String(isOn))
               }}
@@ -215,6 +234,27 @@ export function PreferencesSettings({
               data-testid="error-reporting-setting-toggle"
             />
           ) : null}
+        </SettingsOptionGroup>
+      ) : null}
+      {hasTeamMailboxes &&
+      serverOption(TEAM_MAILBOX_ANONYMOUS_SETTING_KEY) &&
+      settings !== null ? (
+        <SettingsOptionGroup
+          title={t('settings.preferences.groups.teamMailboxes')}
+        >
+          <PreferenceOption
+            description={t('settings.preferences.anonymousTeamDescription')}
+            toggleLabel={t('settings.preferences.anonymousTeamToggle')}
+            isChecked={isSendingAnonymouslyAsTeam(settings)}
+            onChange={isOn => {
+              changeServerSetting(
+                TEAM_MAILBOX_ANONYMOUS_SETTING_KEY,
+                String(isOn)
+              )
+            }}
+            icon={Team}
+            data-testid="anonymous-team-setting-toggle"
+          />
         </SettingsOptionGroup>
       ) : null}
       <SettingsOptionGroup title={t('settings.preferences.groups.inbox')}>
@@ -249,7 +289,6 @@ export function PreferencesSettings({
             description={t('settings.preferences.senderPriorityDescription')}
             toggleLabel={t('settings.preferences.senderPriorityToggle')}
             isChecked={isShowingSenderPriority(settings)}
-            isDisabled={saving === 'display.sender.priority'}
             onChange={isOn => {
               changeServerSetting('display.sender.priority', String(isOn))
             }}
@@ -289,7 +328,6 @@ export function PreferencesSettings({
                 'settings.preferences.aiLabelCategorizationToggle'
               )}
               isChecked={isLabelCategorizationOn(settings)}
-              isDisabled={saving === AI_LABEL_CATEGORIZATION_KEY}
               onChange={isOn => {
                 changeServerSetting(AI_LABEL_CATEGORIZATION_KEY, String(isOn))
               }}

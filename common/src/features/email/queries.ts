@@ -21,6 +21,7 @@ export const EMAIL_VIEW_PROPERTIES = [
   'receivedAt',
   'subject',
   'from',
+  'sender',
   'to',
   'cc',
   'bcc',
@@ -43,9 +44,12 @@ export const READ_RECEIPT_HEADER = 'header:Disposition-Notification-To:asText'
 
 export type EmailDetail = Pick<
   Email,
-  Exclude<(typeof EMAIL_VIEW_PROPERTIES)[number], 'replyTo' | 'blobId'>
+  Exclude<
+    (typeof EMAIL_VIEW_PROPERTIES)[number],
+    'replyTo' | 'blobId' | 'sender'
+  >
 > &
-  Partial<Pick<Email, 'replyTo' | 'blobId'>> &
+  Partial<Pick<Email, 'replyTo' | 'blobId' | 'sender'>> &
   PriorityHeaders & {
     [LIST_POST_HEADER]?: string[] | null
     [LIST_UNSUBSCRIBE_HEADER]?: string[] | null

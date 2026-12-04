@@ -91,8 +91,8 @@ export interface ComposerContent {
    */
   mayHaveStrays: boolean
   /**
-   * "Request read receipt", "Mark as important" and "Restricted
-   * distribution" of the "More" menu
+   * "Request read receipt", "Mark as important", "Restricted
+   * distribution" and "Send anonymously" of the "More" menu
    */
   options: SendOptions
   /**
@@ -123,12 +123,19 @@ export interface SendOptions {
   isImportant: boolean
   /** Sent with the `dr` keyword and the `X-Twake-Restricted-Distribution` header */
   isRestricted: boolean
+  /**
+   * Sent from a team mailbox, the message does not name the user in
+   * `Sender`: only the address of the team shows. Without effect from the
+   * user's own addresses.
+   */
+  isAnonymous: boolean
 }
 
 export const NO_SEND_OPTIONS: SendOptions = {
   requestReadReceipt: false,
   isImportant: false,
-  isRestricted: false
+  isRestricted: false,
+  isAnonymous: false
 }
 
 /**
@@ -158,6 +165,7 @@ export function fingerprint(
     options.requestReadReceipt,
     options.isImportant,
     options.isRestricted,
+    options.isAnonymous,
     // Their local ids: a save moves their blobs, not the files
     attachments
       .filter(attachment => attachment.status === 'done')
@@ -262,6 +270,7 @@ export const DRAFT_PROPERTIES = [
   'attachments',
   'subject',
   'from',
+  'sender',
   'to',
   'cc',
   'bcc',
@@ -295,6 +304,7 @@ type DraftEmail = Pick<
   | 'attachments'
   | 'subject'
   | 'from'
+  | 'sender'
   | 'to'
   | 'cc'
   | 'bcc'
@@ -390,8 +400,14 @@ export async function loadDraftContent(
   images: InlineImageStore,
   {
     isTemplate = false,
-    asNew = false
-  }: { isTemplate?: boolean; asNew?: boolean } = {}
+    asNew = false,
+    isAnonymousByDefault = false
+  }: {
+    isTemplate?: boolean
+    asNew?: boolean
+    /** The preference of the user, for a template (it keeps no `Sender`) */
+    isAnonymousByDefault?: boolean
+  } = {}
 ): Promise<ComposerContent> {
   // A template or an email edited as new opens as a message of its own
   const isCopy = isTemplate || asNew
@@ -474,7 +490,11 @@ export async function loadDraftContent(
     options: {
       requestReadReceipt: (email[READ_RECEIPT_REQUEST_HEADER] ?? '') !== '',
       isImportant: isMarkedImportant(email),
-      isRestricted: isRestrictedDraft
+      isRestricted: isRestrictedDraft,
+      // A draft names the user in Sender unless it is sent anonymously
+      isAnonymous: isTemplate
+        ? isAnonymousByDefault
+        : (email.sender ?? []).length === 0
     },
     isRestrictedRequired:
       isRestrictedDraft &&
@@ -576,7 +596,8 @@ export async function restoreSnapshotContent(
     options: {
       requestReadReceipt: snapshot.options?.requestReadReceipt === true,
       isImportant: snapshot.options?.isImportant === true,
-      isRestricted: snapshot.options?.isRestricted === true
+      isRestricted: snapshot.options?.isRestricted === true,
+      isAnonymous: snapshot.options?.isAnonymous === true
     },
     isRestrictedRequired: snapshot.isRestrictedRequired === true,
     readReceiptAddress:

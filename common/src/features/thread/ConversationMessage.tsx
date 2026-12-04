@@ -21,7 +21,8 @@ import { WarningAvatarBadge } from '@/ds/WarningAvatarBadge/WarningAvatarBadge'
 import { AddressLine } from '@common/features/email/AddressLine'
 import {
   addressAvatar,
-  formatAddressName
+  formatAddressName,
+  onBehalfSender
 } from '@common/features/email/addresses'
 import { BodyLoadErrorBanner } from '@common/features/email/BodyLoadErrorBanner'
 import { EmailMessageBody } from '@common/features/email/EmailMessageBody'
@@ -206,6 +207,8 @@ function ExpandedRecipients({
   const { indent, pullUp } = useRecipientsPlace()
   const [isRecipientsOpen, setIsRecipientsOpen] = useState(false)
   if (detail === null || detail === undefined) return null
+  // Written by someone for the address it is from (a team mailbox)
+  const sentBy = onBehalfSender(detail)
   const recipientLines = RECIPIENT_LINES.map(line => ({
     ...line,
     addresses: detail[line.field]
@@ -218,6 +221,12 @@ function ExpandedRecipients({
     ) > 1
   return (
     <Indent size={indent} pullUp={pullUp}>
+      <AddressLine
+        label="email.sentBy"
+        addresses={sentBy === null ? null : [sentBy]}
+        isOpen
+        data-testid="conversation-message-sender-header"
+      />
       <InlineGroup gap={0.5}>
         {recipientLines.map(({ label, addresses, testId }, index) => (
           <AddressLine

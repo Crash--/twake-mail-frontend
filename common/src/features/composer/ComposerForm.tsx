@@ -16,21 +16,24 @@ import {
   Trash,
   Warning,
   Assistant,
-  FileOutline
+  FileOutline,
+  EyeClosed
 } from '@linagora/twake-icons'
 import {
   Box,
   Chip,
+  IconButton,
   InputBase,
   ListItemIcon,
   Menu,
   MenuItem,
   Select,
+  Tooltip,
   Typography
 } from '@linagora/twake-mui'
 import { useQuery } from '@tanstack/react-query'
 import type { Editor } from '@tiptap/core'
-import { JmapSetError } from '@linagora/jmap-client-ts'
+import { JmapSetError, type EmailAddress } from '@linagora/jmap-client-ts'
 import {
   useEffect,
   useId,
@@ -90,6 +93,7 @@ import {
 import { scribeEndpoint } from '@common/features/scribe/scribe'
 import { useScribePreference } from '@common/features/scribe/scribePreference'
 import { editorText, suggestionHtml } from '@common/features/scribe/scribeText'
+import { formatAddress } from '@common/features/email/addresses'
 import { RemoteContentBanner } from '@common/features/email/RemoteContentBanner'
 import { useRemoteContentPolicy } from '@common/features/email/remoteContentPolicy'
 import {
@@ -100,7 +104,10 @@ import type { IdentitySummary } from '@common/features/identities/queries'
 import { useIdentities } from '@common/features/identities/useIdentities'
 import { useRestrictedDistributionStatus } from '@common/features/labels/restrictedDistribution'
 import { useTeamMailboxRoot } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
-import { teamMailboxAddress } from '@common/features/mailbox/mailboxTree'
+import {
+  isTeamMailboxAddress,
+  teamMailboxAddress
+} from '@common/features/mailbox/mailboxTree'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { useMarkUnsubscribed } from '@common/features/email/useMarkUnsubscribed'
@@ -110,6 +117,7 @@ import { UpgradeStorageLink } from '@common/features/paywall/UpgradeStorageLink'
 import { usePremiumCta } from '@common/features/paywall/usePremiumCta'
 import {
   isAlwaysRequestingReadReceipts,
+  isSendingAnonymouslyAsTeam,
   useServerSettings
 } from '@common/features/settings/serverSettings'
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
@@ -417,6 +425,14 @@ function LoadedComposerForm({
     () => composerMailboxIds(mailboxes, identityEmail, ownMailboxIds),
     [mailboxes, identityEmail, ownMailboxIds]
   )
+  // Sent as a team mailbox, the message names the user in Sender, unless
+  // they send it anonymously
+  const isTeamIdentity =
+    identityEmail !== null && isTeamMailboxAddress(mailboxes, identityEmail)
+  const sentById = useId()
+  const isAnonymousByDefault = isSendingAnonymouslyAsTeam(
+    useServerSettings().settings ?? {}
+  )
   const [recipients, setRecipients] = useState<RecipientLists>(
     content.recipients
   )
@@ -547,6 +563,20 @@ function LoadedComposerForm({
     return editor ? fingerprintOf(editor) : null
   }
 
+  /** The user, who writes the message of a team mailbox (`Sender`) */
+  const userAddress = (): EmailAddress => {
+    const own = identities.find(
+      item => item.email.toLowerCase() === session.username.toLowerCase()
+    )
+    return {
+      name: own ? identityDisplayName(own) : null,
+      email: session.username
+    }
+  }
+
+  const messageSender = (): EmailAddress | null =>
+    isTeamIdentity && !options.isAnonymous ? userAddress() : null
+
   const composed = (editor: Editor): ComposedMessage => {
     const identity = identities.find(item => item.id === identityId)
     const lists = allRecipients()
@@ -556,6 +586,7 @@ function LoadedComposerForm({
         name: identity ? identityDisplayName(identity) : null,
         email: identity?.email ?? ''
       },
+      sender: messageSender(),
       to: toAddresses(lists.to),
       cc: toAddresses(lists.cc),
       bcc: toAddresses(lists.bcc),
@@ -934,6 +965,11 @@ function LoadedComposerForm({
     const previous = identities.find(candidate => candidate.id === identityId)
     const next = identities.find(candidate => candidate.id === id)
     setIdentityId(id)
+    // Another sender: the user's preference again for "Send anonymously"
+    setOptions(current => ({
+      ...current,
+      isAnonymous: isAnonymousByDefault
+    }))
     if (editorRef.current && next) {
       replaceSignature(editorRef.current, signatureHtml(next))
     }
@@ -977,6 +1013,10 @@ function LoadedComposerForm({
       isRestricted: [
         'composer.options.restrictedDistributionEnabled',
         'composer.options.restrictedDistributionDisabled'
+      ],
+      isAnonymous: [
+        'composer.options.anonymousEnabled',
+        'composer.options.anonymousDisabled'
       ]
     }
     const [enabled, disabled] = messages[option]
@@ -1869,7 +1909,17 @@ function LoadedComposerForm({
             InfoOutlined,
             'composer.options.markAsImportant',
             'composer-mark-important-item'
-          ]
+          ],
+          ...(isTeamIdentity
+            ? ([
+                [
+                  'isAnonymous',
+                  EyeClosed,
+                  'composer.options.sendAnonymously',
+                  'composer-send-anonymously-item'
+                ]
+              ] as const)
+            : [])
         ] as const
       ).map(([option, icon, label, testId]) => (
         <MenuItem
@@ -2007,29 +2057,73 @@ function LoadedComposerForm({
               setInputs(current => ({ ...current, [kind]: '' }))
             }}
             fromLine={
-              isFromShown ? (
-                <FieldLine label={t('composer.fields.from')} labelId={fromId}>
-                  <Select
-                    variant="standard"
-                    disableUnderline
-                    fullWidth
-                    labelId={fromId}
-                    value={identityId ?? ''}
-                    onChange={event => {
-                      handleIdentityChange(event.target.value)
-                    }}
-                    SelectDisplayProps={{
-                      // @ts-expect-error data attributes are valid on the display
-                      'data-testid': 'composer-identity-select'
-                    }}
-                  >
-                    {identities.map(identity => (
-                      <MenuItem key={identity.id} value={identity.id}>
-                        {identitySender(identity)}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FieldLine>
+              isFromShown || isTeamIdentity ? (
+                <>
+                  <FieldLine label={t('composer.fields.from')} labelId={fromId}>
+                    <Select
+                      variant="standard"
+                      disableUnderline
+                      fullWidth
+                      labelId={fromId}
+                      value={identityId ?? ''}
+                      onChange={event => {
+                        handleIdentityChange(event.target.value)
+                      }}
+                      SelectDisplayProps={{
+                        // @ts-expect-error data attributes are valid on the display
+                        'data-testid': 'composer-identity-select'
+                      }}
+                    >
+                      {identities.map(identity => (
+                        <MenuItem key={identity.id} value={identity.id}>
+                          {identitySender(identity)}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FieldLine>
+                  {/* Sent anonymously, no one but the team shows */}
+                  {isTeamIdentity && !options.isAnonymous ? (
+                    <FieldLine
+                      label={t('composer.fields.sentBy')}
+                      htmlFor={sentById}
+                      endActions={
+                        // A shortcut for "Send anonymously" of "More"
+                        <Tooltip title={t('composer.options.sendAnonymously')}>
+                          <IconButton
+                            size="xsmall"
+                            aria-label={t('composer.options.sendAnonymously')}
+                            onClick={() => {
+                              handleToggleOption('isAnonymous')
+                              // The line goes: the focus to the menu
+                              // holding the option
+                              moreButtonRef.current?.focus()
+                            }}
+                            data-testid="composer-hide-sent-by-button"
+                          >
+                            <Icon icon={Cross} size={16} aria-hidden="true" />
+                          </IconButton>
+                        </Tooltip>
+                      }
+                    >
+                      <Icon
+                        icon={Lock}
+                        size={14}
+                        aria-hidden="true"
+                        className="u-mr-half u-flex-shrink-0"
+                      />
+                      <Typography
+                        component="output"
+                        id={sentById}
+                        variant="body2"
+                        color="text.secondary"
+                        noWrap
+                        data-testid="composer-sent-by"
+                      >
+                        {formatAddress(userAddress())}
+                      </Typography>
+                    </FieldLine>
+                  ) : null}
+                </>
               ) : null
             }
             onShowFrom={
@@ -2280,7 +2374,8 @@ export function ComposerForm(props: ComposerFormProps): ReactElement {
         ...NO_SEND_OPTIONS,
         requestReadReceipt: isAlwaysRequestingReadReceipts(
           serverSettings.settings ?? {}
-        )
+        ),
+        isAnonymous: isSendingAnonymouslyAsTeam(serverSettings.settings ?? {})
       }
       const kept = props.restored ?? null
       if (kept) return restoreSnapshotContent(kept, images)
@@ -2304,7 +2399,7 @@ export function ComposerForm(props: ComposerFormProps): ReactElement {
           init.templateId,
           list,
           images,
-          { isTemplate: true }
+          { isTemplate: true, isAnonymousByDefault: options.isAnonymous }
         )
       }
       if (init.reply !== undefined) {

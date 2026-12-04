@@ -515,6 +515,132 @@ describe('ComposerForm', () => {
         expect(sent?.mailboxIds).toEqual({ 'team-sent': true })
       })
 
+      async function sendAndGet(
+        composer: HTMLElement,
+        jmapServer: FakeJmapServer
+      ): Promise<(typeof jmapServer.emails)[number] | undefined> {
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        await waitFor(() => {
+          expect(jmapServer.submitted).toHaveLength(1)
+        })
+        return jmapServer.emails.find(
+          email => email.id === jmapServer.submitted[0]
+        )
+      }
+
+      it('names the user in Sender, shown read only under From', async () => {
+        const { jmapServer } = renderComposer(makeTeamServer())
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Signed' })
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+        await chooseTeam(composer)
+
+        expect(
+          within(composer).getByRole('status', { name: 'Sent by' })
+        ).toHaveTextContent('Alice Martin <alice@example.com>')
+        const sent = await sendAndGet(composer, jmapServer)
+
+        expect(sent?.from).toEqual([
+          { name: 'Team', email: 'team@example.com' }
+        ])
+        expect(sent?.sender).toEqual([
+          { name: 'Alice Martin', email: 'alice@example.com' }
+        ])
+      })
+
+      it('leaves Sender out when sent anonymously from "More"', async () => {
+        const { jmapServer } = renderComposer(makeTeamServer())
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Anonymous' })
+        await chooseTeam(composer)
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        const item = screen.getByRole('menuitemcheckbox', {
+          name: 'Send anonymously'
+        })
+        expect(item).toHaveAttribute('aria-checked', 'false')
+        await userEvent.click(item)
+
+        expect(await screen.findByTestId('toast')).toHaveTextContent(
+          'Send anonymously is enabled'
+        )
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+        const sent = await sendAndGet(composer, jmapServer)
+        expect(sent?.sender ?? null).toBe(null)
+      })
+
+      it('sends anonymously from the cross of the Sent by line', async () => {
+        const { jmapServer } = renderComposer(makeTeamServer())
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Cross' })
+        await chooseTeam(composer)
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send anonymously' })
+        )
+
+        expect(await screen.findByTestId('toast')).toHaveTextContent(
+          'Send anonymously is enabled'
+        )
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+        expect(
+          within(composer).getByRole('button', { name: 'More' })
+        ).toHaveFocus()
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        expect(
+          screen.getByRole('menuitemcheckbox', { name: 'Send anonymously' })
+        ).toHaveAttribute('aria-checked', 'true')
+        await userEvent.keyboard('{Escape}')
+        const sent = await sendAndGet(composer, jmapServer)
+        expect(sent?.sender ?? null).toBe(null)
+      })
+
+      it('starts anonymous when the user always sends so as a team', async () => {
+        const jmapServer = makeFakeJmapServer({
+          mailboxes: [...makeDefaultMailboxes(), ...makeTeamMailboxes()],
+          identities: [
+            makeIdentity({ id: 'identity-alice', mayDelete: false }),
+            makeIdentity({
+              id: 'identity-team',
+              name: 'Team',
+              email: 'team@example.com'
+            })
+          ],
+          capabilities: { 'com:linagora:params:jmap:settings': {} },
+          settings: { 'team-mailbox.send.anonymously': 'true' }
+        })
+        renderComposer(jmapServer)
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Default' })
+        await chooseTeam(composer)
+
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+        const sent = await sendAndGet(composer, jmapServer)
+        expect(sent?.sender ?? null).toBe(null)
+      })
+
+      it("offers no anonymous sending from the user's own address", async () => {
+        const { jmapServer } = renderComposer(makeTeamServer())
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Own' })
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        expect(
+          screen.queryByRole('menuitemcheckbox', { name: 'Send anonymously' })
+        ).toBe(null)
+        await userEvent.keyboard('{Escape}')
+        const sent = await sendAndGet(composer, jmapServer)
+        expect(sent?.sender ?? null).toBe(null)
+      })
+
       it('saves the draft in the Drafts of the team mailbox', async () => {
         const { jmapServer } = renderComposer(makeTeamServer())
         const composer = await openComposer()
@@ -582,7 +708,11 @@ describe('ComposerForm', () => {
         makeFakeJmapServer({
           identities: [
             makeIdentity({ id: 'identity-alice', mayDelete: false }),
-            makeIdentity({ id: 'identity-work', name: 'Work', mayDelete: true })
+            makeIdentity({
+              id: 'identity-work',
+              name: 'Work',
+              mayDelete: true
+            })
           ]
         })
       )
@@ -1572,7 +1702,9 @@ describe('ComposerForm', () => {
 
         await saveAsTemplate(composer)
         await userEvent.click(
-          await screen.findByRole('button', { name: 'Save and keep the draft' })
+          await screen.findByRole('button', {
+            name: 'Save and keep the draft'
+          })
         )
 
         await waitFor(() => {

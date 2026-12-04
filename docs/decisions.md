@@ -395,3 +395,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: chibenwa, request of 2026-12-03
 - Why: tmail-backend delivers `team+Folder@domain` to the folder when anyone may post in it, and lets only a manager change its rights.
 - Scope: desktop and mobile, the folder menu of the team mailboxes.
+
+## 2026-12-03, [Product] A message sent as a team mailbox names its writer in Sender, unless sent anonymously
+
+- Decision: a message sent from a team mailbox (its identity's address is the one of a team mailbox the user sees) carries `From: <team>` and `Sender: <user>` (RFC 5322 §3.6.2), in the drafts too, never in the templates. The composer shows the `Sent by` line under From, read only, naming the user; sent anonymously, the line is hidden. "Send anonymously" in the "More" menu of the composer (offered only for a team mailbox identity), or the cross at the end of the `Sent by` line, leaves `Sender` out. Settings > Preferences > Team mailboxes, "Always send anonymously as a team mailbox" (account setting `team-mailbox.send.anonymously`, off by default, offered to users who see a team mailbox), makes new messages start anonymous; changing the identity goes back to it. A reopened draft is anonymous when it has no `Sender`. The reading view shows "Sent by: Name <address>" under the sender when `Sender` names someone other than the author.
+- Decided by: chibenwa, ANFSI work item #59 (functional workshop of 2026-09-22)
+- Why: recipients see who wrote for the team, as Thunderbird shows `Sender`; a team may still answer under its own name only. James accepts a `Sender` naming the logged in user, and rejects any other.
+- Scope: desktop and mobile, the composer, the reading view, Settings > Preferences.

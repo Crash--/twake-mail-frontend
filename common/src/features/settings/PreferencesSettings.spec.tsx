@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event'
 
 import {
   FAKE_ACCOUNT_ID,
-  makeFakeJmapServer
+  makeDefaultMailboxes,
+  makeFakeJmapServer,
+  makeTeamMailboxes
 } from '@common/testing/fakeJmapServer'
 import {
   FAKE_LINAGORA_CAPABILITIES,
@@ -187,6 +189,64 @@ describe('PreferencesSettings', () => {
       expect(blockRemote).not.toBeChecked()
     })
     expect(settings.settings()).toEqual({ 'display.remote.images': 'true' })
+  })
+
+  it('sends anonymously as a team mailbox once the user turns it on', async () => {
+    const server = makeFakeJmapServer({
+      capabilities: FAKE_LINAGORA_CAPABILITIES,
+      mailboxes: [...makeDefaultMailboxes(), ...makeTeamMailboxes()]
+    })
+    const settings = installFakeSettings(server)
+    renderWithProviders(
+      <PreferencesSettings section={preferencesSection()} />,
+      { jmapServer: server, withJmapSession: true }
+    )
+
+    const anonymous = await screen.findByRole('switch', {
+      name: 'Always send anonymously as a team mailbox'
+    })
+    expect(anonymous).toHaveAccessibleDescription(
+      expect.stringContaining('do not include the Sender header')
+    )
+    expect(anonymous).not.toBeChecked()
+
+    const release = server.holdRequests('Settings/set')
+    await userEvent.click(anonymous)
+    // At once, and neither back to off nor greyed while the server answers
+    expect(anonymous).toBeChecked()
+    expect(anonymous).toBeEnabled()
+    release()
+    await waitFor(() => {
+      expect(settings.settings()).toEqual({
+        'team-mailbox.send.anonymously': 'true'
+      })
+    })
+    expect(anonymous).toBeChecked()
+    expect(settings.settings()).toEqual({
+      'team-mailbox.send.anonymously': 'true'
+    })
+  })
+
+  it('does not offer anonymous sending to a user without team mailbox', async () => {
+    const server = makeFakeJmapServer({
+      capabilities: FAKE_LINAGORA_CAPABILITIES
+    })
+    installFakeSettings(server)
+    renderWithProviders(
+      <PreferencesSettings section={preferencesSection()} />,
+      { jmapServer: server, withJmapSession: true }
+    )
+
+    expect(
+      await screen.findByRole('switch', {
+        name: 'Block remote images and third-party content'
+      })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('switch', {
+        name: 'Always send anonymously as a team mailbox'
+      })
+    ).toBe(null)
   })
 
   it('keeps blocking for a user who chose it before', async () => {

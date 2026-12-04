@@ -9,7 +9,8 @@ import {
   addressDisplayName,
   formatAddress,
   formatAddressName,
-  formatAddressNames
+  formatAddressNames,
+  onBehalfSender
 } from './addresses'
 
 const SPOOFED = { name: 'ceo@bank.com', email: 'x@evil.com' }
@@ -93,6 +94,27 @@ describe('formatAddress', () => {
 
   it('shows the bare real address instead of a name holding another one', () => {
     expect(formatAddress(SPOOFED)).toBe('x@evil.com')
+  })
+})
+
+describe('onBehalfSender', () => {
+  const team = [{ name: 'Support', email: 'support@example.com' }]
+  const alice = { name: 'Alice', email: 'alice@example.com' }
+
+  it('names who sent the email for its author', () => {
+    expect(onBehalfSender({ from: team, sender: [alice] })).toEqual(alice)
+  })
+
+  it('names no one when Sender is absent, empty or the author', () => {
+    expect(onBehalfSender({ from: team })).toBe(null)
+    expect(onBehalfSender({ from: team, sender: null })).toBe(null)
+    expect(onBehalfSender({ from: team, sender: [] })).toBe(null)
+    expect(
+      onBehalfSender({
+        from: team,
+        sender: [{ name: null, email: 'SUPPORT@example.com' }]
+      })
+    ).toBe(null)
   })
 })
 

@@ -67,6 +67,7 @@ export type FakeEmail = Pick<
       | 'bodyValues'
       | 'sentAt'
       | 'bcc'
+      | 'sender'
       | 'replyTo'
       | 'blobId'
       | 'messageId'
@@ -858,7 +859,12 @@ export function makeFakeJmapServer(
       return exists(id) ? [{ id, emailIds: emails.map(email => email.id) }] : []
     })
     const notFound = ids.filter(id => !exists(id))
-    return { accountId: FAKE_ACCOUNT_ID, state: emailLog.state, list, notFound }
+    return {
+      accountId: FAKE_ACCOUNT_ID,
+      state: emailLog.state,
+      list,
+      notFound
+    }
   }
 
   function autocompleteContacts(args: Record<string, unknown>): unknown {
@@ -906,7 +912,12 @@ export function makeFakeJmapServer(
     const notFound = ids.filter(
       id => !server.emails.some(email => email.id === id)
     )
-    return { accountId: FAKE_ACCOUNT_ID, state: emailLog.state, list, notFound }
+    return {
+      accountId: FAKE_ACCOUNT_ID,
+      state: emailLog.state,
+      list,
+      notFound
+    }
   }
 
   /**
@@ -1033,6 +1044,9 @@ export function makeFakeJmapServer(
       to: addresses(create.to),
       cc: addresses(create.cc),
       bcc: addresses(create.bcc),
+      ...(create.sender === undefined
+        ? {}
+        : { sender: addresses(create.sender) }),
       replyTo: addresses(create.replyTo),
       messageId: [`${id}@example.com`],
       inReplyTo: strings(create.inReplyTo),

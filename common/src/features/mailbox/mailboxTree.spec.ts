@@ -29,6 +29,7 @@ import {
   listVisibleMailboxes,
   pruneMailboxRoles,
   sharedMailboxOwner,
+  isTeamMailboxAddress,
   teamMailboxAddress,
   type MailboxNode
 } from './mailboxTree'
@@ -328,6 +329,21 @@ describe('teamMailboxAddress', () => {
   })
 })
 
+describe('isTeamMailboxAddress', () => {
+  it('knows the address of a team mailbox the user sees, in any case', () => {
+    const mailboxes = [
+      { namespace: 'Personal' },
+      { namespace: 'Delegated[alice@example.com]' },
+      { namespace: 'TeamMailbox[team@example.com]' }
+    ]
+
+    expect(isTeamMailboxAddress(mailboxes, 'Team@Example.com')).toBe(true)
+    expect(isTeamMailboxAddress(mailboxes, 'alice@example.com')).toBe(false)
+    expect(isTeamMailboxAddress(mailboxes, 'bob@example.com')).toBe(false)
+    expect(isTeamMailboxAddress(mailboxes, '')).toBe(false)
+  })
+})
+
 describe('the folders of a team mailbox', () => {
   const folders = makeTeamMailboxes({ id: 'team' })
   const byName = (name: string): (typeof folders)[number] => {
@@ -372,7 +388,11 @@ describe('the folders of a team mailbox', () => {
     expect(isTeamTrash(byName('Trash'))).toBe(true)
     expect(
       isTeamTrash(
-        makeMailbox({ id: 'r', name: 'Trash', namespace: teamNamespace('t@x') })
+        makeMailbox({
+          id: 'r',
+          name: 'Trash',
+          namespace: teamNamespace('t@x')
+        })
       )
     ).toBe(true)
     expect(

@@ -187,7 +187,8 @@
     "smime": {
       "good": "La autenticidad de este mensaje se ha verificado con la firma S/MIME.",
       "bad": "Este mensaje no ha superado la verificación de la firma S/MIME."
-    }
+    },
+    "sentBy": "Enviado por"
   },
   "login": {
     "title": "Iniciar sesión",
@@ -393,7 +394,8 @@
       "from": "De",
       "subject": "Asunto",
       "hide": "Ocultar %{field}",
-      "more": "Más campos de destinatarios"
+      "more": "Más campos de destinatarios",
+      "sentBy": "Enviado por"
     },
     "window": {
       "minimize": "Minimizar",
@@ -506,7 +508,10 @@
       "readReceiptEnabled": "Se ha activado la solicitud de acuse de lectura",
       "readReceiptDisabled": "Se ha desactivado la solicitud de acuse de lectura",
       "restrictedDistributionEnabled": "Difusión restringida está activada",
-      "restrictedDistributionDisabled": "Difusión restringida está desactivada"
+      "restrictedDistributionDisabled": "Difusión restringida está desactivada",
+      "sendAnonymously": "Enviar de forma anónima",
+      "anonymousEnabled": "El envío anónimo está activado",
+      "anonymousDisabled": "El envío anónimo está desactivado"
     },
     "attachmentReminder": {
       "title": "¿Ha olvidado adjuntar un archivo?",
@@ -894,8 +899,11 @@
         "privacy": "Privacidad",
         "inbox": "Bandeja de entrada",
         "smartFeatures": "Funciones inteligentes",
-        "writing": "Redacción"
-      }
+        "writing": "Redacción",
+        "teamMailboxes": "Buzones de equipo"
+      },
+      "anonymousTeamToggle": "Enviar siempre de forma anónima como buzón de equipo",
+      "anonymousTeamDescription": "Los mensajes enviados desde un buzón de equipo no incluyen el encabezado Sender: los destinatarios ven la dirección del equipo, no la suya. Puede cambiarlo para cada mensaje en el editor."
     },
     "backToMail": "Volver al correo",
     "language": {

@@ -110,4 +110,27 @@ describe('FilterableListbox', () => {
     expect(screen.getAllByRole('status')).toHaveLength(1)
     expect(screen.getByText('No folder')).toBeVisible()
   })
+
+  it('filters from a search pill named by its placeholder', async () => {
+    const onSelect = jest.fn()
+    renderDs(
+      <FilterableListbox
+        options={OPTIONS}
+        onSelect={onSelect}
+        filterLabel="Search folders"
+        listLabel="Folders"
+        emptyLabel="No folder"
+        fieldVariant="search"
+      />
+    )
+    const field = screen.getByRole('combobox', { name: 'Search folders' })
+
+    expect(field).toHaveFocus()
+    expect(field).toHaveAttribute('placeholder', 'Search folders')
+    await userEvent.type(field, 'arch{Enter}')
+
+    expect(onSelect).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'archive' })
+    )
+  })
 })

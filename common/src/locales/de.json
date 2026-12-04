@@ -512,7 +512,10 @@
       "restrictedDistributionDisabled": "Eingeschränkte Verteilung ist deaktiviert",
       "sendAnonymously": "Anonym senden",
       "anonymousEnabled": "Anonymes Senden ist aktiviert",
-      "anonymousDisabled": "Anonymes Senden ist deaktiviert"
+      "anonymousDisabled": "Anonymes Senden ist deaktiviert",
+      "sendOnBehalf": "Im Auftrag senden",
+      "sendOnBehalfEnabled": "Ihre Adresse wird als Absender angezeigt",
+      "sendOnBehalfDisabled": "Die Nachricht wird im Namen des Postfachinhabers gesendet"
     },
     "attachmentReminder": {
       "title": "Anhang vergessen?",
@@ -1634,7 +1637,8 @@
       "otherDomain": "Nur Personen aus %{domain} können Zugriff erhalten.",
       "alreadyDelegate": "Diese Person hat bereits Zugriff.",
       "teamMailbox": "Einem Team-Postfach kann kein Zugriff gegeben werden.",
-      "empty": "Geben Sie die Adresse der Person ein, die Zugriff erhalten soll."
+      "empty": "Geben Sie die Adresse der Person ein, die Zugriff erhalten soll.",
+      "sendAs": "Die Einstellung konnte nicht geändert werden."
     },
     "switcher": {
       "own": "Ihr Postfach",
@@ -1647,7 +1651,16 @@
     },
     "banner": {
       "delegated": "Sie befinden sich im Postfach von %{name} (%{email}). E-Mails, die Sie von hier senden, werden im Namen von %{name} verschickt.",
-      "team": "Sie befinden sich im Team-Postfach %{name} (%{email}). E-Mails, die Sie von hier senden, werden von dieser Adresse verschickt."
+      "team": "Sie befinden sich im Team-Postfach %{name} (%{email}). E-Mails, die Sie von hier senden, werden von dieser Adresse verschickt.",
+      "delegatedOnBehalf": "Sie befinden sich im Postfach von %{name} (%{email}). E-Mails, die Sie von hier senden, werden im Auftrag von %{name} verschickt und nennen Sie als Absender."
+    },
+    "sendAs": {
+      "label": "Als ich senden",
+      "of": "%{name} erlauben, als Sie zu senden; wenn aus, zeigen die Nachrichten, dass sie in Ihrem Auftrag gesendet wurden",
+      "asOwner": "Sie senden als diese Person",
+      "onBehalf": "Sie senden im Auftrag dieser Person",
+      "addAsYou": "Diese Person kann E-Mails als Sie senden.",
+      "addOnBehalf": "Diese Person kann E-Mails nur in Ihrem Auftrag senden: ihre E-Mails nennen sie als Absender."
     }
   },
   "restrictedDistribution": {

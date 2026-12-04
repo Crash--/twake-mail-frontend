@@ -512,7 +512,10 @@
       "restrictedDistributionDisabled": "La diffusion restreinte est désactivée",
       "sendAnonymously": "Envoyer anonymement",
       "anonymousEnabled": "L'envoi anonyme est activé",
-      "anonymousDisabled": "L'envoi anonyme est désactivé"
+      "anonymousDisabled": "L'envoi anonyme est désactivé",
+      "sendOnBehalf": "Envoyer de sa part",
+      "sendOnBehalfEnabled": "Votre adresse apparaîtra comme expéditeur",
+      "sendOnBehalfDisabled": "Le message partira au nom du propriétaire de la boîte"
     },
     "attachmentReminder": {
       "title": "Vous avez oublié la pièce jointe ?",
@@ -1634,7 +1637,8 @@
       "otherDomain": "Seules les personnes de %{domain} peuvent recevoir un accès.",
       "alreadyDelegate": "Cette personne a déjà accès.",
       "teamMailbox": "Une boîte d'équipe ne peut pas recevoir d'accès.",
-      "empty": "Saisissez l'adresse de la personne à qui donner l'accès."
+      "empty": "Saisissez l'adresse de la personne à qui donner l'accès.",
+      "sendAs": "Le réglage n'a pas pu être modifié."
     },
     "switcher": {
       "own": "Votre boîte mail",
@@ -1647,7 +1651,16 @@
     },
     "banner": {
       "delegated": "Vous êtes dans la boîte mail de %{name} (%{email}). Les e-mails envoyés d'ici partent au nom de %{name}.",
-      "team": "Vous êtes dans la boîte d'équipe %{name} (%{email}). Les e-mails envoyés d'ici partent de cette adresse."
+      "team": "Vous êtes dans la boîte d'équipe %{name} (%{email}). Les e-mails envoyés d'ici partent de cette adresse.",
+      "delegatedOnBehalf": "Vous êtes dans la boîte mail de %{name} (%{email}). Les e-mails envoyés d'ici partent de la part de %{name} : ils vous indiquent comme expéditeur."
+    },
+    "sendAs": {
+      "label": "Envoyer en mon nom",
+      "of": "Permettre à %{name} d'envoyer en votre nom ; désactivé, ses messages indiquent qu'ils sont envoyés de votre part",
+      "asOwner": "Vous envoyez en son nom",
+      "onBehalf": "Vous envoyez de sa part",
+      "addAsYou": "Cette personne peut envoyer des e-mails en votre nom.",
+      "addOnBehalf": "Cette personne peut seulement envoyer des e-mails de votre part : ses e-mails l'indiquent comme expéditeur."
     }
   },
   "restrictedDistribution": {

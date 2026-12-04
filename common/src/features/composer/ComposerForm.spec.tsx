@@ -3,6 +3,11 @@ import userEvent from '@testing-library/user-event'
 
 import { writeMailboxView } from '@common/jmap/mailboxView'
 import {
+  FAKE_DELEGATION_CAPABILITIES,
+  FAKE_DELEGATION_CAPABILITIES_WITHOUT_SEND_AS,
+  installFakeDelegation
+} from '@common/testing/fakeDelegation'
+import {
   FAKE_ACCOUNT_ID,
   FAKE_USERNAME,
   makeBodyPart,
@@ -788,6 +793,150 @@ describe('ComposerForm', () => {
       expect(
         within(composer).getByTestId('composer-identity-select')
       ).toHaveTextContent('Boss <boss@example.com>')
+    })
+
+    describe('in a mailbox whose owner lets the user send only on their behalf', () => {
+      const delegatedServer = (
+        onBehalfOf: string[],
+        capabilities: Record<string, unknown> = FAKE_DELEGATION_CAPABILITIES
+      ): FakeJmapServer => {
+        writeMailboxView(FAKE_USERNAME, {
+          kind: 'delegated',
+          accountId: 'account-boss'
+        })
+        const server = makeFakeJmapServer({
+          capabilities,
+          delegatedAccounts: [
+            { accountId: 'account-boss', name: 'boss@example.com' }
+          ],
+          identities: [
+            makeIdentity({
+              id: 'identity-boss',
+              name: 'Boss',
+              email: 'boss@example.com',
+              mayDelete: false
+            })
+          ]
+        })
+        installFakeDelegation(server, { onBehalfOf })
+        return server
+      }
+      const createdSenders = (server: FakeJmapServer): unknown[] =>
+        server
+          .callsOf('Email/set')
+          .flatMap(args =>
+            Object.values((args.create ?? {}) as Record<string, unknown>)
+          )
+          .map(email => (email as { sender?: unknown }).sender)
+
+      it('names the user in Sender, read only', async () => {
+        const server = delegatedServer(['boss@example.com'])
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        await fill(composer, { to: 'carol@example.com', subject: 'Hi' })
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        await waitFor(() => {
+          expect(server.callsOf('EmailSubmission/set')).toHaveLength(1)
+        })
+        expect(createdSenders(server)).toContainEqual([
+          { name: null, email: FAKE_USERNAME }
+        ])
+      })
+
+      it('lets the user choose to send on behalf of an owner they may send as, and remembers it', async () => {
+        window.localStorage.clear()
+        const server = delegatedServer([])
+        renderComposer(server)
+        let composer = await openComposer()
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        const item = await screen.findByRole('menuitemcheckbox', {
+          name: 'Send on behalf'
+        })
+        expect(item).toHaveAttribute('aria-checked', 'false')
+        await userEvent.click(item)
+        expect(await screen.findByTestId('toast')).toHaveTextContent(
+          'Your address will show as the sender'
+        )
+        expect(
+          within(composer).getByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        await fill(composer, { to: 'carol@example.com', subject: 'Hi' })
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        await waitFor(() => {
+          expect(server.callsOf('EmailSubmission/set')).toHaveLength(1)
+        })
+        expect(createdSenders(server)).toContainEqual([
+          { name: null, email: FAKE_USERNAME }
+        ])
+
+        // The next message from this mailbox keeps the choice
+        await waitFor(() => {
+          expect(screen.queryByRole('dialog', { name: /Hi/ })).toBe(null)
+        })
+        composer = await openComposer()
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        expect(
+          screen.getByRole('menuitemcheckbox', { name: 'Send on behalf' })
+        ).toHaveAttribute('aria-checked', 'true')
+        window.localStorage.clear()
+      })
+
+      it('offers no choice when the owner already makes the user send on their behalf', async () => {
+        renderComposer(delegatedServer(['boss@example.com']))
+        const composer = await openComposer()
+        await within(composer).findByTestId('composer-sent-by')
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        await screen.findByRole('menu')
+        expect(
+          screen.queryByRole('menuitemcheckbox', { name: 'Send on behalf' })
+        ).toBe(null)
+      })
+
+      it('leaves Sender out on a server without sendAs, as before', async () => {
+        const server = delegatedServer(
+          ['boss@example.com'],
+          FAKE_DELEGATION_CAPABILITIES_WITHOUT_SEND_AS
+        )
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          within(composer).getByTestId('composer-identity-select')
+        ).toHaveTextContent('Boss <boss@example.com>')
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+        expect(server.callsOf('DelegatedAccount/get')).toEqual([])
+      })
+
+      it('leaves Sender out when the user may send as the owner', async () => {
+        const server = delegatedServer([])
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          within(composer).getByTestId('composer-identity-select')
+        ).toHaveTextContent('Boss <boss@example.com>')
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+      })
     })
 
     it('swaps the Bcc of the identity when another one is chosen', async () => {

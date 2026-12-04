@@ -512,7 +512,10 @@
       "restrictedDistributionDisabled": "Diffusione limitata è disattivata",
       "sendAnonymously": "Invia in modo anonimo",
       "anonymousEnabled": "L'invio anonimo è attivato",
-      "anonymousDisabled": "L'invio anonimo è disattivato"
+      "anonymousDisabled": "L'invio anonimo è disattivato",
+      "sendOnBehalf": "Invia per conto",
+      "sendOnBehalfEnabled": "Il tuo indirizzo apparirà come mittente",
+      "sendOnBehalfDisabled": "Il messaggio partirà a nome del titolare della casella"
     },
     "attachmentReminder": {
       "title": "Hai dimenticato di allegare un file?",
@@ -1634,7 +1637,8 @@
       "otherDomain": "Solo le persone di %{domain} possono ricevere l'accesso.",
       "alreadyDelegate": "Questa persona ha già accesso.",
       "teamMailbox": "Non si può dare accesso a una casella di team.",
-      "empty": "Inserisci l'indirizzo della persona a cui dare accesso."
+      "empty": "Inserisci l'indirizzo della persona a cui dare accesso.",
+      "sendAs": "Non è stato possibile modificare l'impostazione."
     },
     "switcher": {
       "own": "La tua casella",
@@ -1647,7 +1651,16 @@
     },
     "banner": {
       "delegated": "Sei nella casella di posta di %{name} (%{email}). Le email inviate da qui partono a nome di %{name}.",
-      "team": "Sei nella casella del team %{name} (%{email}). Le email inviate da qui partono da questo indirizzo."
+      "team": "Sei nella casella del team %{name} (%{email}). Le email inviate da qui partono da questo indirizzo.",
+      "delegatedOnBehalf": "Sei nella casella di posta di %{name} (%{email}). Le email inviate da qui partono per conto di %{name} e ti indicano come mittente."
+    },
+    "sendAs": {
+      "label": "Invia come me",
+      "of": "Consenti a %{name} di inviare come te; se disattivato, i suoi messaggi indicano che sono stati inviati per tuo conto",
+      "asOwner": "Invii come questa persona",
+      "onBehalf": "Invii per conto di questa persona",
+      "addAsYou": "Può inviare email come te.",
+      "addOnBehalf": "Può inviare email solo per tuo conto: le sue email la indicano come mittente."
     }
   },
   "restrictedDistribution": {

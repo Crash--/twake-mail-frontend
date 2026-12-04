@@ -30,7 +30,8 @@ export const EMAIL_VIEW_PROPERTIES = [
   'attachments',
   'hasAttachment',
   'replyTo',
-  'blobId'
+  'blobId',
+  'sender'
 ] as const
 
 /** The posting address of a mailing list (RFC 2369), for "Reply to list" */

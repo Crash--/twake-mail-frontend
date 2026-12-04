@@ -927,6 +927,90 @@ describe('ComposerForm', () => {
         expect(server.callsOf('DelegatedAccount/get')).toEqual([])
       })
 
+      it('names the user in Sender even without a From line', async () => {
+        const server = delegatedServer(['boss@example.com'])
+        server.identities = []
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        expect(within(composer).queryByTestId('composer-identity-select')).toBe(
+          null
+        )
+      })
+
+      it('names the user by the name of their own identity', async () => {
+        const server = delegatedServer(['boss@example.com'])
+        server.identities = [
+          ...server.identities,
+          makeIdentity({
+            id: 'identity-alice',
+            name: 'Alice Martin',
+            email: FAKE_USERNAME,
+            mayDelete: true
+          })
+        ]
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(`Alice Martin <${FAKE_USERNAME}>`)
+        await fill(composer, { to: 'carol@example.com', subject: 'Hi' })
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        await waitFor(() => {
+          expect(server.callsOf('EmailSubmission/set')).toHaveLength(1)
+        })
+        expect(createdSenders(server)).toContainEqual([
+          { name: 'Alice Martin', email: FAKE_USERNAME }
+        ])
+      })
+
+      it('cannot send until the server tells whether the user may send as the owner', async () => {
+        const server = delegatedServer(['boss@example.com'])
+        const release = server.holdRequests('DelegatedAccount/get')
+        renderComposer(server)
+        const composer = await openComposer()
+
+        await fill(composer, { to: 'carol@example.com', subject: 'Hi' })
+        const send = within(composer).getByRole('button', { name: 'Send' })
+        expect(send).toBeDisabled()
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+
+        release()
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        await waitFor(() => {
+          expect(send).toBeEnabled()
+        })
+      })
+
+      it('sends on behalf of the owner when the server cannot tell', async () => {
+        const server = delegatedServer([])
+        server.methodErrors.set('DelegatedAccount/get', 'serverFail')
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        await fill(composer, { to: 'carol@example.com', subject: 'Hi' })
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        await waitFor(() => {
+          expect(server.callsOf('EmailSubmission/set')).toHaveLength(1)
+        })
+        expect(createdSenders(server)).toContainEqual([
+          { name: null, email: FAKE_USERNAME }
+        ])
+      })
+
       it('leaves Sender out when the user may send as the owner', async () => {
         const server = delegatedServer([])
         renderComposer(server)

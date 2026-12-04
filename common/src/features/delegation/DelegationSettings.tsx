@@ -296,13 +296,17 @@ export function DelegationSettings({
     }
   }
 
-  const [changingSendAs, setChangingSendAs] = useState<string | null>(null)
+  // The delegations being changed: several at once, each switch waits for
+  // its own
+  const [changingSendAs, setChangingSendAs] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
   /** Lets a delegate send as the user, or only on their behalf */
   const changeSendAs = async (
     delegation: Delegation,
     sendAs: boolean
   ): Promise<void> => {
-    setChangingSendAs(delegation.id)
+    setChangingSendAs(current => new Set([...current, delegation.id]))
     try {
       const isChanged = await setDelegateSendAs(
         client,
@@ -315,7 +319,11 @@ export function DelegationSettings({
     } catch {
       notify({ message: t('delegation.errors.sendAs'), severity: 'error' })
     } finally {
-      setChangingSendAs(null)
+      setChangingSendAs(current => {
+        const next = new Set(current)
+        next.delete(delegation.id)
+        return next
+      })
     }
   }
 
@@ -328,7 +336,7 @@ export function DelegationSettings({
       control={
         <Switch
           checked={isSendingAs(delegation)}
-          disabled={changingSendAs === delegation.id}
+          disabled={changingSendAs.has(delegation.id)}
           onChange={event => {
             void changeSendAs(delegation, event.target.checked)
           }}

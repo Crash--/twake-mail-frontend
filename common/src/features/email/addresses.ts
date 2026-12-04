@@ -30,11 +30,14 @@ function addressesIn(text: string): string[] {
 /**
  * Whether the display name holds another address than the real one, as
  * `"ceo@bank.com" <x@evil.com>`: showing it would pass the sender off as
- * someone else (tmail-flutter#977)
+ * someone else (tmail-flutter#977). The name is read in its NFKC form, so a
+ * look-alike at sign or dot (`＠`, `﹫`, `．`, `․`) counts as the ASCII one.
  */
 function isSpoofingName(name: string, email: string): boolean {
   const realAddress = email.toLowerCase()
-  return addressesIn(name).some(found => found.toLowerCase() !== realAddress)
+  return addressesIn(name.normalize('NFKC')).some(
+    found => found.toLowerCase() !== realAddress
+  )
 }
 
 /**

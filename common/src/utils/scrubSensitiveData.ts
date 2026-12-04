@@ -127,6 +127,10 @@ const SENSITIVE_KEYS = new Set([
 
 const MAX_DEPTH = 10
 
+// A segment followed by an account, a blob, a download secret or a file name
+const DOWNLOAD_PATH_REGEX = /\/(downloads?|uploads?|downloadAll)\/.*$/i
+const INLINE_URL_REGEX = /^\s*(data:|blob:)/i
+
 /**
  * Masks the sensitive parameters, credentials and email addresses found
  * anywhere in a free text (messages, exception values, log arguments), and
@@ -157,10 +161,11 @@ export function scrubText(text: string): string {
 }
 
 /**
- * Masks what a path tells about the mails of the user: the identifier after
- * `/mailbox/`, `/label/` and `/email/` in the routes of the app, and
- * everything after `/download/` and `/upload/` in the JMAP URLs (account,
- * blob and file name).
+ * Masks what a path tells about the mails and files of the user: the
+ * identifier after `/mailbox/`, `/label/` and `/email/` in the routes of the
+ * app, and everything after `/download/`, `/upload/` and `/downloadAll/` in
+ * the JMAP URLs (account, blob, email and file name) and after `/downloads/`
+ * in the Twake Drive links (download secret and file name).
  */
 function scrubPath(path: string): string {
   // `.*$` matches only on the last line: searching it there alone keeps it
@@ -172,15 +177,19 @@ function scrubPath(path: string): string {
     ) + 1
   return (
     path.slice(0, lastLine) +
-    path.slice(lastLine).replace(/\/(download|upload)\/.*$/i, `/$1/${FILTERED}`)
+    path.slice(lastLine).replace(DOWNLOAD_PATH_REGEX, `/$1/${FILTERED}`)
   ).replace(/\/(mailbox|label|email)\/[^/]+/gi, `/$1/${ID_MASK}`)
 }
 
 /**
  * Drops the query string and the fragment of a URL, then masks what remains:
- * the identifiers of its path and the credentials and addresses in it.
+ * the identifiers of its path and the credentials and addresses in it. The
+ * content of a `data:` or `blob:` URL (an inline image, a file of the user)
+ * is dropped whole.
  */
 export function scrubUrl(url: string): string {
+  const inlineScheme = INLINE_URL_REGEX.exec(url)
+  if (inlineScheme) return `${inlineScheme[1]}${FILTERED}`
   const cut = url.search(/[?#]/)
   return scrubText(scrubPath(cut === -1 ? url : url.slice(0, cut)))
 }

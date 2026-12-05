@@ -402,3 +402,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: chibenwa, ANFSI work item #59 (functional workshop of 2026-09-22)
 - Why: recipients see who wrote for the team, as Thunderbird shows `Sender`; a team may still answer under its own name only. James accepts a `Sender` naming the logged in user, and rejects any other.
 - Scope: desktop and mobile, the composer, the reading view, Settings > Preferences.
+
+## 2026-12-05, [Design] The preview of a compact mail row takes the style of the desktop row
+
+- Decision: on phones, tablets and the split view, the preview line of a mail row takes the style of the preview of a desktop row (`subtitle1`, never Semi Bold), in `text.primary` when the email is unread and in the muted colour when it is read. The sender and the subject keep Semi Bold for an unread email.
+- Decided by: Swann Maillard (design), [#1245](https://github.com/Crash--/twake-mail-frontend/issues/1245)
+- Why: a Semi Bold subject over a Semi Bold preview made a block of bold text, harder to scan.
+- Scope: mobile, tablet and the desktop split view, the email lists.

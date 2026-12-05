@@ -5,7 +5,7 @@
 import { Box } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
 
-import { rowTextSx } from '@/ds/RowLine/rowText'
+import { rowPreviewSx, rowTextSx } from '@/ds/RowLine/rowText'
 
 const LINE_SX = {
   display: 'flex',
@@ -21,6 +21,9 @@ const END_SX = {
   gap: '8px',
   '& > *': { flexShrink: 0 }
 } as const
+
+/** The line height of twake-mui's `body3` and `subtitle2` */
+const ROW_LINE_HEIGHT = 1.313
 
 const CUT_SX = {
   flex: '1 1 auto',
@@ -48,8 +51,8 @@ export interface CompactRowLinesProps {
   /** Room left free at the end of the preview line, in px (`CompactRowAside`) */
   previewEndRoom?: number
   /**
-   * Unread: the sender, the subject and the preview Semi Bold and black,
-   * not grey
+   * Unread: the sender and the subject Semi Bold and black, the preview
+   * black, not grey
    */
   isStrong?: boolean
   testIds?: { sender?: string; subject?: string; preview?: string }
@@ -102,7 +105,12 @@ export function CompactRowLines({
       <Box component="span" sx={{ ...LINE_SX, pr: `${previewEndRoom}px` }}>
         <Box
           component="span"
-          sx={{ ...rowTextSx(isStrong), ...CUT_SX }}
+          sx={{
+            ...rowPreviewSx(isStrong),
+            // The line height of the other lines: the row keeps its height
+            lineHeight: ROW_LINE_HEIGHT,
+            ...CUT_SX
+          }}
           data-testid={testIds.preview}
         >
           {preview}

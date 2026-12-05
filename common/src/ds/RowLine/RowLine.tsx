@@ -5,7 +5,7 @@
 import { Box } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
 
-import { ROW_MUTED_COLOR, rowTextSx } from './rowText'
+import { rowPreviewSx, rowTextSx } from './rowText'
 
 /**
  * Widest the title gets beside a preview: 55 % of their room. Without a
@@ -87,8 +87,7 @@ export function RowLine({
             component="span"
             className="u-ellipsis"
             sx={{
-              typography: 'subtitle1',
-              color: isStrong ? 'text.primary' : ROW_MUTED_COLOR,
+              ...rowPreviewSx(isStrong),
               flex: '1 1 0',
               minWidth: 0,
               marginLeft: '8px'

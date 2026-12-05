@@ -556,3 +556,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), Paseo, 2026-12-11, from a design review; the floating button: agent (session of #1354), to be confirmed by Crash-- (CTO)
 - Why: the bar with its cross above the viewer duplicated the back button of Drive, but Drive does not offer a way out in every state.
 - Scope: `FramedDialog` (`fullScreen`: no bar, the close button floating), the viewer of `AttachmentList`. The picker and the move dialog do not change.
+
+## 2026-12-07, [Design] The preview of an unread compact mail row is Regular
+
+- Decision: on phones, tablets and the desktop split view, the preview line of an unread mail row is Regular (`body3`), in `text.primary` as before; its sender and its subject stay Semi Bold. A read row does not change.
+- Decided by: Swann Maillard (design), [#1245](https://github.com/Crash--/twake-mail-frontend/issues/1245) and [#1273](https://github.com/Crash--/twake-mail-frontend/pull/1273)
+- Why: a Semi Bold subject over a Semi Bold preview made a block of bold text, harder to scan.
+- Scope: mobile, tablet and the desktop split view, the email lists.

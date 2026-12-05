@@ -710,10 +710,10 @@ describe('MailboxTree', () => {
     const nav = screen.getByRole('navigation', { name: 'Mailboxes' })
     expect(screen.getAllByRole('navigation')).toEqual([nav])
     expect(
-      within(nav).getByRole('heading', { name: 'Team-mailboxes' })
+      within(nav).getByRole('heading', { name: 'Team mailboxes' })
     ).toBeVisible()
     expect(
-      within(nav).getByRole('tree', { name: 'Team-mailboxes' })
+      within(nav).getByRole('tree', { name: 'Team mailboxes' })
     ).toBeVisible()
   })
 

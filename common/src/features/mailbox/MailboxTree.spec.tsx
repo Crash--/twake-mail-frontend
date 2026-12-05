@@ -546,6 +546,41 @@ describe('MailboxTree', () => {
     ).toHaveTextContent('team@example.com')
   })
 
+  it('shows a team mailbox as one row with its avatar and its unread emails, opened by a click or the arrow keys', async () => {
+    const team = makeTeamMailboxes().map(mailbox =>
+      mailbox.name === 'INBOX' ? { ...mailbox, unreadEmails: 2 } : mailbox
+    )
+    renderWithProviders(<MailboxTree />, {
+      route: '/mailbox/mailbox-inbox',
+      path: '/mailbox/:mailboxId',
+      withJmapSession: true,
+      jmapServer: makeFakeJmapServer({
+        mailboxes: [...makeDefaultMailboxes(), ...team]
+      })
+    })
+    const section = await screen.findByTestId('team-mailboxes-section')
+    const root = folder('team')
+
+    expect(within(root).getByTestId('team-mailbox-avatar')).toHaveTextContent(
+      'T'
+    )
+    expect(within(root).getByTestId('mailbox-unread-count')).toHaveTextContent(
+      '2'
+    )
+    expect(within(root).queryByRole('button', { name: 'Expand' })).toBe(null)
+    expect(within(section).queryByText('INBOX')).toBe(null)
+
+    act(() => {
+      root.focus()
+    })
+    await userEvent.keyboard('{ArrowRight}')
+    expect(root).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(root).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(within(root).getByTestId('mailbox-item-name'))
+    expect(root).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('lists the folders other users share under "Other users", below the team mailboxes', async () => {
     const shared = 'Delegated[bob@example.com]'
     renderWithProviders(<MailboxTree />, {
@@ -675,10 +710,10 @@ describe('MailboxTree', () => {
     const nav = screen.getByRole('navigation', { name: 'Mailboxes' })
     expect(screen.getAllByRole('navigation')).toEqual([nav])
     expect(
-      within(nav).getByRole('heading', { name: 'Team-mailboxes' })
+      within(nav).getByRole('heading', { name: 'Team mailboxes' })
     ).toBeVisible()
     expect(
-      within(nav).getByRole('tree', { name: 'Team-mailboxes' })
+      within(nav).getByRole('tree', { name: 'Team mailboxes' })
     ).toBeVisible()
   })
 

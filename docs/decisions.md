@@ -402,3 +402,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: chibenwa, ANFSI work item #59 (functional workshop of 2026-09-22)
 - Why: recipients see who wrote for the team, as Thunderbird shows `Sender`; a team may still answer under its own name only. James accepts a `Sender` naming the logged in user, and rejects any other.
 - Scope: desktop and mobile, the composer, the reading view, Settings > Preferences.
+
+## 2026-12-05, [Design] A team mailbox is one row of the sidebar, with its avatar and its unread emails
+
+- Decision: in the "Team mailboxes" category of the sidebar (no longer "Team-mailboxes"), the root of a team mailbox sits at the level of the category, its folders one level in. Its row shows the 16 px avatar of the team mailbox (the first letter of its name, the colour of its address, as in the mailbox switcher), the name in the text colour, the address under it in `text.secondary`, both cut with an ellipsis, and at the end the unread emails of the whole team mailbox (its folders that show an unread count). The row has no arrow: a click on it, or Right and Left, opens and closes it. This departs from tmail-flutter, whose root has no icon and an arrow after the name.
+- Decided by: Swann Maillard (design), [#1243](https://github.com/Crash--/twake-mail-frontend/issues/1243)
+- Why: the name and the address had the same weight and nothing told a team mailbox from a folder; the list was hard to scan.
+- Scope: desktop and mobile, the sidebar and the folder drawer.

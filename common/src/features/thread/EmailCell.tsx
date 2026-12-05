@@ -83,7 +83,6 @@ import type { EmailListItemData, EmailSnippet } from './queries'
 import type { ThreadSummary } from './threadSummary'
 import { useEmailSelectionContext } from './useEmailSelection'
 
-const CHEVRON_ICON_COLOR = 'var(--twake-palette-text-icon)'
 const SECONDARY_ICON_COLOR = 'var(--twake-palette-text-secondary)'
 
 /**
@@ -345,7 +344,7 @@ export function EmailCell({
       label={seenLabel}
       icon={isUnread ? EmailOpen : EmailNotification}
       onClick={handleToggleSeen}
-      tone="icon"
+      tone="secondary"
       iconSize={16}
       size={ACTION_SIZE}
       data-testid="email-list-item-toggle-seen"
@@ -362,7 +361,7 @@ export function EmailCell({
         label={openLabel}
         icon={Openwith}
         onClick={handleOpenInNewTab}
-        tone="icon"
+        tone="secondary"
         iconSize={16}
         size={ACTION_SIZE}
         data-testid="email-list-item-open-in-new-tab"
@@ -377,7 +376,7 @@ export function EmailCell({
       label={moveLabel}
       icon={FolderMoveto}
       onClick={handleMove}
-      tone="icon"
+      tone="secondary"
       iconSize={16}
       size={ACTION_SIZE}
       data-testid="email-list-item-move"
@@ -396,7 +395,7 @@ export function EmailCell({
       label={removeLabel}
       icon={Trash}
       onClick={handleRemove}
-      tone="icon"
+      tone="secondary"
       iconSize={16}
       size={ACTION_SIZE}
       data-testid="email-list-item-remove"
@@ -412,7 +411,7 @@ export function EmailCell({
       icon={MoreVerticalIcon}
       aria-haspopup="menu"
       onClick={handleOpenMenu}
-      tone="icon"
+      tone="secondary"
       iconSize={16}
       size={ACTION_SIZE}
       data-testid="email-list-item-more"
@@ -770,7 +769,7 @@ export function EmailCell({
                 <Icon
                   icon={Right}
                   size={16}
-                  color={CHEVRON_ICON_COLOR}
+                  color={SECONDARY_ICON_COLOR}
                   aria-hidden="true"
                   className="u-flex-shrink-0"
                 />

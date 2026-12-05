@@ -402,3 +402,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: chibenwa, ANFSI work item #59 (functional workshop of 2026-09-22)
 - Why: recipients see who wrote for the team, as Thunderbird shows `Sender`; a team may still answer under its own name only. James accepts a `Sender` naming the logged in user, and rejects any other.
 - Scope: desktop and mobile, the composer, the reading view, Settings > Preferences.
+
+## 2026-12-05, [Design] The neutral icons of a mail row are in text.secondary
+
+- Decision: in the email list, every neutral icon of a row (star, answered or forwarded, attachment, the hover actions, the chevron of the compact rows) is in `text.secondary`; only the unticked checkbox keeps a fainter grey. The hover actions no longer take the darker icon colour of tmail-flutter.
+- Decided by: Swann Maillard (design), [#816](https://github.com/Crash--/twake-mail-frontend/issues/816)
+- Why: one colour for the quiet icons of a row; the checkbox stays the faintest.
+- Scope: desktop and mobile, the email lists.

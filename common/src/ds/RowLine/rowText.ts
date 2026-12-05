@@ -16,6 +16,20 @@ export function rowTextSx(isStrong: boolean): {
   }
 }
 
+/**
+ * The preview of a row, after or under its subject: never Semi Bold, black
+ * when the email is unread, else `ROW_MUTED_COLOR`
+ */
+export function rowPreviewSx(isStrong: boolean): {
+  typography: string
+  color: string
+} {
+  return {
+    typography: 'subtitle1',
+    color: isStrong ? 'text.primary' : ROW_MUTED_COLOR
+  }
+}
+
 /** The date of a row: twake-mui's `caption` (12 px), Regular or Semi Bold */
 export function rowDateSx(isStrong: boolean): {
   typography: string

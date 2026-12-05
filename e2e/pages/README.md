@@ -63,7 +63,7 @@ Conventions:
 | `mailbox-item` | one folder row (`role="treeitem"`), with `data-mailbox-id`, `data-mailbox-role` (JMAP role, absent for personal folders), `aria-current="page"` when selected, `aria-expanded` when it has children | — (found by name in Patrol) |
 | `mailbox-item-name` | the folder name inside the row | — |
 | `mailbox-unread-count` | unread badge inside the row (absent when 0) | — |
-| `mailbox-expand-button` | expand / collapse arrow | — |
+| `mailbox-expand-button` | expand / collapse arrow; on the root of a team mailbox, which has no arrow, the row itself | — |
 | `mailbox-more-button` | ⋮ button shown on hover or focus (always on touch screens), named "Actions on <folder>" | `UiKeys.mailboxMoreActionButton` |
 | `mailbox-context-menu` | folder actions menu (⋮, right click, menu key or Shift+F10); items `mailbox-action-<action>`: `new-subfolder`, `mark-as-read`, `empty-trash`, `empty-spam`, `move`, `rename`, `hide`, `show`, `delete` | — |
 | `add-new-folder-button` | "+" new folder in the "Folders" header | `UiKeys.addNewFolderButton` |

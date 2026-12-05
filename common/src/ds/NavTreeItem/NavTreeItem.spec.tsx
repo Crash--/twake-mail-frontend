@@ -84,7 +84,7 @@ describe('NavTreeItem', () => {
     expect(onToggle).toHaveBeenCalledTimes(2)
   })
 
-  it('is a container without `to`: no link, and a click on it toggles', async () => {
+  it('is a container without `to`: no link, no arrow, and a click on it toggles', async () => {
     const onToggle = jest.fn()
     renderItem({
       linkComponent: undefined,
@@ -93,9 +93,7 @@ describe('NavTreeItem', () => {
     })
 
     expect(screen.queryByRole('link')).toBe(null)
-    expect(screen.getAllByRole('button')).toEqual([
-      screen.getByRole('button', { name: 'Expand' })
-    ])
+    expect(screen.queryAllByRole('button')).toEqual([])
     await userEvent.click(screen.getByText('Inbox'))
     expect(onToggle).toHaveBeenCalledTimes(1)
   })

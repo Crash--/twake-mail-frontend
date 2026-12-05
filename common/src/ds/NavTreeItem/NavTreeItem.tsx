@@ -45,6 +45,8 @@ const SECONDARY_GAP = 2
 const TOGGLE_SIZE = 28
 /** The row of the design, on every screen (touch included) */
 const ROW_HEIGHT = 36
+/** A row with a second line: as high with the arrow on its name line */
+const TWO_LINE_ROW = TOGGLE_SIZE + SECONDARY_GAP + SECONDARY_LINE
 
 /**
  * How far the content of a row of the given level (1 = top) moves in, as the
@@ -82,7 +84,10 @@ export interface NavTreeItemProps {
   linkComponent?: ElementType
   to?: string
   isSelected?: boolean
-  /** The arrow after the label, for a row with children */
+  /**
+   * The arrow after the label, for a row with children; a container has
+   * none, the whole row opens and closes it
+   */
   toggle?: NavTreeItemToggle
   /** A `CountBadge`, at the end of the row */
   count?: ReactNode
@@ -132,7 +137,8 @@ export interface NavTreeItemProps {
  * (its name is the one of the link), the arrow keys of the tree drive the
  * arrow, and Tab reaches the buttons of the focused row. A name cut by the
  * width shows in a tooltip. A row without `to` is a container (e.g. the
- * root of a team mailbox): no link, a click opens or closes it.
+ * root of a team mailbox): no link and no arrow, a click opens or closes
+ * it; its second line sits under the name, its icon centred on both.
  */
 export function NavTreeItem({
   level,
@@ -162,9 +168,14 @@ export function NavTreeItem({
   const [isTruncated, setIsTruncated] = useState(false)
   const hasActions = actions !== undefined && actions !== null
   const hasSecondary = secondary !== undefined && secondary !== null
-  // Over a second line, the name line is as high as the arrow on it
-  const firstLine = toggle ? TOGGLE_SIZE : NAME_LINE
   const isLink = linkComponent !== undefined && to !== undefined
+  const arrow = isLink ? toggle : undefined
+  // Two lines under one another, not the second hanging under the name
+  const isStacked = !isLink && hasSecondary
+  // Over a second line, the name line is as high as the arrow on it
+  const firstLine = arrow ? TOGGLE_SIZE : NAME_LINE
+  const stackedPadding =
+    (TWO_LINE_ROW - NAME_LINE - SECONDARY_GAP - SECONDARY_LINE) / 2
   const isTreeItem = itemProps?.role === 'treeitem'
   const menuHint =
     onLongPress !== undefined && longPressHint !== undefined
@@ -196,12 +207,18 @@ export function NavTreeItem({
           {...(isLink
             ? { component: linkComponent, to, ...(isTreeItem ? {} : menuHint) }
             : {
-                // Not a control of its own: the row holds the focus, its
-                // arrow is the control
+                // Not a control of its own: the row holds the focus. What
+                // the Right and Left keys of a tree press, as an arrow
                 component: 'span',
                 role: undefined,
                 tabIndex: -1,
-                onClick: toggle?.onToggle
+                onClick: toggle?.onToggle,
+                ...(toggle
+                  ? {
+                      'data-nav-toggle': '',
+                      'data-testid': toggle['data-testid']
+                    }
+                  : {})
               })}
           selected={isSelected}
           // Tooltip would name the link by the title: the content does it
@@ -218,11 +235,17 @@ export function NavTreeItem({
             // pushing the arrow after it: the arrow follows the name
             // A pixel lower than centred: where tmail-flutter's text
             // lands on its line
-            pt: hasSecondary ? `${(firstLine - NAME_LINE) / 2 + 1}px` : '5px',
-            pb: hasSecondary
-              ? `${(firstLine - NAME_LINE) / 2 - 1 + SECONDARY_GAP + SECONDARY_LINE}px`
-              : '5px',
-            alignSelf: hasSecondary ? 'flex-start' : undefined,
+            pt: isStacked
+              ? `${stackedPadding}px`
+              : hasSecondary
+                ? `${(firstLine - NAME_LINE) / 2 + 1}px`
+                : '5px',
+            pb: isStacked
+              ? `${stackedPadding}px`
+              : hasSecondary
+                ? `${(firstLine - NAME_LINE) / 2 - 1 + SECONDARY_GAP + SECONDARY_LINE}px`
+                : '5px',
+            alignSelf: hasSecondary && !isStacked ? 'flex-start' : undefined,
             pl: `${ROW_PADDING}px`,
             pr: 0,
             '&, &:hover, &.Mui-selected, &.Mui-selected:hover, &.Mui-focusVisible':
@@ -276,11 +299,15 @@ export function NavTreeItem({
                 component="span"
                 className="u-ellipsis"
                 sx={{
-                  position: 'absolute',
-                  insetInlineStart: `${indent + ROW_PADDING + (icon === null ? 0 : ICON_SIZE + ICON_GAP)}px`,
-                  insetInlineEnd: '8px',
-                  top: `${firstLine + SECONDARY_GAP}px`,
-                  color: 'inherit',
+                  ...(isStacked
+                    ? { mt: `${SECONDARY_GAP}px`, color: 'text.secondary' }
+                    : {
+                        position: 'absolute',
+                        insetInlineStart: `${indent + ROW_PADDING + (icon === null ? 0 : ICON_SIZE + ICON_GAP)}px`,
+                        insetInlineEnd: '8px',
+                        top: `${firstLine + SECONDARY_GAP}px`,
+                        color: 'inherit'
+                      }),
                   typography: 'caption',
                   lineHeight: `${SECONDARY_LINE}px`
                 }}
@@ -305,16 +332,16 @@ export function NavTreeItem({
           )}
         </NavLink>
       </Tooltip>
-      {toggle ? (
+      {arrow ? (
         // Not interactive: it would cover the row below the arrow
-        <Tooltip title={toggle.label} disableInteractive>
+        <Tooltip title={arrow.label} disableInteractive>
           <IconButton
-            aria-label={toggle.label}
+            aria-label={arrow.label}
             onClick={event => {
               event.stopPropagation()
-              toggle.onToggle()
+              arrow.onToggle()
             }}
-            data-testid={toggle['data-testid']}
+            data-testid={arrow['data-testid']}
             // What the Right and Left keys of a tree press
             data-nav-toggle=""
             size="small"
@@ -331,7 +358,7 @@ export function NavTreeItem({
               alignSelf: hasSecondary ? 'flex-start' : undefined
             }}
           >
-            <Icon icon={toggle.isExpanded ? Dropdown : Right} size={12} />
+            <Icon icon={arrow.isExpanded ? Dropdown : Right} size={12} />
           </IconButton>
         </Tooltip>
       ) : null}
@@ -396,9 +423,11 @@ export function NavTreeItem({
         display: 'flex',
         alignItems: 'center',
         height: 'auto',
-        minHeight: hasSecondary
-          ? `${firstLine + SECONDARY_GAP + SECONDARY_LINE}px`
-          : ROW_HEIGHT,
+        minHeight: isStacked
+          ? `${TWO_LINE_ROW}px`
+          : hasSecondary
+            ? `${firstLine + SECONDARY_GAP + SECONDARY_LINE}px`
+            : ROW_HEIGHT,
         mr: 2,
         ml: '16px',
         pl: `${indent}px`,

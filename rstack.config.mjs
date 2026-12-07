@@ -134,66 +134,6 @@ const reactCompilerRules = Object.fromEntries(
     ])
 )
 
-// Rslint's no-restricted-syntax does not match TypeScript nodes such as
-// TSAsExpression (web-infra-dev/rslint#2626), nor attributes read through
-// `parent`. ESLint's rule runs those selectors, through the JS plugins.
-const NEEDS_JS = /\bTS(?!EnumDeclaration)|\bparent\./
-
-const tsSyntax = {
-  rules: {
-    'no-restricted-syntax': {
-      meta: { schema: false },
-      create: context =>
-        Object.fromEntries(
-          context.options.map(({ selector, message }) => [
-            selector,
-            node => context.report({ node, message })
-          ])
-        )
-    }
-  }
-}
-
-// Splits "a, b" at the commas outside brackets, parentheses and quotes
-const splitSelector = selector => {
-  const parts = []
-  let depth = 0
-  let quote = null
-  let start = 0
-  for (let i = 0; i < selector.length; i++) {
-    const char = selector[i]
-    if (quote) {
-      if (char === quote) quote = null
-    } else if (char === '"' || char === "'") quote = char
-    else if (char === '(' || char === '[') depth++
-    else if (char === ')' || char === ']') depth--
-    else if (char === ',' && depth === 0) {
-      parts.push(selector.slice(start, i).trim())
-      start = i + 1
-    }
-  }
-  return [...parts, selector.slice(start).trim()]
-}
-
-/** no-restricted-syntax, with its TypeScript selectors in the JS rule */
-const restrictedSyntax = (level, ...restrictions) => {
-  const native = []
-  const ts = []
-  for (const { selector, message } of restrictions) {
-    const parts = splitSelector(selector)
-    const nativeParts = parts.filter(part => !NEEDS_JS.test(part))
-    const tsParts = parts.filter(part => NEEDS_JS.test(part))
-    if (nativeParts.length > 0) {
-      native.push({ selector: nativeParts.join(', '), message })
-    }
-    if (tsParts.length > 0) ts.push({ selector: tsParts.join(', '), message })
-  }
-  return {
-    'no-restricted-syntax': [level, ...native],
-    'ts-syntax/no-restricted-syntax': [level, ...ts]
-  }
-}
-
 // typescript-eslint's presets apply to TypeScript files only
 const onTs = entries =>
   entries.map(entry =>
@@ -269,13 +209,13 @@ const config = lint => [
       eqeqeq: ['error', 'always'],
       'no-console': ['error', { allow: ['info', 'warn', 'error'] }],
       'no-restricted-imports': ['error', UI_IMPORT_RESTRICTIONS],
-      ...restrictedSyntax('error', ...FORBIDDEN_SYNTAX, SX_SYNTAX)
+      'no-restricted-syntax': ['error', ...FORBIDDEN_SYNTAX, SX_SYNTAX]
     }
   },
 
   {
     files: ['apps/**/*.{ts,tsx}', 'common/**/*.{ts,tsx}'],
-    plugins: { 'react-compiler': reactHooks, 'ts-syntax': tsSyntax },
+    plugins: { 'react-compiler': reactHooks },
     rules: reactCompilerRules
   },
 
@@ -285,7 +225,7 @@ const config = lint => [
     files: DS_FILES,
     rules: {
       'no-restricted-imports': ['error', DS_IMPORT_RESTRICTIONS],
-      ...restrictedSyntax('error', ...FORBIDDEN_SYNTAX)
+      'no-restricted-syntax': ['error', ...FORBIDDEN_SYNTAX]
     }
   },
 
@@ -336,10 +276,7 @@ const config = lint => [
       'apps/*/rsbuild.config.ts',
       'common/src/testing/jsdomEnvironment.ts'
     ],
-    rules: {
-      'no-restricted-syntax': 'off',
-      'ts-syntax/no-restricted-syntax': 'off'
-    }
+    rules: { 'no-restricted-syntax': 'off' }
   },
 
   {

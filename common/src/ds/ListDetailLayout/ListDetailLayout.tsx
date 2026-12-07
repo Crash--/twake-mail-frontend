@@ -7,12 +7,17 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
+  useLayoutEffect,
   useRef,
+  useState,
   type FocusEvent,
   type ReactElement,
-  type ReactNode
+  type ReactNode,
+  type RefObject
 } from 'react'
 
+import { PaneResizer } from '@/ds/PaneResizer/PaneResizer'
 import {
   SCREEN_QUERIES,
   useSlideBreakpoint,
@@ -27,9 +32,11 @@ import {
 
 /** Width of the list beside an open item (tmail-flutter tablet layout) */
 export const SPLIT_LIST_WIDTH = 375
+/** Bounds of the list a user resizes on desktops */
+export const SPLIT_LIST_MIN_WIDTH = 300
+export const SPLIT_LIST_MAX_WIDTH = 640
 
 const LIST_PANE_SX = {
-  width: SPLIT_LIST_WIDTH,
   borderRight: 1,
   borderColor: 'divider'
 } as const
@@ -130,21 +137,37 @@ function transitionStyles(theme: Theme, slideBreakpoint: number): CSSObject {
   }
 }
 
-const SplitOnDesktopContext = createContext(false)
+/** The list beside the open item on desktops, at a width the user drags */
+export interface ListResizer {
+  /** Width of the list, in px, kept by the app */
+  width: number
+  onWidthChange: (width: number) => void
+  /** Accessible name of the separator */
+  label: string
+  'data-testid'?: string
+}
+
+const SplitOnDesktopContext = createContext<{
+  isEnabled: boolean
+  listResizer: ListResizer | null
+}>({ isEnabled: false, listResizer: null })
 
 /**
  * When `isEnabled`, the lists inside keep the open item beside them on
- * desktops too (1200 px and more), as on a large tablet
+ * desktops too (1200 px and more), as on a large tablet; with a
+ * `listResizer`, the user drags the border between them
  */
 export function SplitOnDesktop({
   isEnabled,
+  listResizer = null,
   children
 }: {
   isEnabled: boolean
+  listResizer?: ListResizer | null
   children: ReactNode
 }): ReactElement {
   return (
-    <SplitOnDesktopContext.Provider value={isEnabled}>
+    <SplitOnDesktopContext.Provider value={{ isEnabled, listResizer }}>
       {children}
     </SplitOnDesktopContext.Provider>
   )
@@ -153,7 +176,7 @@ export function SplitOnDesktop({
 /** Whether a list and the item opened from it are shown side by side */
 export function useIsSplitLayout(): boolean {
   const screenSize = useScreenSize()
-  const isSplitOnDesktop = useContext(SplitOnDesktopContext)
+  const isSplitOnDesktop = useContext(SplitOnDesktopContext).isEnabled
   // A desktop under `WithoutTablets` starts at 600 px: too narrow for both
   const isBelowDesktop = useMediaQuery(SCREEN_QUERIES.belowDesktop, {
     noSsr: true
@@ -178,13 +201,46 @@ function isFocusLost(): boolean {
 }
 
 /**
+ * How wide the list may grow: half the layout, the item keeping the other
+ * half, within the bounds
+ */
+function useMaxListWidth(
+  layoutRef: RefObject<HTMLElement | null>,
+  isResizable: boolean
+): number {
+  const [maxWidth, setMaxWidth] = useState(SPLIT_LIST_MAX_WIDTH)
+  // Measured before the first paint: no flash of a list wider than the room
+  useLayoutEffect(() => {
+    const layout = layoutRef.current
+    if (!isResizable || layout === null) return
+    const measure = (): void => {
+      const half = Math.floor(layout.clientWidth / 2)
+      // Nothing measured (no layout): only the bounds
+      setMaxWidth(
+        half === 0
+          ? SPLIT_LIST_MAX_WIDTH
+          : Math.min(SPLIT_LIST_MAX_WIDTH, Math.max(SPLIT_LIST_MIN_WIDTH, half))
+      )
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(layout)
+    return () => {
+      observer.disconnect()
+    }
+  }, [layoutRef, isResizable])
+  return maxWidth
+}
+
+/**
  * A list and the item opened from it.
  *
  * - From 900 to 1199 px, side by side, as tmail-flutter does on large
  *   tablets: the list keeps its width, its scroll and its focus while items
  *   open beside it, and a placeholder fills the room when none is open.
  *   Closing the item gives the focus back to where it was in the list.
- *   Desktops do the same under `SplitOnDesktop`.
+ *   Desktops do the same under `SplitOnDesktop`, where a `listResizer`
+ *   lets the user drag the border between the list and the item.
  * - Otherwise one at a time, the item replacing the list: phones, small
  *   tablets, and desktops, where the list has the whole width.
  *
@@ -211,6 +267,16 @@ export function ListDetailLayout({
   const hasDetail = detail !== null && detail !== undefined
   const lastListFocusRef = useRef<HTMLElement | null>(null)
   const hadDetailRef = useRef(hasDetail)
+  const { listResizer } = useContext(SplitOnDesktopContext)
+  const resizer = isSplit && screenSize === 'desktop' ? listResizer : null
+  const listId = useId()
+  const splitRef = useRef<HTMLDivElement>(null)
+  const maxListWidth = useMaxListWidth(splitRef, resizer !== null)
+  const [draggedWidth, setDraggedWidth] = useState<number | null>(null)
+  const listWidth =
+    resizer === null
+      ? SPLIT_LIST_WIDTH
+      : Math.min(draggedWidth ?? resizer.width, maxListWidth)
 
   useEffect(() => {
     const hadDetail = hadDetailRef.current
@@ -260,16 +326,35 @@ export function ListDetailLayout({
     )
   }
 
+  const handleListWidthCommitted = (width: number): void => {
+    setDraggedWidth(null)
+    resizer?.onWidthChange(width)
+  }
+
   return (
-    <Box className="u-flex u-h-100">
+    <Box ref={splitRef} className="u-flex u-h-100">
       {styles}
       <Box
+        id={listId}
         className="u-flex u-flex-column u-flex-shrink-0 u-h-100"
-        sx={LIST_PANE_SX}
+        sx={{ ...LIST_PANE_SX, width: listWidth }}
         onFocus={handleListFocus}
       >
         {list}
       </Box>
+      {resizer !== null && (
+        <PaneResizer
+          value={listWidth}
+          min={SPLIT_LIST_MIN_WIDTH}
+          max={maxListWidth}
+          defaultValue={SPLIT_LIST_WIDTH}
+          label={resizer.label}
+          controls={listId}
+          onChange={setDraggedWidth}
+          onChangeCommitted={handleListWidthCommitted}
+          data-testid={resizer['data-testid']}
+        />
+      )}
       <Box className="u-flex-auto u-h-100 u-ov-auto" sx={ITEM_PANE_SX}>
         {hasDetail ? detail : placeholder}
       </Box>

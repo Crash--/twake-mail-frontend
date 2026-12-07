@@ -35,3 +35,6 @@ document.elementFromPoint = (): Element | null => null
 
 // Nor scrolling: the active option of a combobox is scrolled into view
 Element.prototype.scrollIntoView = (): void => undefined
+
+// Nor pointer capture: a separator keeps the pointer while it is dragged
+Element.prototype.setPointerCapture = (): void => undefined

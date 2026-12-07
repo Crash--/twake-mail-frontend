@@ -632,7 +632,8 @@
     "showSignature": "Hiện chữ ký"
   },
   "layout": {
-    "navigation": "Điều hướng"
+    "navigation": "Điều hướng",
+    "resizeEmailList": "Thay đổi kích thước danh sách thư"
   },
   "search": {
     "placeholder": "Tìm kiếm emails",

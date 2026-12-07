@@ -2,8 +2,13 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route } from 'react-router'
 
+import { ListDetailLayout } from '@/ds/ListDetailLayout/ListDetailLayout'
 import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
 import type { AuthService } from '@common/features/auth/types'
+import {
+  SPLIT_LIST_WIDTH_PREFERENCE_STORAGE_KEY,
+  SPLIT_VIEW_PREFERENCE_STORAGE_KEY
+} from '@common/features/settings/splitViewPreference'
 import {
   makeFakeJmapServer,
   makeIdentity
@@ -405,5 +410,53 @@ describe('AppLayout on a phone', () => {
     await userEvent.click(menuButton)
 
     expect(await screen.findByTestId('labels-section')).toBeVisible()
+  })
+})
+
+describe('AppLayout with the list beside the open email on a desktop', () => {
+  beforeEach(() => {
+    window.localStorage.setItem(SPLIT_VIEW_PREFERENCE_STORAGE_KEY, 'true')
+    window.localStorage.setItem(SPLIT_LIST_WIDTH_PREFERENCE_STORAGE_KEY, '480')
+  })
+
+  afterEach(() => {
+    window.localStorage.removeItem(SPLIT_VIEW_PREFERENCE_STORAGE_KEY)
+    window.localStorage.removeItem(SPLIT_LIST_WIDTH_PREFERENCE_STORAGE_KEY)
+    resetViewport()
+  })
+
+  it('shows the list at the width kept in the browser, and keeps the new one', async () => {
+    mockViewport({ width: 1440 })
+    renderWithProviders(<AppLayout />, {
+      path: '/',
+      authService: makeFakeBasicAuthService(),
+      withJmapSession: true,
+      childRoutes: (
+        <Route
+          index
+          element={
+            <ListDetailLayout
+              list={<p>Emails</p>}
+              detail={<p>Hello Alice</p>}
+              placeholder={null}
+            />
+          }
+        />
+      )
+    })
+
+    const resizer = await screen.findByTestId('email-list-resizer')
+    expect(resizer).toBe(
+      screen.getByRole('separator', { name: 'Resize the email list' })
+    )
+    expect(resizer).toHaveAttribute('aria-valuenow', '480')
+
+    resizer.focus()
+    await userEvent.keyboard('{ArrowLeft}')
+
+    expect(
+      window.localStorage.getItem(SPLIT_LIST_WIDTH_PREFERENCE_STORAGE_KEY)
+    ).toBe('464')
+    expect(resizer).toHaveAttribute('aria-valuenow', '464')
   })
 })

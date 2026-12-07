@@ -402,3 +402,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: chibenwa, ANFSI work item #59 (functional workshop of 2026-09-22)
 - Why: recipients see who wrote for the team, as Thunderbird shows `Sender`; a team may still answer under its own name only. James accepts a `Sender` naming the logged in user, and rejects any other.
 - Scope: desktop and mobile, the composer, the reading view, Settings > Preferences.
+
+## 2026-12-07, [UX] The list beside the open email is resized by dragging its border
+
+- Decision: with the list beside the open email on a computer (1200 px and more), the user drags the border between them to resize the list, from 300 to 640 px and at most half the room, 375 px by default. The border is a separator reached with Tab: the arrows move it by 16 px, Home and End go to the bounds, a double click gives back 375 px. The width is kept in this browser (`twake-mail.preferences.splitListWidth`), not on the server. From 900 to 1199 px the list keeps 375 px, without a separator; phones do not change.
+- Decided by: Crash-- (CTO), [#1276](https://github.com/Crash--/twake-mail-frontend/issues/1276); the bounds and the 16 px step are proposed in the pull request
+- Why: on a wide screen the senders, subjects and previews of a 375 px list are cut after a few words while the reading pane takes the rest; Thunderbird lets the user move this border.
+- Scope: desktop, the email lists (folders, starred, action required, labels, search).

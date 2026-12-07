@@ -7,7 +7,8 @@ import { FlatContent, FlatMain } from '@/ds/FlatPanes/FlatPanes'
 import { FloatingActionButton } from '@/ds/FloatingActionButton/FloatingActionButton'
 import {
   SplitOnDesktop,
-  useIsSplitLayout
+  useIsSplitLayout,
+  type ListResizer
 } from '@/ds/ListDetailLayout/ListDetailLayout'
 import { SCRIPT_FOCUS_TARGET } from '@/ds/FocusIndicator/focusIndicator'
 import { SearchRow } from '@/ds/SearchRow/SearchRow'
@@ -45,7 +46,10 @@ import { SentryReportingSync } from '@common/features/sentry/SentryReportingSync
 import { ServerLanguageSync } from '@common/features/settings/ServerLanguageSync'
 import { ServerThemeSync } from '@common/features/settings/ServerThemeSync'
 import { SettingsSidebar } from '@common/features/settings/SettingsSidebar'
-import { splitViewPreference } from '@common/features/settings/splitViewPreference'
+import {
+  splitListWidthPreference,
+  splitViewPreference
+} from '@common/features/settings/splitViewPreference'
 import {
   ShortcutsProvider,
   useShortcuts
@@ -96,14 +100,22 @@ export function AppLayout(): ReactElement {
  * What the mail screens need around them: the Twake Workplace of the user
  * (its bar, the Drive picker of the composers), shortcuts, folder picker,
  * recovery, folder and label actions, composers, list filter, and the
- * list beside the open email on desktops when the user chose it
+ * list beside the open email on desktops when the user chose it, at the
+ * width they dragged it to
  */
 export function MailProviders({
   children
 }: {
   children: ReactNode
 }): ReactElement {
+  const { t } = useI18n()
   const isSplitOnDesktop = splitViewPreference.useValue()
+  const listResizer: ListResizer = {
+    width: splitListWidthPreference.useValue(),
+    onWidthChange: splitListWidthPreference.write,
+    label: t('layout.resizeEmailList'),
+    'data-testid': 'email-list-resizer'
+  }
   return (
     <PlatformProvider>
       <ShortcutsProvider>
@@ -115,7 +127,10 @@ export function MailProviders({
                   <ComposerProvider>
                     <SettingsExitProvider>
                       <ListFilterProvider>
-                        <SplitOnDesktop isEnabled={isSplitOnDesktop}>
+                        <SplitOnDesktop
+                          isEnabled={isSplitOnDesktop}
+                          listResizer={listResizer}
+                        >
                           <LoadingAnnouncer>{children}</LoadingAnnouncer>
                         </SplitOnDesktop>
                       </ListFilterProvider>

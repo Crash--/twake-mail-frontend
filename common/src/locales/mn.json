@@ -632,7 +632,8 @@
     "showSignature": "Гарын үсгийг харуулах"
   },
   "layout": {
-    "navigation": "Навигаци"
+    "navigation": "Навигаци",
+    "resizeEmailList": "Имэйлийн жагсаалтын хэмжээг өөрчлөх"
   },
   "search": {
     "placeholder": "Имэйл хайх",

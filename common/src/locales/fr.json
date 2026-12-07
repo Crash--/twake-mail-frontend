@@ -632,7 +632,8 @@
     "showSignature": "Afficher la signature"
   },
   "layout": {
-    "navigation": "Navigation"
+    "navigation": "Navigation",
+    "resizeEmailList": "Redimensionner la liste des e-mails"
   },
   "search": {
     "placeholder": "Rechercher des messages",

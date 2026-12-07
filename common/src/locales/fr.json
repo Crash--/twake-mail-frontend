@@ -903,7 +903,12 @@
         "teamMailboxes": "Boîtes d'équipe"
       },
       "anonymousTeamToggle": "Toujours envoyer anonymement au nom d'une boîte d'équipe",
-      "anonymousTeamDescription": "Les messages envoyés depuis une boîte d'équipe n'incluent pas l'en-tête Sender : les destinataires voient l'adresse de l'équipe, pas la vôtre. Vous pouvez toujours changer ce choix message par message dans le composer."
+      "anonymousTeamDescription": "Les messages envoyés depuis une boîte d'équipe n'incluent pas l'en-tête Sender : les destinataires voient l'adresse de l'équipe, pas la vôtre. Vous pouvez toujours changer ce choix message par message dans le composer.",
+      "otherApps": {
+        "title": "Utiliser votre messagerie dans d'autres applications",
+        "description": "Lisez et envoyez vos e-mails avec Apple Mail, Outlook ou Thunderbird sur votre téléphone ou votre ordinateur.",
+        "connect": "Connecter une application"
+      }
     },
     "backToMail": "Retour aux e-mails",
     "language": {

@@ -903,7 +903,12 @@
         "teamMailboxes": "Caselle del team"
       },
       "anonymousTeamToggle": "Invia sempre in modo anonimo come casella del team",
-      "anonymousTeamDescription": "I messaggi inviati da una casella del team non includono l'intestazione Sender: i destinatari vedono l'indirizzo del team, non il tuo. Puoi comunque cambiarlo per ogni messaggio nell'editor."
+      "anonymousTeamDescription": "I messaggi inviati da una casella del team non includono l'intestazione Sender: i destinatari vedono l'indirizzo del team, non il tuo. Puoi comunque cambiarlo per ogni messaggio nell'editor.",
+      "otherApps": {
+        "title": "Usa la tua posta in altre app",
+        "description": "Leggi e invia le tue email con Apple Mail, Outlook o Thunderbird sul telefono o sul computer.",
+        "connect": "Collega un'app"
+      }
     },
     "backToMail": "Torna alla posta",
     "language": {

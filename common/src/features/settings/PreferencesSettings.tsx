@@ -38,6 +38,7 @@ import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 import { PreferenceOption } from './PreferenceOption'
 import type { SettingsSection } from './sections'
 import { useAccessibilityPreference } from './accessibilityPreference'
+import { OtherAppsSettingsWrapper } from './OtherAppsSettingsWrapper'
 import { SettingsSectionLayout } from './SettingsSectionLayout'
 import {
   canChangeServerSetting,
@@ -48,7 +49,7 @@ import {
   isShowingRemoteImages,
   isShowingSenderPriority,
   REMOTE_IMAGES_SETTING_KEY,
-  serverSettingsKeys,
+  invalidateServerSettings,
   TEAM_MAILBOX_ANONYMOUS_SETTING_KEY,
   type ServerSettingKey,
   updateServerSetting,
@@ -85,7 +86,9 @@ export interface PreferencesSettingsProps {
  * spam report, the AI assistant, the labels and the Drive button of the
  * composer (kept in this browser), and, with the AI capability, the label
  * categorisation (setting of the account). Then the accessibility mode
- * (kept in this browser, not in tmail-flutter). First of all, the theme
+ * (kept in this browser, not in tmail-flutter), and last, when the Workplace
+ * offers application accounts, the link to create one for a mail client.
+ * First of all, the theme
  * (`appearance.theme` of the account, not in tmail-flutter), when the
  * server lets it change. The switches are grouped as the Figma's
  * Preferences: privacy, inbox, smart features, writing, accessibility.
@@ -133,9 +136,7 @@ export function PreferencesSettings({
     updateServerSetting(client, accountId, key, value)
       .then(async isSaved => {
         if (!isSaved) throw new Error(`Settings/set refused ${key}`)
-        await queryClient.invalidateQueries({
-          queryKey: serverSettingsKeys.all(accountId)
-        })
+        await invalidateServerSettings(queryClient, accountId)
       })
       .catch((error: unknown) => {
         console.error('[settings] Cannot change a preference', error)
@@ -359,6 +360,7 @@ export function PreferencesSettings({
           data-testid="accessibility-setting-toggle"
         />
       </SettingsOptionGroup>
+      <OtherAppsSettingsWrapper />
     </SettingsSectionLayout>
   )
 }

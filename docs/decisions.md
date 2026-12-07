@@ -402,3 +402,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: chibenwa, ANFSI work item #59 (functional workshop of 2026-09-22)
 - Why: recipients see who wrote for the team, as Thunderbird shows `Sender`; a team may still answer under its own name only. James accepts a `Sender` naming the logged in user, and rejects any other.
 - Scope: desktop and mobile, the composer, the reading view, Settings > Preferences.
+
+## 2026-12-03, [Product] Settings link to application accounts
+
+- Decision: Settings > Preferences ends with a "Use your mail in other apps" group when the Twake Workplace the app is signed in to enables `settings.applicative-accounts.enabled`. "Connect an app" opens in a new tab the page set by `settings.applicative-accounts.url` (http or https only: any other value hides the group, since Settings turns its own page off once that flag is set), or the creation page of Settings (`#/app-accounts/new`) when the flag is unset. Mail offers no copy of its IMAP and SMTP settings: the page Settings shows after the creation gives them. Without a signed-in Workplace (basic mode, no Workplace) the group is hidden.
+- Decided by: Julien Ficheux, [#1248](https://github.com/Crash--/twake-mail-frontend/pull/1248), as Twake Calendar did in [linagora/twake-calendar-frontend#2261](https://github.com/linagora/twake-calendar-frontend/pull/2261); to be confirmed by Crash-- (CTO).
+- Why: a user who wants their mail in Thunderbird, Outlook or Apple Mail needs an application account, created in Settings, and Mail never pointed them there.
+- Scope: desktop and mobile, Settings > Preferences.

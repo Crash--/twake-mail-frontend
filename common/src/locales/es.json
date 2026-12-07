@@ -903,7 +903,12 @@
         "teamMailboxes": "Buzones de equipo"
       },
       "anonymousTeamToggle": "Enviar siempre de forma anónima como buzón de equipo",
-      "anonymousTeamDescription": "Los mensajes enviados desde un buzón de equipo no incluyen el encabezado Sender: los destinatarios ven la dirección del equipo, no la suya. Puede cambiarlo para cada mensaje en el editor."
+      "anonymousTeamDescription": "Los mensajes enviados desde un buzón de equipo no incluyen el encabezado Sender: los destinatarios ven la dirección del equipo, no la suya. Puede cambiarlo para cada mensaje en el editor.",
+      "otherApps": {
+        "title": "Usar su correo en otras aplicaciones",
+        "description": "Lea y envíe sus correos con Apple Mail, Outlook o Thunderbird en su teléfono o su ordenador.",
+        "connect": "Conectar una aplicación"
+      }
     },
     "backToMail": "Volver al correo",
     "language": {

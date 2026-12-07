@@ -55,7 +55,7 @@
     "fake-indexeddb": "^6.2.8",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
-    "rstack": "0.9.3",
+    "rstack": "0.10.1",
     "typescript": "~7.0.2"
   },
   "allowScripts": {

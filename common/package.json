@@ -11,7 +11,7 @@
     "@formatjs/intl-datetimeformat": "^8.0.3",
     "@linagora/jmap-client-ts": "2.0.0-alpha.1",
     "@linagora/twake-app-skeleton": "^1.0.0",
-    "@linagora/twake-bar": "^1.4.0",
+    "@linagora/twake-bar": "^1.4.1",
     "@linagora/twake-css": "^1.2.2",
     "@linagora/twake-embed": "^3.7.1",
     "@linagora/twake-feedback": "^1.1.3",

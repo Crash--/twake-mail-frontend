@@ -402,3 +402,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: chibenwa, ANFSI work item #59 (functional workshop of 2026-09-22)
 - Why: recipients see who wrote for the team, as Thunderbird shows `Sender`; a team may still answer under its own name only. James accepts a `Sender` naming the logged in user, and rejects any other.
 - Scope: desktop and mobile, the composer, the reading view, Settings > Preferences.
+
+## 2026-12-07, [UX] The email list beside the open email can be resized
+
+- Decision: where the email list stays beside the open email (large tablets, and desktops with "Show the list beside the open email"), the line between them is a separator the user drags, or moves with the arrow keys once focused (16 px a press, 64 px with Shift, Home / End to the bounds), named "Resize the email list". The list goes from 280 px to the room that leaves 400 px to the email; 375 px until the user resizes it. The width is kept in this browser (`twake-mail.preferences.listWidth`), the same for every list and in every tab.
+- Decided by: chibenwa, [#1277](https://github.com/Crash--/twake-mail-frontend/issues/1277)
+- Why: user feedback, the 375 px list looked cramped beside a wide email; Thunderbird lets the user drag the split.
+- Scope: large tablets and desktops, the email lists (folders, starred, action required, labels, search).

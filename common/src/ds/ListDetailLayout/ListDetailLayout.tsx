@@ -7,7 +7,10 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
+  useState,
   type FocusEvent,
   type ReactElement,
   type ReactNode
@@ -25,14 +28,7 @@ import {
   VIEW_TRANSITION_DURATION_MS
 } from '@/ds/ViewTransition/viewTransition'
 
-/** Width of the list beside an open item (tmail-flutter tablet layout) */
-export const SPLIT_LIST_WIDTH = 375
-
-const LIST_PANE_SX = {
-  width: SPLIT_LIST_WIDTH,
-  borderRight: 1,
-  borderColor: 'divider'
-} as const
+import { SplitListPane, type ListResizing } from './SplitListPane'
 
 /**
  * `view-transition-name` of what changes when an item opens or closes: the
@@ -150,6 +146,55 @@ export function SplitOnDesktop({
   )
 }
 
+const ListResizingContext = createContext<ListResizing | null>(null)
+
+/**
+ * The lists inside, beside an open item, get a separator the user drags (or
+ * moves with the arrow keys) to set their width, between
+ * `MIN_SPLIT_LIST_WIDTH` and the room `MIN_SPLIT_ITEM_WIDTH` leaves. Without
+ * it, the list is `SPLIT_LIST_WIDTH` wide.
+ */
+export function ResizableList({
+  width,
+  label,
+  onResize,
+  children
+}: ListResizing & { children: ReactNode }): ReactElement {
+  const resizing = useMemo(
+    () => ({ width, label, onResize }),
+    [width, label, onResize]
+  )
+  return (
+    <ListResizingContext.Provider value={resizing}>
+      {children}
+    </ListResizingContext.Provider>
+  )
+}
+
+/** Width of an element, following its changes (0 until measured) */
+function useElementWidth(element: HTMLElement | null): number {
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (element === null) return undefined
+    const measure = (): void => {
+      setWidth(element.clientWidth)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => {
+        window.removeEventListener('resize', measure)
+      }
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+    }
+  }, [element])
+  return width
+}
+
 /** Whether a list and the item opened from it are shown side by side */
 export function useIsSplitLayout(): boolean {
   const screenSize = useScreenSize()
@@ -183,6 +228,8 @@ function isFocusLost(): boolean {
  * - From 900 to 1199 px, side by side, as tmail-flutter does on large
  *   tablets: the list keeps its width, its scroll and its focus while items
  *   open beside it, and a placeholder fills the room when none is open.
+ *   Under `ResizableList`, a separator between them sets the width of the
+ *   list.
  *   Closing the item gives the focus back to where it was in the list.
  *   Desktops do the same under `SplitOnDesktop`.
  * - Otherwise one at a time, the item replacing the list: phones, small
@@ -211,6 +258,9 @@ export function ListDetailLayout({
   const hasDetail = detail !== null && detail !== undefined
   const lastListFocusRef = useRef<HTMLElement | null>(null)
   const hadDetailRef = useRef(hasDetail)
+  const resizing = useContext(ListResizingContext)
+  const [room, setRoom] = useState<HTMLElement | null>(null)
+  const roomWidth = useElementWidth(room)
 
   useEffect(() => {
     const hadDetail = hadDetailRef.current
@@ -261,15 +311,15 @@ export function ListDetailLayout({
   }
 
   return (
-    <Box className="u-flex u-h-100">
+    <Box className="u-flex u-h-100" ref={setRoom}>
       {styles}
-      <Box
-        className="u-flex u-flex-column u-flex-shrink-0 u-h-100"
-        sx={LIST_PANE_SX}
+      <SplitListPane
+        resizing={resizing}
+        roomWidth={roomWidth}
         onFocus={handleListFocus}
       >
         {list}
-      </Box>
+      </SplitListPane>
       <Box className="u-flex-auto u-h-100 u-ov-auto" sx={ITEM_PANE_SX}>
         {hasDetail ? detail : placeholder}
       </Box>

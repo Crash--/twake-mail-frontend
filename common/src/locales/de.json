@@ -632,7 +632,8 @@
     "showSignature": "Signatur anzeigen"
   },
   "layout": {
-    "navigation": "Navigation"
+    "navigation": "Navigation",
+    "resizeList": "Größe der E-Mail-Liste ändern"
   },
   "search": {
     "placeholder": "E-Mails durchsuchen",

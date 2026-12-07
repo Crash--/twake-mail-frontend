@@ -85,6 +85,7 @@ export function SplitListPane({
         max={max}
         onChange={setDragWidth}
         onChangeCommitted={handleCommit}
+        data-testid="list-pane-separator"
       />
     </>
   )

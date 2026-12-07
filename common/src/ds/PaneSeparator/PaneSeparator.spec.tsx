@@ -94,6 +94,16 @@ describe('PaneSeparator', () => {
     expect(onCommit).toHaveBeenCalledWith(600)
   })
 
+  it('commits nothing on a click without a move', () => {
+    const { separator, onCommit } = renderPanes()
+
+    firePointer(separator, 'pointerdown', 100)
+    firePointer(separator, 'pointermove', 100)
+    firePointer(separator, 'pointerup', 100)
+
+    expect(onCommit).not.toHaveBeenCalled()
+  })
+
   it('does not move with the pointer before it is pressed', () => {
     const { separator } = renderPanes()
 

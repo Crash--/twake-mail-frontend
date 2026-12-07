@@ -20,9 +20,10 @@ const LARGE_KEY_STEP = 64
 const SEPARATOR_SX: SxProps<Theme> = (theme: Theme) => ({
   position: 'relative',
   flexShrink: 0,
-  // A 9 px wide handle centred on the 1 px line, over the edges of the panes
+  // A 9 px wide handle starting on the 1 px line and lying over the edge of
+  // the second pane only: the scrollbar of the first one stays clickable
   width: 9,
-  marginInline: '-4px',
+  marginInlineEnd: '-8px',
   zIndex: 1,
   cursor: 'col-resize',
   touchAction: 'none',
@@ -30,12 +31,11 @@ const SEPARATOR_SX: SxProps<Theme> = (theme: Theme) => ({
     content: '""',
     position: 'absolute',
     insetBlock: 0,
-    insetInlineStart: 4,
+    insetInlineStart: 0,
     width: '1px',
     backgroundColor: theme.vars.palette.divider
   },
   '&:hover::before, &[data-dragging="true"]::before': {
-    insetInlineStart: 3,
     width: '3px',
     backgroundColor: theme.vars.palette.primary.main
   }
@@ -52,6 +52,7 @@ export interface PaneSeparatorProps {
   onChange: (value: number) => void
   /** The width the user settled on: end of a drag, each key press */
   onChangeCommitted: (value: number) => void
+  'data-testid'?: string
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -92,9 +93,14 @@ export function PaneSeparator({
   min,
   max,
   onChange,
-  onChangeCommitted
+  onChangeCommitted,
+  'data-testid': testId
 }: PaneSeparatorProps): ReactElement {
-  const dragRef = useRef<{ startX: number; startValue: number } | null>(null)
+  const dragRef = useRef<{
+    startX: number
+    startValue: number
+    moved: boolean
+  } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const current = clamp(value, min, max)
 
@@ -106,23 +112,32 @@ export function PaneSeparator({
     if ('setPointerCapture' in event.currentTarget) {
       event.currentTarget.setPointerCapture(event.pointerId)
     }
-    dragRef.current = { startX: event.clientX, startValue: current }
+    dragRef.current = {
+      startX: event.clientX,
+      startValue: current,
+      moved: false
+    }
     setIsDragging(true)
   }
 
   const handlePointerMove = (event: PointerEvent<HTMLElement>): void => {
     const drag = dragRef.current
     if (drag === null) return
+    drag.moved ||= event.clientX !== drag.startX
+    if (!drag.moved) return
     onChange(clamp(drag.startValue + event.clientX - drag.startX, min, max))
   }
 
   // The width the last move gave: a cancelled pointer (a touch the browser
-  // takes for a scroll) does not tell where it went
+  // takes for a scroll) does not tell where it went. A click without a move
+  // commits nothing: `current` may be clamped to a narrower room than the
+  // one the saved width was chosen in, and that choice is kept
   const handlePointerEnd = (): void => {
-    if (dragRef.current === null) return
+    const drag = dragRef.current
+    if (drag === null) return
     dragRef.current = null
     setIsDragging(false)
-    onChangeCommitted(current)
+    if (drag.moved) onChangeCommitted(current)
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
@@ -144,6 +159,7 @@ export function PaneSeparator({
       aria-valuemin={min}
       aria-valuemax={max}
       data-dragging={isDragging}
+      data-testid={testId}
       sx={SEPARATOR_SX}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}

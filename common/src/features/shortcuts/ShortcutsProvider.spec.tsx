@@ -164,6 +164,29 @@ describe('ShortcutsProvider', () => {
     expect(onNext).toHaveBeenCalledTimes(1)
   })
 
+  it('leaves the arrows to a separator resizing the panes', () => {
+    const onNext = jest.fn()
+    function SplitScreen(): ReactElement {
+      useShortcuts({ ArrowRight: onNext })
+      return (
+        <div
+          role="separator"
+          aria-label="Resize the email list"
+          aria-valuenow={375}
+          tabIndex={0}
+        />
+      )
+    }
+    renderShortcuts(<SplitScreen />)
+
+    fireEvent.keyDown(
+      screen.getByRole('separator', { name: 'Resize the email list' }),
+      { key: 'ArrowRight' }
+    )
+
+    expect(onNext).not.toHaveBeenCalled()
+  })
+
   it('ignores the keys while a view opens, until it is released', () => {
     jest.useFakeTimers()
     const onArchive = jest.fn()

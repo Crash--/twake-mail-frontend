@@ -172,7 +172,8 @@ function isFocusLostUnderModal(target: Element): boolean {
 
 /**
  * Where the arrows move within a control (a slider, tabs, a tree, a
- * toolbar…), or the caret of any input: no shortcut
+ * toolbar, a separator resizing panes…), or the caret of any input: no
+ * shortcut
  */
 const OWNS_ARROWS = [
   'input',
@@ -187,7 +188,8 @@ const OWNS_ARROWS = [
   '[role="radiogroup"]',
   '[role="slider"]',
   '[role="spinbutton"]',
-  '[role="scrollbar"]'
+  '[role="scrollbar"]',
+  '[role="separator"][tabindex]'
 ].join(',')
 
 function isArrow(key: string): boolean {

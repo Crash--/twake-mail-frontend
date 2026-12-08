@@ -8,6 +8,8 @@ import { useEffect, useRef, type PointerEvent } from 'react'
 export const LONG_PRESS_MS = 500
 /** How far it may move meanwhile, in px: further, it scrolls */
 const MOVE_TOLERANCE = 10
+/** What can take the focus: the element pressed, or else what it holds */
+const FOCUSABLE = 'a[href], button, [tabindex]'
 
 export interface LongPress {
   /** To spread on the element */
@@ -40,7 +42,21 @@ function swallowNextClick(): void {
 }
 
 /**
- * Calls `onLongPress` with the element when a finger stays on it, and
+ * A touch focuses nothing (Safari does not focus a link it taps): the
+ * pressed element takes the focus, as a right click or Shift+F10 leaves it,
+ * so that the menu it opens, and the dialogs the menu opens, give it back
+ * there and not to whatever held it before
+ */
+function focusPressed(element: HTMLElement): void {
+  const target = element.matches(FOCUSABLE)
+    ? element
+    : element.querySelector<HTMLElement>(FOCUSABLE)
+  target?.focus({ preventScroll: true })
+}
+
+/**
+ * Calls `onLongPress` with the element when a finger stays on it, after
+ * moving the focus to it (or to the first focusable element in it), and
  * swallows the click that ends that press (no link followed). Without
  * `onLongPress`, the handlers do nothing.
  */
@@ -79,6 +95,7 @@ export function useLongPress(
           // The finger lifts on what opened meanwhile (the backdrop of a
           // menu): its click must neither close nor follow anything
           swallowNextClick()
+          focusPressed(element)
           onLongPress(element)
         }, LONG_PRESS_MS)
       },

@@ -4,6 +4,7 @@ import { Box, ButtonBase, Tooltip } from '@linagora/twake-mui'
 import type { ReactElement } from 'react'
 
 import { useIsInRowLink } from '@/ds/RowLink/RowLink'
+import { TOUCH_MEDIA, TOUCH_TARGET_SIZE } from '@/ds/TouchTargets/TouchTargets'
 
 const WHITE = '#FFFFFF'
 const DARK_NEUTRAL = '#424244'
@@ -76,7 +77,38 @@ export function tagTextColor(background: string): string {
 }
 
 /** The height of a tag: its line, and room for its 16 px × */
-const TAG_HEIGHT = { small: '16px', medium: '20px' } as const
+const TAG_HEIGHT = { small: 16, medium: 20 } as const
+/** The horizontal padding of a tag, in px */
+const TAG_PADDING = { small: 4, medium: 6 } as const
+/** The side of the × button, in px */
+const REMOVE_SIZE = 16
+/** The space between the name and the ×, in px */
+const REMOVE_GAP = 4
+
+/**
+ * On touch screens, the target of the ×, 44 px square, overflows the button
+ * by `REMOVE_GAP` only before it (over the end of the name), and the rest
+ * after it, above and below it
+ */
+const TARGET_OVERFLOW = {
+  before: REMOVE_GAP,
+  after: TOUCH_TARGET_SIZE - REMOVE_SIZE - REMOVE_GAP,
+  block: (TOUCH_TARGET_SIZE - REMOVE_SIZE) / 2
+} as const
+
+/**
+ * The margins a removable tag takes on touch screens, so that the target of
+ * its × never covers the tag after it, nor a tag on the line above or below
+ */
+function removableTagTouchMargins(size: 'small' | 'medium'): {
+  marginInlineEnd: string
+  marginBlock: string
+} {
+  return {
+    marginInlineEnd: `${TARGET_OVERFLOW.after - TAG_PADDING[size]}px`,
+    marginBlock: `${TARGET_OVERFLOW.block - (TAG_HEIGHT[size] - REMOVE_SIZE) / 2}px`
+  }
+}
 
 export interface ColorTagProps {
   label: string
@@ -118,6 +150,7 @@ export function ColorTag({
   const isCut = shown !== label
   const isInRowLink = useIsInRowLink()
   const isOverRowLink = hasTooltip && isInRowLink
+  const isRemovable = onRemove !== undefined && removeLabel !== undefined
   // A name too long for the room left ends with an ellipsis, rather than
   // pushing the × out of its line
   const text = (
@@ -148,9 +181,9 @@ export function ColorTag({
         // The same height whatever the name (an emoji, a glyph from a
         // fallback font) and with or without its ×
         boxSizing: 'border-box',
-        height: TAG_HEIGHT[size],
+        height: `${TAG_HEIGHT[size]}px`,
         borderRadius: '4px',
-        px: size === 'small' ? 0.5 : 0.75,
+        px: `${TAG_PADDING[size]}px`,
         backgroundColor: color,
         color: textColor,
         fontSize: size === 'small' ? '11px' : '0.75rem',
@@ -159,7 +192,10 @@ export function ColorTag({
         verticalAlign: 'middle',
         // Above the overlay of a row link (its `::after`), so that the
         // pointer reaches the tooltip; a click still goes to the link
-        ...(isOverRowLink ? { position: 'relative', zIndex: 1 } : {})
+        ...(isOverRowLink ? { position: 'relative', zIndex: 1 } : {}),
+        ...(isRemovable
+          ? { [TOUCH_MEDIA]: removableTagTouchMargins(size) }
+          : {})
       }}
     >
       {hasTooltip ? (
@@ -171,21 +207,34 @@ export function ColorTag({
       ) : (
         text
       )}
-      {onRemove && removeLabel ? (
+      {isRemovable ? (
         <Tooltip title={removeLabel}>
           <ButtonBase
             aria-label={removeLabel}
             onClick={onRemove}
             sx={{
+              position: 'relative',
               flexShrink: 0,
-              ml: 0.5,
-              width: 16,
-              height: 16,
+              ml: `${REMOVE_GAP}px`,
+              width: REMOVE_SIZE,
+              height: REMOVE_SIZE,
               borderRadius: '50%',
               color: textColor,
               fontSize: '0.875rem',
               lineHeight: 1,
-              '--focus-ring-color': textColor
+              '--focus-ring-color': textColor,
+              // A finger needs 44 × 44 px: a transparent target around the
+              // 16 px ×, which keeps its size on screen
+              [TOUCH_MEDIA]: {
+                '&::before': {
+                  content: '""',
+                  position: 'absolute',
+                  top: `-${TARGET_OVERFLOW.block}px`,
+                  bottom: `-${TARGET_OVERFLOW.block}px`,
+                  insetInlineStart: `-${TARGET_OVERFLOW.before}px`,
+                  insetInlineEnd: `-${TARGET_OVERFLOW.after}px`
+                }
+              }
             }}
           >
             ×

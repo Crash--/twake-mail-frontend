@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { RowLink } from '@/ds/RowLink/RowLink'
+import { injectedCss } from '@/ds/testing/injectedCss'
 import { renderDs } from '@/ds/testing/renderDs'
 
 import { ColorTag, tagTextColor } from './ColorTag'
@@ -124,5 +125,42 @@ describe('ColorTag', () => {
       zIndex: '1'
     })
     expect(getComputedStyle(screen.getByTestId('view')).zIndex).not.toBe('1')
+  })
+
+  it('gives its × a 44 px touch target, and itself room for it, on touch screens (#1286)', () => {
+    renderDs(
+      <ColorTag
+        label="L1"
+        color="#273891"
+        removeLabel="Remove the label"
+        onRemove={jest.fn()}
+      />
+    )
+
+    expect(
+      screen.getByRole('button', { name: 'Remove the label' })
+    ).toHaveStyle({ width: '16px', height: '16px' })
+    const css = injectedCss()
+    // 4 + 16 + 24 px wide, 14 + 16 + 14 px high
+    expect(css).toMatch(
+      /@media\(pointer:coarse\),\(max-width:599\.95px\)\{\.[\w-]+::before\{content:"";position:absolute;top:-14px;bottom:-14px;inset-inline-start:-4px;inset-inline-end:-24px;\}/
+    )
+    // The tag keeps the 18 px of the target past its padding and the 12 px
+    // above and below past its height
+    expect(css).toMatch(
+      /@media\(pointer:coarse\),\(max-width:599\.95px\)\{\.[\w-]+\{[^}]*margin-inline-end:18px;margin-block:12px;\}/
+    )
+  })
+
+  it('takes no touch margins without its ×', () => {
+    renderDs(<ColorTag label="L1" color="#273891" data-testid="tag" />)
+
+    const tagClass = Array.from(screen.getByTestId('tag').classList).find(
+      name => name.startsWith('css-')
+    )
+    expect(tagClass).toBeDefined()
+    expect(injectedCss()).not.toContain(
+      `@media(pointer:coarse),(max-width:599.95px){.${tagClass ?? ''}{`
+    )
   })
 })

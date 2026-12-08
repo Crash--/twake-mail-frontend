@@ -60,6 +60,7 @@ import { useLabels, useLabelsAvailable } from '@common/features/labels/queries'
 import { mailboxKeys } from '@common/features/mailbox/queries'
 import { PAST_SEARCH_GC_TIME } from '@common/features/search/queries'
 import { useShowsSenderPriority } from '@common/features/settings/serverSettings'
+import { useSpaceScrollRef } from '@common/features/teamMailboxEmbed/SpaceScrollContext'
 import { useTeamMailboxEmbed } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
 import { useMailboxName } from '@common/features/mailbox/useMailboxName'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
@@ -466,6 +467,14 @@ export function EmailList(props: EmailListProps): ReactElement {
       selection,
       expandTargets
     )
+  const spaceScrollRef = useSpaceScrollRef()
+  const handleScroller = useCallback(
+    (node: HTMLElement | Window | null): void => {
+      scrollerRef(node)
+      spaceScrollRef(node)
+    },
+    [scrollerRef, spaceScrollRef]
+  )
   // The open folder asked for again (its link in the sidebar): its most
   // recent emails, as when it opens. Back from an email (`focusEmailId`)
   // keeps the place
@@ -873,7 +882,7 @@ export function EmailList(props: EmailListProps): ReactElement {
           endReached={handleEndReached}
           itemsRendered={handleItemsRendered}
           increaseViewportBy={OVERSCAN_PX}
-          scrollerRef={scrollerRef}
+          scrollerRef={handleScroller}
           onRowMenu={handleRowMenu}
           onRowDragStart={listActions.onRowDragStart}
           componentsProps={componentsProps}

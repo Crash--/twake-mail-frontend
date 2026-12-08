@@ -44,6 +44,12 @@ export interface SpaceBridge {
    * each report replaces the previous one
    */
   reportBadges: (badges: readonly Badge[]) => void
+  /**
+   * Tells TwakeSpace whether the content scrolling in `scroller` left its
+   * top, for it to fold its header on phones. Returns the function that
+   * stops, and reports the content back at its top.
+   */
+  watchScroll: (scroller: Element) => () => void
 }
 
 function isTeamMailboxId(id: string): boolean {
@@ -94,7 +100,8 @@ export function connectToSpace(
     },
     reportBadges: badges => {
       connection.reportBadges(badges)
-    }
+    },
+    watchScroll: scroller => connection.watchScroll(scroller)
   }
 }
 

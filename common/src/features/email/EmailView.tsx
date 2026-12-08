@@ -17,6 +17,7 @@ import { useDocumentTitle } from '@common/app/DocumentTitleProvider'
 import type { EmailActionId } from '@common/features/emailActions/emailActionItems'
 import { useShowsSenderPriority } from '@common/features/settings/serverSettings'
 import { useThreadPreference } from '@common/features/settings/threadPreference'
+import { useSpaceScrollRef } from '@common/features/teamMailboxEmbed/SpaceScrollContext'
 import { ConversationView } from '@common/features/thread/ConversationView'
 import { isOpenedFromList } from '@common/features/thread/conversationTarget'
 import type { EmailListLocationState } from '@common/features/thread/EmailList'
@@ -102,6 +103,7 @@ function EmailContent({
   const { t, lang } = useI18n()
   const { canUnsubscribe, unsubscribe } = useUnsubscribe()
   const isInset = useIsReadingInset()
+  const spaceScrollRef = useSpaceScrollRef()
   useMarkAsReadOnOpen(email)
   useReadReceiptRequest(email)
   const showsImportant = useShowsSenderPriority() && isMarkedImportant(email)
@@ -150,6 +152,7 @@ function EmailContent({
     <ReadingPane
       toolbar={<ReadingToolbar onBack={onBack} navigation={navigation} />}
       replyBar={<ReplyActions email={email} />}
+      scrollRef={spaceScrollRef}
       data-testid="email-view"
     >
       <EmailSubjectBar

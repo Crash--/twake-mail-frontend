@@ -1,4 +1,10 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  type RenderResult
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createClient } from '@linagora/jmap-client-ts'
 
@@ -18,8 +24,10 @@ import { listEmailsOneByOne } from '@common/testing/emailsOneByOne'
 import {
   FAKE_SESSION_URL,
   makeDefaultMailboxes,
+  makeEmail,
   makeFakeJmapServer,
   makeTeamMailboxes,
+  type FakeEmail,
   type FakeJmapServer
 } from '@common/testing/fakeJmapServer'
 import {
@@ -32,25 +40,30 @@ import { TeamMailboxEmbedApp } from './TeamMailboxEmbedApp'
 const BASE = '/embed/team-mailboxes/team'
 const ANONYMOUS = { status: 'anonymous' } as const
 
-function makeServer(): FakeJmapServer {
+function makeServer(emails: FakeEmail[] = []): FakeJmapServer {
   return makeFakeJmapServer({
     mailboxes: [
       ...makeDefaultMailboxes(),
       ...makeTeamMailboxes({ id: 'team', address: 'team@example.com' }),
       ...makeTeamMailboxes({ id: 'sales', address: 'sales@example.com' })
-    ]
+    ],
+    emails
   })
 }
+
+const TEAM_EMAIL = makeEmail({ id: 'e1', mailboxIds: { 'team-inbox': true } })
 
 function makeSpaceBridge(): SpaceBridge & {
   syncHistory: jest.Mock<() => void, [SpaceNavigation]>
   notifyLoginRequired: jest.Mock
   reportBadges: jest.Mock
+  watchScroll: jest.Mock<() => void, [Element]>
 } {
   return {
     syncHistory: jest.fn((_apply: SpaceNavigation) => () => undefined),
     notifyLoginRequired: jest.fn(),
-    reportBadges: jest.fn()
+    reportBadges: jest.fn(),
+    watchScroll: jest.fn((_scroller: Element) => () => undefined)
   }
 }
 
@@ -70,7 +83,7 @@ function renderEmbed(
     callbackUrl,
     spaceBridge = null
   }: RenderEmbedOptions = {}
-): void {
+): RenderResult {
   window.history.replaceState(null, '', callbackUrl ?? path)
   const target = parseTeamMailboxEmbedPath(path)
   if (target === null) throw new Error(`Not a path of the facade: ${path}`)
@@ -80,7 +93,7 @@ function renderEmbed(
     queries: { ...queryClient.getDefaultOptions().queries, retry: false }
   })
 
-  render(
+  return render(
     <AppProviders lang="en" queryClient={queryClient}>
       <AuthProvider service={authService}>
         <JmapClientProvider
@@ -199,6 +212,47 @@ describe('TeamMailboxEmbedApp', () => {
         { resourceId: 'team', count: 0 },
         { resourceId: 'sales', count: 0 }
       ])
+    })
+  })
+
+  it('tells TwakeSpace how far its email list scrolled, until the list goes', async () => {
+    const stopWatching = jest.fn()
+    const spaceBridge = makeSpaceBridge()
+    spaceBridge.watchScroll.mockReturnValue(stopWatching)
+    const { unmount } = renderEmbed(`${BASE}/mailbox/team-inbox`, {
+      jmapServer: makeServer([TEAM_EMAIL]),
+      spaceBridge
+    })
+
+    await waitFor(() => {
+      expect(
+        spaceBridge.watchScroll.mock.calls.some(
+          ([scroller]) =>
+            scroller.getAttribute('data-virtuoso-scroller') === 'true'
+        )
+      ).toBe(true)
+    })
+    expect(stopWatching).not.toHaveBeenCalled()
+
+    unmount()
+
+    expect(stopWatching).toHaveBeenCalled()
+  })
+
+  it('tells TwakeSpace how far an open email scrolled', async () => {
+    const spaceBridge = makeSpaceBridge()
+    renderEmbed(`${BASE}/mailbox/team-inbox/email/e1`, {
+      jmapServer: makeServer([TEAM_EMAIL]),
+      spaceBridge
+    })
+
+    const view = await screen.findByTestId(/^(email|conversation)-view$/)
+    await waitFor(() => {
+      expect(
+        spaceBridge.watchScroll.mock.calls.some(([scroller]) =>
+          view.contains(scroller)
+        )
+      ).toBe(true)
     })
   })
 

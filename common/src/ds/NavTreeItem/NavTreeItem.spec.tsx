@@ -214,6 +214,36 @@ describe('NavTreeItem', () => {
     jest.useRealTimers()
   })
 
+  it('focuses the row a finger stays on, for the menu to give it back', () => {
+    jest.useFakeTimers()
+    renderItem({
+      onLongPress: jest.fn(),
+      itemProps: { role: 'treeitem', tabIndex: -1 }
+    })
+    const row = screen.getByRole('treeitem')
+
+    pointer(row, 'pointerdown', 'touch')
+    act(() => {
+      jest.advanceTimersByTime(500)
+    })
+
+    expect(row).toHaveFocus()
+    jest.useRealTimers()
+  })
+
+  it('focuses the link of a row that cannot take the focus itself', () => {
+    jest.useFakeTimers()
+    renderItem({ onLongPress: jest.fn(), itemProps: {} })
+
+    pointer(screen.getByRole('listitem'), 'pointerdown', 'touch')
+    act(() => {
+      jest.advanceTimersByTime(500)
+    })
+
+    expect(screen.getByRole('link', { name: 'Inbox' })).toHaveFocus()
+    jest.useRealTimers()
+  })
+
   it('leaves a finger that scrolls, or a mouse, to the link', () => {
     jest.useFakeTimers()
     const onLongPress = jest.fn<undefined, [HTMLElement]>()

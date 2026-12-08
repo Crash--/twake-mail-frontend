@@ -31,6 +31,7 @@ against the JMAP server).
 | Root filesystem | can be read-only: nginx writes only under `/tmp` (tmpfs, `emptyDir`) |
 | Health endpoint | `GET /healthz` → `200 ok`, used by the Docker `HEALTHCHECK` |
 | Runtime configuration | `/usr/share/nginx/html/.env.js`, mounted |
+| Custom wording | `/usr/share/nginx/html/i18n-overrides.js`, mounted, optional ([Custom wording](#custom-wording)) |
 | Logs | stdout / stderr; OIDC codes, states, tokens and tickets masked |
 
 ```bash
@@ -52,7 +53,7 @@ nginx configuration into `/tmp/nginx/conf.d/`:
   everything `no-cache` when `.env.js` sets `DEBUG = true`;
 - the [security headers](#security-headers), from the environment.
 
-`.env.js` and `version.js` are never cached, so a configuration
+`.env.js`, `i18n-overrides.js` and `version.js` are never cached, so a configuration
 change is picked up on the next page load (no restart needed, except for the
 `DEBUG` cache switch and the security headers, read at startup).
 
@@ -268,6 +269,51 @@ The platform top bar of Twake Workplace keeps its own icons (the Mail app
 icon and the "Mail" wordmark, `/assets/images/svg/app-mail.svg` and
 `mail-text.svg`), as the other Twake apps do: only the bar without a
 Workplace shows the logotype.
+
+### Custom wording
+
+A deployment can replace texts of the product with its own wording, with no
+rebuild: for example « Boîtes d'unité » in place of « Boîtes d'équipe » for
+an organisation that names its team mailboxes after its units. Mount
+`/usr/share/nginx/html/i18n-overrides.js`, next to `.env.js`, written from
+[`public/i18n-overrides.example.js`](../public/i18n-overrides.example.js):
+per language, the dotted path of each text in
+[`common/src/locales/<lang>.json`](../common/src/locales/) and the text to
+show instead.
+
+```js
+var I18N_OVERRIDES = {
+  fr: {
+    'sidebar.teamMailboxes': "Boîtes d'unité",
+    'delegation.remove.teamOf': "Quitter la boîte d'unité %{name}"
+  },
+  en: {
+    'sidebar.teamMailboxes': 'Unit mailboxes',
+    'delegation.remove.teamOf': 'Leave the unit mailbox %{name}'
+  }
+}
+```
+
+```yaml
+services:
+  web:
+    volumes:
+      - ./config/i18n-overrides.js:/usr/share/nginx/html/i18n-overrides.js:ro
+```
+
+- The file is optional: without it, the product texts show. A language
+  without overrides, or a text not overridden, keeps the product text; a key
+  the product does not have changes nothing; a value that is not a text is
+  left out with a warning in the browser console.
+- Keep the `%{placeholders}` of the text you replace, and its plural forms
+  separated by `||||`.
+- The app hands the file to the `overrides` option of
+  [twake-i18n](https://github.com/linagora/cozy-libs/tree/master/packages/twake-i18n),
+  as the other Twake apps do. nginx serves it uncached: a change shows on the
+  next reload.
+- The keys follow the product: a text renamed or removed by an upgrade shows
+  the product wording again until the file uses its new key.
+- The Helm chart of this repository has no value for it yet.
 
 ## Docker Compose
 

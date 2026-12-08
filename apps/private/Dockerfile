@@ -36,24 +36,26 @@ RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
     SENTRY_RELEASE="$BUILD_VERSION" npm run build
 
 WORKDIR /src/apps/private/dist
-# The runtime configuration is mounted at deploy time: never ship the one of a
-# development checkout, which the build copies from public/.
+# The runtime configuration and the wording of the deployment are mounted at
+# deploy time: never ship the ones of a development checkout, which the build
+# copies from public/.
 # Hashes of the inline scripts of index.html, allowed by the CSP.
-# Assets pre-compressed for gzip_static, but the logotypes, which a deployment
-# replaces by a mount (nginx.conf).
+# Assets pre-compressed for gzip_static, but the runtime files and the
+# logotypes, which a deployment replaces by a mount (nginx.conf).
 # Source maps are never shipped: those of a build that uploads them to Sentry
 # are deleted by the plugin already, this removes any other.
 # version.json names the build served, with the notes of release-notes/: a tab
 # whose bundle has another build offers a reload and shows them, under the
 # images of release-notes/.
-RUN rm -f .env.js \
+RUN rm -f .env.js i18n-overrides.js \
  && find . -type f -name '*.map' -delete \
  && echo "var APP_VERSION = \"${BUILD_VERSION}\";" > version.js \
  && node /src/scripts/version-json.mjs "$BUILD_VERSION" /src/release-notes > version.json \
  && mkdir release-notes && cp /src/release-notes/whats-new-*.png release-notes/ \
  && node /src/scripts/csp-script-hashes.mjs index.html > /src/csp-script-hashes \
  && find . -type f ! -name '.env.js' ! -name 'version.js' ! -name 'version.json' \
-      ! -name '.env.example.js' ! -name 'ic_logo_with_text*.svg' \
+      ! -name '.env.example.js' ! -name 'i18n-overrides.js' \
+      ! -name 'i18n-overrides.example.js' ! -name 'ic_logo_with_text*.svg' \
       -exec gzip -k -9 {} +
 
 # ---------------------------------------------------------------- runtime

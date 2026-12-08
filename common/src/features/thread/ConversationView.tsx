@@ -48,6 +48,7 @@ import {
   useRemoveEmails
 } from '@common/features/emailActions/useRemoveEmails'
 import { EmailLabels } from '@common/features/labels/EmailLabels'
+import { useSpaceScrollRef } from '@common/features/teamMailboxEmbed/SpaceScrollContext'
 import { useI18n } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
@@ -125,6 +126,7 @@ function ConversationContent({
   navigation = NO_NAVIGATION
 }: ConversationContentProps): ReactElement {
   const { t } = useI18n()
+  const spaceScrollRef = useSpaceScrollRef()
   const [expanded, setExpanded] = useState(() =>
     initiallyExpanded(emails, openedId)
   )
@@ -353,6 +355,7 @@ function ConversationContent({
         </ReadingToolbar>
       }
       replyBar={<ConversationReplyBar emails={emails} />}
+      scrollRef={spaceScrollRef}
       data-testid="conversation-view"
     >
       <EmailSubjectBar

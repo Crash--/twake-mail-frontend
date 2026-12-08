@@ -5,6 +5,7 @@ import { RouterProvider } from 'react-router/dom'
 import { ErrorScreen } from '@/ds/ErrorScreen/ErrorScreen'
 import { useAuthService } from '@common/features/auth/AuthProvider'
 import type { SpaceBridge } from '@common/features/teamMailboxEmbed/spaceBridge'
+import { SpaceScrollContext } from '@common/features/teamMailboxEmbed/SpaceScrollContext'
 import { TeamMailboxEmbedProvider } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
 import type { TeamMailboxEmbedTarget } from '@common/features/teamMailboxEmbed/teamMailboxEmbedPath'
 import { useI18n } from '@common/i18n/useI18n'
@@ -125,12 +126,14 @@ export function TeamMailboxEmbedApp({
   // The base of the router is the mailbox: another one gets its own router
   return (
     <TeamMailboxEmbedProvider rootId={target.rootId}>
-      <TeamMailboxRouter
-        key={target.basename}
-        basename={target.basename}
-        spaceBridge={spaceBridge}
-        onLoad={setTarget}
-      />
+      <SpaceScrollContext.Provider value={spaceBridge?.watchScroll ?? null}>
+        <TeamMailboxRouter
+          key={target.basename}
+          basename={target.basename}
+          spaceBridge={spaceBridge}
+          onLoad={setTarget}
+        />
+      </SpaceScrollContext.Provider>
     </TeamMailboxEmbedProvider>
   )
 }

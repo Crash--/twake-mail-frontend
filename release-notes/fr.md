@@ -1,1 +1,4 @@
-- Sur Safari 18, un clic sur un e-mail de la liste ouvre bien cet e-mail.
+- Les e-mails lus se distinguent mieux : leur expéditeur, leur objet et leur date sont en gris dans la liste.
+- Un message envoyé depuis une boîte d'équipe vous nomme comme expéditeur (« Envoyé par »). « Envoyer anonymement », dans le menu du composer, retire votre nom.
+- Les gestionnaires d'une boîte d'équipe peuvent permettre le sous-adressage de ses dossiers.
+- Vos listes restent à jour même quand le serveur n'envoie pas de mises à jour en direct.

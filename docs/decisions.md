@@ -409,3 +409,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: chibenwa, [#1277](https://github.com/Crash--/twake-mail-frontend/issues/1277)
 - Why: user feedback, the 375 px list looked cramped beside a wide email; Thunderbird lets the user drag the split.
 - Scope: large tablets and desktops, the email lists (folders, starred, action required, labels, search).
+
+## 2026-12-03, [Product] A deployment can replace texts of the product
+
+- Decision: the app loads an optional `i18n-overrides.js`, served next to `.env.js`, that sets `var I18N_OVERRIDES = { <lang>: { '<dotted key>': '<text>' } }`, and hands it to the `overrides` option of twake-i18n's `I18n`: each text replaces the text at that key of `common/src/locales/<lang>.json` for that language, a value that is not a string is left out with a console warning. Without the file, the product texts show. nginx serves it uncached, like `.env.js`. The product keeps one wording (« Boîtes d'équipe »); a customer's own wording (« Boîtes d'unité ») is a file of its deployment, not a key of the product. Same file as Twake Calendar.
+- Decided by: Benoit Tellier, 2026-12-03, for a customer that names its team mailboxes after its units.
+- Why: a customer wording changes no behaviour, and a file of the deployment needs no build, no fork of the locales and no new setting per text. The merge lives in twake-i18n so that every Twake SPA offers the same file.
+- Scope: `common/src/i18n/I18nProvider.tsx`, `public/index.html`, `deploy/docker/nginx.conf`, `apps/private/Dockerfile`, `public/i18n-overrides.example.js`, `docs/deployment.md`, README; twake-i18n (linagora/cozy-libs).

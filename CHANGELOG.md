@@ -6,6 +6,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-07
+
+No new setting since 0.19.0. Restricted distribution shows only for an
+account that has a label with the `dr` keyword, which its administrator
+provisions.
+
+### Added
+
+- Restricted distribution: the composer sends an email in restricted
+  distribution, locked when answering one, and such an email cannot be
+  forwarded, printed or edited as new.
+- A message sent from a team mailbox carries `Sender: <user>` and shows a
+  "Sent by" line in the composer; "Send anonymously" and the preference
+  "Always send anonymously as a team mailbox" leave it out. The reading view
+  shows "Sent by" when `Sender` names someone else than the author.
+- The managers of a team mailbox can allow subaddressing on its folders.
+- An existing tag can be published to the beta or stable channel of the
+  registry by hand.
+
+### Changed
+
+- The top bar uses twake-bar 1.4.1.
+
+### Fixed
+
+- Subaddressing is never offered on a Templates folder.
+- The "What's new" dialog shows the notes of this release.
+
+### Security
+
+- A display name hiding an address behind look-alike at signs or dots is
+  caught as spoofing.
+- The composer blocks remote images whose scheme hides a tab or a line break.
+- A style sheet rule after `<!--` or `-->` is read as the browser reads it.
+- Twake Drive download links are scrubbed from the Sentry breadcrumbs.
+
 ## [0.19.0] - 2026-12-01
 
 New settings since 0.18.2: `SAVE_TO_DRIVE_ENABLED`

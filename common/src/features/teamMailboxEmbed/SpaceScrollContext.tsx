@@ -32,7 +32,13 @@ export function useSpaceScrollRef(): (
     [scroller, watchScroll]
   )
 
-  return useCallback((node: HTMLElement | Window | null): void => {
-    setScroller(node instanceof HTMLElement ? node : null)
-  }, [])
+  // Outside a frame the view would render again for nothing
+  return useCallback(
+    (node: HTMLElement | Window | null): void => {
+      if (watchScroll !== null) {
+        setScroller(node instanceof HTMLElement ? node : null)
+      }
+    },
+    [watchScroll]
+  )
 }

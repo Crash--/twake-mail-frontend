@@ -632,7 +632,8 @@
     "showSignature": "Show signature"
   },
   "layout": {
-    "navigation": "Navigation"
+    "navigation": "Navigation",
+    "resizeList": "Resize the email list"
   },
   "search": {
     "placeholder": "Search emails",

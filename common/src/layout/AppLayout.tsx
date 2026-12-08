@@ -6,6 +6,7 @@ import { Outlet, useLocation, useMatch } from 'react-router'
 import { FlatContent, FlatMain } from '@/ds/FlatPanes/FlatPanes'
 import { FloatingActionButton } from '@/ds/FloatingActionButton/FloatingActionButton'
 import {
+  ResizableList,
   SplitOnDesktop,
   useIsSplitLayout
 } from '@/ds/ListDetailLayout/ListDetailLayout'
@@ -45,6 +46,7 @@ import { SentryReportingSync } from '@common/features/sentry/SentryReportingSync
 import { ServerLanguageSync } from '@common/features/settings/ServerLanguageSync'
 import { ServerThemeSync } from '@common/features/settings/ServerThemeSync'
 import { SettingsSidebar } from '@common/features/settings/SettingsSidebar'
+import { listWidthPreference } from '@common/features/settings/listWidthPreference'
 import { splitViewPreference } from '@common/features/settings/splitViewPreference'
 import {
   ShortcutsProvider,
@@ -92,18 +94,25 @@ export function AppLayout(): ReactElement {
   )
 }
 
+function rememberListWidth(width: number): void {
+  listWidthPreference.write(width)
+}
+
 /**
  * What the mail screens need around them: the Twake Workplace of the user
  * (its bar, the Drive picker of the composers), shortcuts, folder picker,
- * recovery, folder and label actions, composers, list filter, and the
- * list beside the open email on desktops when the user chose it
+ * recovery, folder and label actions, composers, list filter, the list
+ * beside the open email on desktops when the user chose it, and the width
+ * of that list, which the user drags
  */
 export function MailProviders({
   children
 }: {
   children: ReactNode
 }): ReactElement {
+  const { t } = useI18n()
   const isSplitOnDesktop = splitViewPreference.useValue()
+  const listWidth = listWidthPreference.useValue()
   return (
     <PlatformProvider>
       <ShortcutsProvider>
@@ -116,7 +125,13 @@ export function MailProviders({
                     <SettingsExitProvider>
                       <ListFilterProvider>
                         <SplitOnDesktop isEnabled={isSplitOnDesktop}>
-                          <LoadingAnnouncer>{children}</LoadingAnnouncer>
+                          <ResizableList
+                            width={listWidth}
+                            label={t('layout.resizeList')}
+                            onResize={rememberListWidth}
+                          >
+                            <LoadingAnnouncer>{children}</LoadingAnnouncer>
+                          </ResizableList>
                         </SplitOnDesktop>
                       </ListFilterProvider>
                     </SettingsExitProvider>

@@ -632,7 +632,8 @@
     "showSignature": "Показать подпись"
   },
   "layout": {
-    "navigation": "Навигация"
+    "navigation": "Навигация",
+    "resizeList": "Изменить ширину списка писем"
   },
   "search": {
     "placeholder": "Поиск по письмам",

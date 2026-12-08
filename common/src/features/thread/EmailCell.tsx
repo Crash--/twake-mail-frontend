@@ -1,10 +1,12 @@
 import {
   Icon,
+  Email,
   EmailNotification,
   EmailOpen,
   FolderMoveto,
   InfoOutlined,
   Openwith,
+  Pen,
   Right,
   Star,
   StarOutline,
@@ -56,6 +58,7 @@ import {
   formatAddressNames
 } from '@common/features/email/addresses'
 import { isMarkedImportant } from '@common/features/email/importance'
+import { TemplateAvatar } from '@common/features/templates/TemplateAvatar'
 import {
   ANSWERED,
   DRAFT,
@@ -159,6 +162,12 @@ export interface EmailCellProps {
    */
   templateMailboxIds?: ReadonlySet<string>
   /**
+   * The rows of the Templates folder: a template mark in place of the
+   * correspondents and the star, a click edits the template, and the
+   * actions on hover use it in a new message, edit it or remove it
+   */
+  templateActions?: TemplateRowActions | null
+  /**
    * Marks the emails their sender set important (the "Sender-set important
    * flag" preference of tmail-flutter, on by default)
    */
@@ -189,6 +198,14 @@ export interface EmailCellProps {
   column?: VirtualizedTableColumn
 }
 
+/** What the row of a template does, in the Templates folder */
+export interface TemplateRowActions {
+  /** A new message from the template, ready to send */
+  onUse: (email: EmailListItemData) => void
+  /** The template itself in the composer, saved with "Save" */
+  onEdit: (email: EmailListItemData) => void
+}
+
 /**
  * A cell of the email list, rendered according to its column: unread marker
  * and star, sender, subject and preview (the link opening the email, whose
@@ -212,6 +229,7 @@ export function EmailCell({
   onOpenDraft,
   onOpenTemplate: openTemplate,
   templateMailboxIds,
+  templateActions = null,
   showImportant = true,
   labels = [],
   showActionRequired = false,
@@ -280,13 +298,19 @@ export function EmailCell({
   // Decorative: the name of the sender is the text next to it. The same
   // avatar as in the reading view
   const avatarAddress = (showRecipients ? email.to : email.from)?.[0] ?? null
-  const avatarOf = (): ReactElement => (
-    <GradientAvatar
-      {...addressAvatar(avatarAddress)}
-      size={column.id === 'select' ? COMPACT_AVATAR_SIZE : ROW_AVATAR_SIZE}
-      data-testid="email-list-item-avatar"
-    />
-  )
+  const avatarOf = (): ReactElement =>
+    templateActions !== null ? (
+      <TemplateAvatar
+        size={column.id === 'select' ? COMPACT_AVATAR_SIZE : 24}
+        data-testid="email-list-item-avatar"
+      />
+    ) : (
+      <GradientAvatar
+        {...addressAvatar(avatarAddress)}
+        size={column.id === 'select' ? COMPACT_AVATAR_SIZE : ROW_AVATAR_SIZE}
+        data-testid="email-list-item-avatar"
+      />
+    )
   // A toggle keeps its name: aria-pressed carries the state
   const starLabel = t('email.starred')
   const handleToggleStar = (): void => {
@@ -402,6 +426,34 @@ export function EmailCell({
       data-testid="email-list-item-remove"
     />
   )
+  const useTemplateButton =
+    templateActions === null ? null : (
+      <IconAction
+        label={t('templates.row.use')}
+        icon={Email}
+        onClick={() => {
+          templateActions.onUse(email)
+        }}
+        tone="icon"
+        iconSize={16}
+        size={ACTION_SIZE}
+        data-testid="email-list-item-use-template"
+      />
+    )
+  const editTemplateButton =
+    templateActions === null ? null : (
+      <IconAction
+        label={t('templates.row.edit')}
+        icon={Pen}
+        onClick={() => {
+          templateActions.onEdit(email)
+        }}
+        tone="icon"
+        iconSize={16}
+        size={ACTION_SIZE}
+        data-testid="email-list-item-edit-template"
+      />
+    )
   const moreLabel = t('emailActions.menu.label')
   const handleOpenMenu = (event: MouseEvent<HTMLElement>): void => {
     onOpenMenu(email, event.currentTarget)
@@ -463,6 +515,10 @@ export function EmailCell({
   const handleNavigate = (): void => {
     if (isHandheld && isSelecting) {
       selection.toggle(email.id, false)
+      return
+    }
+    if (templateActions !== null) {
+      templateActions.onEdit(email)
       return
     }
     if (onOpenTemplate) {
@@ -591,7 +647,13 @@ export function EmailCell({
         />
       )
     case 'lead':
-      return (
+      return templateActions !== null ? (
+        // A template is neither starred nor unread: its mark instead
+        <span className="u-flex u-flex-items-center">
+          {checkbox}
+          <RowStateSlot>{avatarOf()}</RowStateSlot>
+        </span>
+      ) : (
         <span className="u-flex u-flex-items-center">
           {checkbox}
           {wideStarButton}
@@ -629,7 +691,7 @@ export function EmailCell({
         isStarred ? t('email.starred') : null,
         isImportant ? t('email.important') : null,
         isEvent ? t('calendar.eventMark') : null,
-        correspondentsOf(),
+        templateActions !== null ? t('templates.row.name') : correspondentsOf(),
         threadSize === null
           ? null
           : t('thread.messageCount', { smart_count: threadSize })
@@ -717,11 +779,21 @@ export function EmailCell({
             </>
           }
         >
-          {openButton}
-          {seenButton}
-          {moveButton}
-          {removeButton}
-          {moreButton}
+          {templateActions !== null ? (
+            <>
+              {useTemplateButton}
+              {editTemplateButton}
+              {removeButton}
+            </>
+          ) : (
+            <>
+              {openButton}
+              {seenButton}
+              {moveButton}
+              {removeButton}
+              {moreButton}
+            </>
+          )}
         </RowHoverActions>
       )
     case 'message': {
@@ -756,7 +828,7 @@ export function EmailCell({
                 </span>
               )
             }
-            sender={correspondentsOf()}
+            sender={templateActions !== null ? subject : correspondentsOf()}
             senderEnd={
               <>
                 {threadCount}
@@ -777,11 +849,15 @@ export function EmailCell({
               )
             }
             subject={
-              <>
-                {eventMark}
-                {importantIcon}
-                {subject}
-              </>
+              templateActions !== null ? (
+                preview
+              ) : (
+                <>
+                  {eventMark}
+                  {importantIcon}
+                  {subject}
+                </>
+              )
             }
             subjectEnd={
               <>
@@ -797,9 +873,11 @@ export function EmailCell({
                 ) : null}
               </>
             }
-            preview={preview}
+            preview={templateActions !== null ? null : preview}
             previewEnd={labelChipsOf()}
-            previewEndRoom={isPhone ? COMPACT_ROW_ASIDE_ROOM : 0}
+            previewEndRoom={
+              isPhone && templateActions === null ? COMPACT_ROW_ASIDE_ROOM : 0
+            }
             testIds={{
               sender: 'email-list-item-sender',
               subject: 'email-list-item-subject',
@@ -808,7 +886,7 @@ export function EmailCell({
           />
         </RowLink>
       )
-      return isPhone ? (
+      return isPhone && templateActions === null ? (
         <CompactRowAside aside={wideStarButton}>{link}</CompactRowAside>
       ) : (
         link

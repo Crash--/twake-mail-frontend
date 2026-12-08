@@ -8,6 +8,7 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
+  SearchBar,
   TextField,
   Typography
 } from '@linagora/twake-mui'
@@ -17,6 +18,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type KeyboardEvent,
   type ReactElement
 } from 'react'
@@ -48,6 +50,12 @@ export interface FilterableListboxProps {
    * out, nothing is announced
    */
   resultsLabel?: (count: number) => string
+  /**
+   * The look of the filter field: an outlined field with a floating label
+   * (default), or twake-mui's search pill (`SearchBar`, the filter label as
+   * its placeholder and accessible name)
+   */
+  fieldVariant?: 'outlined' | 'search'
   testIds?: {
     input?: string
     listbox?: string
@@ -76,6 +84,7 @@ export function FilterableListbox({
   listLabel,
   emptyLabel,
   resultsLabel,
+  fieldVariant = 'outlined',
   testIds = {}
 }: FilterableListboxProps): ReactElement {
   const id = useId()
@@ -126,32 +135,48 @@ export function FilterableListbox({
     }
   }
 
+  const handleFilterChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    setFilter(event.target.value)
+    setActiveId(null)
+  }
+  const comboboxProps = {
+    role: 'combobox',
+    'aria-expanded': true,
+    'aria-controls': listboxId,
+    'aria-autocomplete': 'list',
+    'aria-activedescendant': active === null ? undefined : optionId(active),
+    autoComplete: 'off',
+    onKeyDown: handleKeyDown,
+    'data-testid': testIds.input
+  } as const
+
   return (
     <Box>
-      <TextField
-        autoFocus
-        fullWidth
-        size="small"
-        label={filterLabel}
-        value={filter}
-        onChange={event => {
-          setFilter(event.target.value)
-          setActiveId(null)
-        }}
-        slotProps={{
-          htmlInput: {
-            role: 'combobox',
-            'aria-expanded': true,
-            'aria-controls': listboxId,
-            'aria-autocomplete': 'list',
-            'aria-activedescendant':
-              active === null ? undefined : optionId(active),
-            autoComplete: 'off',
-            onKeyDown: handleKeyDown,
-            'data-testid': testIds.input
-          }
-        }}
-      />
+      {fieldVariant === 'search' ? (
+        <SearchBar
+          elevation={0}
+          disabledClear
+          placeholder={filterLabel}
+          value={filter}
+          onChange={handleFilterChange}
+          componentsProps={{
+            inputBase: {
+              autoFocus: true,
+              inputProps: { ...comboboxProps, 'aria-label': filterLabel }
+            }
+          }}
+        />
+      ) : (
+        <TextField
+          autoFocus
+          fullWidth
+          size="small"
+          label={filterLabel}
+          value={filter}
+          onChange={handleFilterChange}
+          slotProps={{ htmlInput: comboboxProps }}
+        />
+      )}
       <List
         ref={listRef}
         id={listboxId}

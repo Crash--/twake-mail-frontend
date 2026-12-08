@@ -12,6 +12,7 @@ import { useCurrentMailboxName } from '@common/features/mailbox/useCurrentMailbo
 import { labelDisplayName } from '@common/features/labels/labelDisplayName'
 import { LABEL_PATH } from '@common/features/labels/labelPaths'
 import { useLabels } from '@common/features/labels/queries'
+import { STARRED_PATH } from '@common/features/mailbox/StarredTreeItem'
 import {
   SETTINGS_PATH,
   SETTINGS_SECTIONS
@@ -67,13 +68,17 @@ export function TopBar({ onOpenFolders }: TopBarProps): ReactElement {
   const openLabel =
     useLabels().data?.list.find(label => label.id === labelId) ?? null
   const labelName = openLabel === null ? null : labelDisplayName(openLabel, t)
+  // The starred emails of every folder: no mailbox in the route
+  const isStarred = useMatch(`${STARRED_PATH}/*`) !== null
   const folderName = isSettings
     ? section === null
       ? t('settings.title')
       : t(section.title)
     : isSearch
       ? t('search.title')
-      : (labelName ?? mailboxName)
+      : isStarred
+        ? t('mailbox.starred')
+        : (labelName ?? mailboxName)
   const searchActions = useRef<AppTopBarSearchActions>(null)
   // As tmail-flutter: the selection bar takes the place of the app bar
   const selectionSlotRef = useSelectionBarSlotRef()

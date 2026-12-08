@@ -372,6 +372,22 @@ describe('AppLayout on a phone', () => {
     expect(screen.getByTestId('top-bar-folder-name')).toHaveTextContent('Sent')
   })
 
+  it.each(['/starred', '/starred/email/email-1'])(
+    'names the starred emails in the top bar at %s',
+    async route => {
+      renderWithProviders(<AppLayout />, {
+        route,
+        path: '*',
+        withJmapSession: true,
+        childRoutes: <Route path="starred/*" element={<p>Starred content</p>} />
+      })
+
+      expect(
+        await screen.findByTestId('top-bar-folder-name')
+      ).toHaveTextContent('Starred')
+    }
+  )
+
   it('shows the labels again in a drawer closed during the folder search', async () => {
     const server = makeFakeJmapServer({
       capabilities: FAKE_LINAGORA_CAPABILITIES

@@ -145,6 +145,35 @@ export function isTeamFolder(
 }
 
 /**
+ * The mailboxes without the team mailboxes the user sees only part of: a
+ * team mailbox is kept when the user sees both its root and at least one of
+ * its folders. Folders whose root the user cannot see are rights left behind
+ * (a member removed from the root only); a root alone is what an extra
+ * sender sees (Lookup and Post on the root), nothing to read. The same array
+ * when nothing is left out.
+ */
+export function withoutPartialTeamMailboxes(
+  mailboxes: MailboxSummary[]
+): MailboxSummary[] {
+  const withRoot = new Set<string>()
+  const withFolder = new Set<string>()
+  for (const mailbox of mailboxes) {
+    const address = teamMailboxAddress(mailbox)?.toLowerCase()
+    if (address === undefined) continue
+    if (isTeamRoot(mailbox)) withRoot.add(address)
+    else withFolder.add(address)
+  }
+  const isShown = (mailbox: MailboxSummary): boolean => {
+    const address = teamMailboxAddress(mailbox)?.toLowerCase()
+    return (
+      address === undefined ||
+      (withRoot.has(address) && withFolder.has(address))
+    )
+  }
+  return mailboxes.every(isShown) ? mailboxes : mailboxes.filter(isShown)
+}
+
+/**
  * A shared folder at the top of what the user sees of the other user's
  * folders: the one the sidebar names with its owner's address
  */

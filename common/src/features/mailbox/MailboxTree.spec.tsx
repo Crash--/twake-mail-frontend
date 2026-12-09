@@ -546,6 +546,43 @@ describe('MailboxTree', () => {
     ).toHaveTextContent('team@example.com')
   })
 
+  it('hides the team mailboxes the user sees only part of', async () => {
+    const orphans = makeTeamMailboxes({
+      id: 'old',
+      address: 'old@example.com'
+    })
+      .filter(folder => folder.id !== 'old')
+      .map(folder => ({ ...folder, parentId: null }))
+    const rootAlone = makeTeamMailboxes({
+      id: 'sender',
+      address: 'sender@example.com'
+    }).filter(folder => folder.id === 'sender')
+    renderWithProviders(<MailboxTree />, {
+      route: '/mailbox/mailbox-inbox',
+      path: '/mailbox/:mailboxId',
+      withJmapSession: true,
+      jmapServer: makeFakeJmapServer({
+        mailboxes: [
+          ...makeDefaultMailboxes(),
+          ...makeTeamMailboxes(),
+          ...orphans,
+          ...rootAlone
+        ]
+      })
+    })
+
+    const section = await screen.findByTestId('team-mailboxes-section')
+    expect(
+      within(section)
+        .getAllByTestId('mailbox-item-address')
+        .map(address => address.textContent)
+    ).toEqual(['team@example.com'])
+    expect(within(section).queryByText('sender')).toBe(null)
+    // The root of the team mailbox alone, folded: the folders left without a
+    // root would come at the top of the section
+    expect(within(section).getAllByRole('treeitem')).toHaveLength(1)
+  })
+
   it('lists the folders other users share under "Other users", below the team mailboxes', async () => {
     const shared = 'Delegated[bob@example.com]'
     renderWithProviders(<MailboxTree />, {

@@ -15,6 +15,7 @@ import {
   toJmapFilter,
   toSearchParams,
   toSearchRequest,
+  withShownListFilter,
   withTypedText,
   type SearchFilter
 } from './searchFilter'
@@ -131,6 +132,19 @@ describe('search filter URL', () => {
 })
 
 describe('search filter helpers', () => {
+  it('picks the filter of the email list', () => {
+    expect(
+      withShownListFilter(EMPTY_SEARCH_FILTER, 'attachments').hasAttachment
+    ).toBe(true)
+    expect(withShownListFilter(EMPTY_SEARCH_FILTER, 'unread').unread).toBe(true)
+    expect(withShownListFilter(EMPTY_SEARCH_FILTER, 'starred').starred).toBe(
+      true
+    )
+    expect(withShownListFilter(EMPTY_SEARCH_FILTER, 'all')).toBe(
+      EMPTY_SEARCH_FILTER
+    )
+  })
+
   it('splits comma separated words', () => {
     expect(splitWords(' a, b ,,c ')).toEqual(['a', 'b', 'c'])
   })

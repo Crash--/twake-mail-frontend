@@ -430,3 +430,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), [#1295](https://github.com/Crash--/twake-mail-frontend/issues/1295)
 - Why: two crosses in the organize dialog, and the MOVE intent of Drive asks its caller to block its own close controls while it moves the files.
 - Scope: `FramedDialog`, `useDriveIntentDialog`, the Drive picker and move dialogs.
+
+## 2026-12-09, [UX] The search starts from the filter of the list on screen
+
+- Decision: while a filter of the email list is on (with attachments, unread, starred), the search field and the advanced search open with the same criterion picked: the quick filter under the field, the checkbox in the advanced search. Unread has no quick filter: it shows in the advanced search only. On the search results, the search keeps starting from the URL.
+- Decided by: Zoé, 2026-12-09
+- Why: the user who narrowed the list expects to search within what they see, not to pick the same filter again.
+- Scope: desktop (the only size with a list filter), `MailSearchBar`, `SearchField`, `AdvancedSearchDialog`.

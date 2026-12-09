@@ -279,7 +279,7 @@ an organisation that names its team mailboxes after its units. Mount
 [`public/i18n-overrides.example.js`](../public/i18n-overrides.example.js):
 per language, the dotted path of each text in
 [`common/src/locales/<lang>.json`](../common/src/locales/) and the text to
-show instead.
+show instead. Without the file, the image serves an empty script.
 
 ```js
 var I18N_OVERRIDES = {

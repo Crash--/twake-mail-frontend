@@ -39,6 +39,10 @@ describe('RecoveryDialog', () => {
       'Custom range'
     ])
     expect(options[0]).toHaveAttribute('aria-selected', 'true')
+    // A check follows the current choice only, as tmail-flutter
+    expect(options.map(option => option.querySelector('svg') !== null)).toEqual(
+      [true, false, false]
+    )
     await userEvent.click(screen.getByRole('option', { name: 'Last 15 days' }))
     expect(deletion).toHaveTextContent('Last 15 days')
 

@@ -21,6 +21,7 @@ import {
 
 import { formatDayText } from '@/ds/DateRangePicker/calendarDays'
 import { FormRow } from '@/ds/FormRow/FormRow'
+import { SelectOptionLabel } from '@/ds/SelectOptionLabel/SelectOptionLabel'
 import { DayRangeDialog } from '@common/features/dateRange/DayRangeDialog'
 import type { DayRange } from '@common/features/dateRange/dayRange'
 import {
@@ -173,7 +174,10 @@ export function RecoveryDialog({
                   setPeriod(preset)
                 }}
               >
-                {t(RANGE_LABELS[range])}
+                <SelectOptionLabel
+                  label={t(RANGE_LABELS[range])}
+                  isSelected={range === period.range}
+                />
               </MenuItem>
             ))}
           </TextField>

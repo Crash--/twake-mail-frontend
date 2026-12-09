@@ -155,7 +155,8 @@ export function DriveAttachButton({
         }
         closeLabel={t('common.close')}
         onClose={picker.close}
-        showCloseButton={state.status === 'open' && state.showCloseButton}
+        showCloseButton={false}
+        isClosable={state.status !== 'open' || state.isClosable}
         disableRestoreFocus
         message={
           state.status === 'failed' ? (

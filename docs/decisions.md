@@ -423,3 +423,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, 2026-12-09
 - Why: in production, users kept rights on the folders of team mailboxes after losing the root (tmail-backend fix: linagora/tmail-backend#3264); the sidebar showed them flat, three Inbox, three Trash… with nothing to tell whose. A root alone holds nothing to read.
 - Scope: desktop and mobile, every place that lists folders; the composer's `Sender` is unchanged.
+
+## 2026-12-09, [UX] A Drive dialog closes only when Drive allows it
+
+- Decision: the dialogs that frame a Drive intent (attach from Drive, organize a saved attachment) draw no close cross once Drive is ready: Drive draws its own. Its `hideCross` and `showCross` say whether closing is allowed, not whether Mail draws a cross: between them, Escape and the backdrop do nothing and the dialog shows no close button. While Drive loads, the dialog keeps its cross. The Drive viewer keeps its bar with the cross of Mail.
+- Decided by: Crash-- (CTO), [#1295](https://github.com/Crash--/twake-mail-frontend/issues/1295)
+- Why: two crosses in the organize dialog, and the MOVE intent of Drive asks its caller to block its own close controls while it moves the files.
+- Scope: `FramedDialog`, `useDriveIntentDialog`, the Drive picker and move dialogs.

@@ -138,9 +138,14 @@ export interface FramedDialogProps {
    * The close button of the dialog. Hide it when the framed page shows its
    * own, so that there is only one; Escape still closes the dialog when the
    * focus is outside the frame. Always shown while loading and with a
-   * `message`.
+   * `message`, unless not `isClosable`.
    */
   showCloseButton?: boolean
+  /**
+   * False while the framed page forbids closing (busy): no close button,
+   * Escape and the backdrop do nothing
+   */
+  isClosable?: boolean
   /**
    * What the loading state shows instead of the progress indicator and its
    * text, filling the box: e.g. the skeleton of the framed page, which then
@@ -182,6 +187,7 @@ export function FramedDialog({
   closeLabel,
   onClose,
   showCloseButton = true,
+  isClosable = true,
   message,
   loadingView,
   disableRestoreFocus = false,
@@ -209,7 +215,7 @@ export function FramedDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={isClosable ? onClose : undefined}
       size="full"
       fullScreen={isFullWindow}
       maxWidth={false}
@@ -227,11 +233,13 @@ export function FramedDialog({
       </h2>
       {fullScreen ? (
         <Box sx={BAR_SX}>
-          <Tooltip title={closeLabel}>
-            <IconButton aria-label={closeLabel} onClick={onClose}>
-              <Icon icon={Cross} aria-hidden="true" />
-            </IconButton>
-          </Tooltip>
+          {isClosable ? (
+            <Tooltip title={closeLabel}>
+              <IconButton aria-label={closeLabel} onClick={onClose}>
+                <Icon icon={Cross} aria-hidden="true" />
+              </IconButton>
+            </Tooltip>
+          ) : null}
         </Box>
       ) : null}
       <Box
@@ -259,7 +267,9 @@ export function FramedDialog({
             </Box>
           )
         ) : null}
-        {!fullScreen && (showCloseButton || !isReady || hasMessage) ? (
+        {isClosable &&
+        !fullScreen &&
+        (showCloseButton || !isReady || hasMessage) ? (
           <Tooltip title={closeLabel}>
             <IconButton aria-label={closeLabel} onClick={onClose} sx={CLOSE_SX}>
               <Icon icon={Cross} aria-hidden="true" />

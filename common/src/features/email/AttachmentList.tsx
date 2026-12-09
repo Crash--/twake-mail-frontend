@@ -357,9 +357,8 @@ export function AttachmentList({
             }
             closeLabel={t('common.close')}
             onClose={move.close}
-            showCloseButton={
-              move.state.status === 'open' && move.state.showCloseButton
-            }
+            showCloseButton={false}
+            isClosable={move.state.status !== 'open' || move.state.isClosable}
             disableRestoreFocus
             message={
               move.state.status === 'failed' ? (

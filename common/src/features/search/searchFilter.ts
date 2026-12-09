@@ -5,6 +5,7 @@ import type {
 } from '@linagora/jmap-client-ts'
 
 import { EVENT, FLAGGED, SEEN } from '@common/features/email/keywords'
+import type { ListFilter } from '@common/features/thread/listFilter'
 import type { SearchRequest } from '@common/features/thread/queries'
 
 /** Received date ranges of the search, as tmail-flutter offers them */
@@ -94,6 +95,26 @@ export const EMPTY_SEARCH_FILTER: SearchFilter = {
   notIncludeEvents: false,
   label: null,
   sort: DEFAULT_SORT_ORDER
+}
+
+/**
+ * The filter with the filter of the email list on top: a search opened
+ * from a filtered list starts with that filter picked
+ */
+export function withShownListFilter(
+  filter: SearchFilter,
+  listFilter: ListFilter
+): SearchFilter {
+  switch (listFilter) {
+    case 'attachments':
+      return { ...filter, hasAttachment: true }
+    case 'unread':
+      return { ...filter, unread: true }
+    case 'starred':
+      return { ...filter, starred: true }
+    case 'all':
+      return filter
+  }
 }
 
 /** True when the filter asks for nothing: no search to run */

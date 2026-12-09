@@ -111,6 +111,7 @@ import {
 } from './listFilter'
 import {
   useListFilter,
+  useReportListFilter,
   useReportSelecting,
   useSelectionBarSlot
 } from './ListFilterProvider'
@@ -312,6 +313,7 @@ export function EmailList(props: EmailListProps): ReactElement {
   const filter: ListFilter =
     isEmptyTrashOrSpam || !isDesktopSize ? 'all' : listFilter.filter
   const { query, listKey } = useListQuery(props, filter)
+  useReportListFilter(filter)
   const role = mailbox?.role ?? null
   const getMailboxName = useMailboxName()
   useDocumentTitle(

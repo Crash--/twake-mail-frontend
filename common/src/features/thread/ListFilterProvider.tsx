@@ -27,6 +27,9 @@ interface ListFilterApi {
   /** Emails are selected in the list: "New message" makes way */
   isSelecting: boolean
   setSelecting: (isSelecting: boolean) => void
+  /** The filter applied to the list on screen, `all` when none is */
+  shownFilter: ListFilter
+  setShownFilter: (filter: ListFilter) => void
   state: FilterState | null
   select: (scope: string, option: ListFilterOption) => void
   clear: () => void
@@ -65,6 +68,7 @@ export function ListFilterProvider({
   const [state, setState] = useState<FilterState | null>(null)
   const [selectionSlot, setSelectionSlot] = useState<HTMLElement | null>(null)
   const [isSelecting, setSelecting] = useState(false)
+  const [shownFilter, setShownFilter] = useState<ListFilter>('all')
 
   const clear = useCallback((): void => {
     setState(null)
@@ -96,9 +100,11 @@ export function ListFilterProvider({
       selectionSlot,
       setSelectionSlot,
       isSelecting,
-      setSelecting
+      setSelecting,
+      shownFilter,
+      setShownFilter
     }),
-    [state, select, clear, selectionSlot, isSelecting]
+    [state, select, clear, selectionSlot, isSelecting, shownFilter]
   )
   return (
     <ListFilterContext.Provider value={api}>
@@ -118,6 +124,8 @@ const NO_FILTER: ListFilterApi = {
   setSelectionSlot: () => undefined,
   isSelecting: false,
   setSelecting: () => undefined,
+  shownFilter: 'all',
+  setShownFilter: () => undefined,
   state: null,
   select: () => undefined,
   clear: () => undefined
@@ -166,4 +174,22 @@ export function useReportSelecting(isSelecting: boolean): void {
       setSelecting(false)
     }
   }, [isSelecting, setSelecting])
+}
+
+/** The filter applied to the list on screen, `all` when none is */
+export function useShownListFilter(): ListFilter {
+  return (useContext(ListFilterContext) ?? NO_FILTER).shownFilter
+}
+
+/**
+ * Tells the frame which filter the list applies: the search starts from it
+ */
+export function useReportListFilter(filter: ListFilter): void {
+  const { setShownFilter } = useContext(ListFilterContext) ?? NO_FILTER
+  useEffect(() => {
+    setShownFilter(filter)
+    return () => {
+      setShownFilter('all')
+    }
+  }, [filter, setShownFilter])
 }

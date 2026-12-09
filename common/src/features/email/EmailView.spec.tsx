@@ -11,6 +11,7 @@ import {
   makeFakeJmapServer,
   makeIdentity,
   makeMailbox,
+  FAKE_ACCOUNT_ID,
   type FakeEmail,
   type FakeJmapServer
 } from '@common/testing/fakeJmapServer'
@@ -32,7 +33,7 @@ import { listEmailsOneByOne } from '@common/testing/emailsOneByOne'
 import { EMAIL_FRAME_SANDBOX } from './EmailBodyFrame'
 import { EmailView } from './EmailView'
 import { NEEDS_ACTION } from './keywords'
-import { TRUSTED_SENDERS_STORAGE_KEY } from './trustedSenders'
+import { trustedSendersStorageKey } from './trustedSenders'
 
 const TRACKED_HTML =
   '<p>Newsletter</p><img src="https://tracker.example.com/open.gif" alt="">'
@@ -660,7 +661,9 @@ describe('EmailView', () => {
       )
       expect(
         JSON.parse(
-          window.localStorage.getItem(TRUSTED_SENDERS_STORAGE_KEY) ?? '[]'
+          window.localStorage.getItem(
+            trustedSendersStorageKey(FAKE_ACCOUNT_ID)
+          ) ?? '[]'
         )
       ).toEqual(['news@newsletter.example.org'])
       unmount()

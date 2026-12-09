@@ -430,3 +430,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), [#1295](https://github.com/Crash--/twake-mail-frontend/issues/1295)
 - Why: two crosses in the organize dialog, and the MOVE intent of Drive asks its caller to block its own close controls while it moves the files.
 - Scope: `FramedDialog`, `useDriveIntentDialog`, the Drive picker and move dialogs.
+
+## 2026-12-09, [Product] The trusted senders are those of one account, and go at sign-out
+
+- Decision: the senders whose remote content the user chose to always show are kept per account, under `twake-mail.remote-content.senders.<accountId>` (the JMAP account id, as the recent searches are), and forgotten at sign-out with the rest of the user's own data. The list stored before this scoping, under the key alone, is never read again and is removed then.
+- Decided by: [issue #1306](https://github.com/Crash--/twake-mail-frontend/issues/1306), from the security code review of 2026-12-09 (SEV-1, low)
+- Why: one list served every account of the browser, so a sender trusted in one account loaded its remote content, and revealed the previous user's correspondents, in another; the app states that sign-out wipes the user's own data and keeps only the preferences of the device.
+- Scope: `common/src/features/email/trustedSenders.ts`, `remoteContentPolicy.ts`, `EmailMessageBody.tsx`, `common/src/features/auth/localSession.ts`.

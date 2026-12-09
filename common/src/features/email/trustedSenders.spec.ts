@@ -2,6 +2,7 @@ import {
   isSameDomain,
   readTrustedSenders,
   TRUSTED_SENDERS_STORAGE_KEY,
+  trustedSendersStorageKey,
   trustSender
 } from './trustedSenders'
 
@@ -21,24 +22,42 @@ describe('trustedSenders', () => {
   it('remembers a trusted sender, whatever its case', () => {
     const storage = makeStorage()
 
-    trustSender(' Bob@Example.com ', storage)
-    trustSender('alice@example.com', storage)
+    trustSender('account-a', ' Bob@Example.com ', storage)
+    trustSender('account-a', 'alice@example.com', storage)
 
-    expect(readTrustedSenders(storage)).toEqual(
+    expect(readTrustedSenders('account-a', storage)).toEqual(
       new Set(['bob@example.com', 'alice@example.com'])
     )
   })
 
-  it('ignores a broken stored value', () => {
-    const storage = makeStorage({ [TRUSTED_SENDERS_STORAGE_KEY]: '{not json' })
+  it('keeps the list of each account apart', () => {
+    const storage = makeStorage()
 
-    expect(readTrustedSenders(storage)).toEqual(new Set())
+    trustSender('account-a', 'bob@example.com', storage)
+
+    expect(readTrustedSenders('account-b', storage)).toEqual(new Set())
+  })
+
+  it('ignores a broken stored value', () => {
+    const storage = makeStorage({
+      [trustedSendersStorageKey('account-a')]: '{not json'
+    })
+
+    expect(readTrustedSenders('account-a', storage)).toEqual(new Set())
+  })
+
+  it('ignores the unscoped list stored before the account scoping', () => {
+    const storage = makeStorage({
+      [TRUSTED_SENDERS_STORAGE_KEY]: JSON.stringify(['bob@example.com'])
+    })
+
+    expect(readTrustedSenders('account-a', storage)).toEqual(new Set())
   })
 
   it('works without storage', () => {
-    expect(readTrustedSenders(null)).toEqual(new Set())
+    expect(readTrustedSenders('account-a', null)).toEqual(new Set())
     expect(() => {
-      trustSender('bob@example.com', null)
+      trustSender('account-a', 'bob@example.com', null)
     }).not.toThrow()
   })
 })

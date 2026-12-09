@@ -4,6 +4,11 @@ import {
   resumeComposerStorage
 } from '@common/features/composer/composerStorage'
 import {
+  readTrustedSenders,
+  TRUSTED_SENDERS_STORAGE_KEY,
+  trustSender
+} from '@common/features/email/trustedSenders'
+import {
   addRecentSearch,
   readRecentSearches,
   readSortOrder,
@@ -107,6 +112,21 @@ describe('endLocalSession', () => {
 
     expect(readRecentSearches('a')).toEqual([])
     expect(readSortOrder()).toBe('oldest')
+  })
+
+  it('forgets the trusted senders of every account, and the unscoped list', () => {
+    trustSender('a', 'news@example.org')
+    trustSender('b', 'news@example.org')
+    window.localStorage.setItem(
+      TRUSTED_SENDERS_STORAGE_KEY,
+      JSON.stringify(['news@example.org'])
+    )
+
+    endLocalSession(makeSession(ANONYMOUS))
+
+    expect(readTrustedSenders('a')).toEqual(new Set())
+    expect(readTrustedSenders('b')).toEqual(new Set())
+    expect(window.localStorage.getItem(TRUSTED_SENDERS_STORAGE_KEY)).toBeNull()
   })
 
   it('forgets the mailbox shown: the next sign-in opens on the own one', () => {

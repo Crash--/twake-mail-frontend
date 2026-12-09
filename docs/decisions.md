@@ -438,6 +438,13 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Why: one key for the whole browser let a second account of the browser load, without asking, the remote content of the senders the first one trusted, and left the first user's correspondents readable after sign-out.
 - Scope: `common/src/features/email/trustedSenders.ts`, `remoteContentPolicy.ts`, `EmailMessageBody.tsx`, `forgetUserData` in `common/src/features/auth/localSession.ts`. Moving the list to the account's JMAP settings (#44) remains the long-term fix.
 
+## 2026-12-09, [UI] The composer of the intent CREATE io.cozy.mails is white
+
+- Decision: the page of the intent `CREATE io.cozy.mails` draws the composer on `background.paper` (white in the light scheme): its root is a twake-mui `Paper` (`square`, no elevation) filling the frame, instead of letting the grey `background.default` of the page show through. The message screens of the intents page keep the page background.
+- Decided by: Camille Moussu, 2026-12-09, while showing the composer in Twake Calendar and Twake Contacts.
+- Why: the composer shows in a white dialog of the app that asked for it, after the skeleton of `@linagora/twake-app-skeleton/mail`, now white as well ([linagora/twake-libs#105](https://github.com/linagora/twake-libs/pull/105)): a grey composer came in as a grey block in a white dialog.
+- Scope: desktop and mobile, `common/src/features/intents/ComposeIntentPage.tsx`.
+
 ## 2026-12-10, [Product] The AI options say what they send, and link to the privacy notice
 
 - Decision: in Settings > Preferences, the label categorisation and AI Scribe options say that the content of the emails (every incoming email for the categorisation, the text worked on for Scribe) is sent to the AI service of the organisation, in the eight locales. When the deployment sets `PRIVACY_NOTICE_URL` (http or https only; `config.privacyNoticeUrl` in the chart), both options link to it ("How your data is processed", new tab); unset, no link. A setting of the deployment: the privacy notice, and the AI provider it names, differ from one deployment to the next. The provider name and a notice at the first use of Scribe are left for when the `aibot` capability exposes the provider.

@@ -29,12 +29,11 @@ export type DrivePickerState =
       status: 'open'
       isReady: boolean
       /**
-       * The picker asked the dialog to show its close button (`showCross`,
-       * undone by `hideCross`). False by default: Drive has its own, in its
-       * header, which cancels the intent; the dialog shows its own only
-       * while the picker loads.
+       * The picker allows closing: false between its `hideCross` (busy, e.g.
+       * moving files) and its `showCross`. Drive draws its own close button,
+       * these messages never ask the dialog for one.
        */
-      showCloseButton: boolean
+      isClosable: boolean
     }
   | { status: 'failed' }
 
@@ -202,7 +201,7 @@ export function useDriveIntentDialog(
     startedRunRef.current = run
     const isCurrent = (): boolean => runRef.current === run
     const update =
-      (patch: { isReady?: boolean; showCloseButton?: boolean }) => (): void => {
+      (patch: { isReady?: boolean; isClosable?: boolean }) => (): void => {
         if (!isCurrent()) return
         setState(current =>
           current.status === 'open' ? { ...current, ...patch } : current
@@ -227,13 +226,13 @@ export function useDriveIntentDialog(
         // The dialog keeps it, Escape working, until the picker is ready
         focus: false,
         onReadyToUse: update({ isReady: true }),
-        onShowCross: update({ showCloseButton: true }),
-        onHideCross: update({ showCloseButton: false })
+        onShowCross: update({ isClosable: true }),
+        onHideCross: update({ isClosable: false })
       })
       stopRef.current = () => {
         started.stop()
       }
-      setState({ status: 'open', isReady: false, showCloseButton: false })
+      setState({ status: 'open', isReady: false, isClosable: true })
       const document = await started
       if (!isCurrent()) return
       close()

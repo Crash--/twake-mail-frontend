@@ -19,10 +19,12 @@ function startFrame(container: HTMLElement | null): void {
 function Harness({
   isReadyAtOnce,
   showCloseButton,
+  isClosable,
   fullScreen
 }: {
   isReadyAtOnce: boolean
   showCloseButton?: boolean
+  isClosable?: boolean
   fullScreen?: boolean
 }): ReactElement {
   const [isOpen, setIsOpen] = useState(false)
@@ -51,6 +53,7 @@ function Harness({
         closeLabel="Close"
         onClose={() => setIsOpen(false)}
         showCloseButton={showCloseButton}
+        isClosable={isClosable}
         fullScreen={fullScreen}
       />
     </>
@@ -114,6 +117,19 @@ describe('FramedDialog', () => {
       expect(screen.queryByRole('dialog')).toBe(null)
     })
     expect(opener).toHaveFocus()
+  })
+
+  it('does not close while the framed page forbids it', async () => {
+    renderDs(<Harness isReadyAtOnce={false} isClosable={false} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Pick files' }))
+    const dialog = screen.getByRole('dialog', { name: 'Twake Drive' })
+
+    expect(screen.queryByRole('button', { name: 'Close' })).toBe(null)
+    act(() => {
+      dialog.focus()
+    })
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: 'Twake Drive' })).toBeVisible()
   })
 
   it('keeps its close button above the frame in full window, once the page is ready', async () => {

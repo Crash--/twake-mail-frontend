@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { EmailBodyPart } from '@linagora/jmap-client-ts'
 
@@ -342,6 +342,50 @@ describe('AttachmentList, save to Drive', () => {
     expect(
       screen.getByRole('button', { name: 'See in Drive report.pdf' })
     ).toHaveFocus()
+  })
+
+  it('leaves the only close button to Drive while organizing, and closes only when Drive allows it', async () => {
+    renderList([REPORT])
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Save to my Drive report.pdf'
+      })
+    )
+    const upload = await frameOf('i1')
+    ready(upload, 'i1')
+    send(upload, {
+      type: 'intent-i1:done',
+      document: {
+        _id: 'file-1',
+        name: 'report.pdf',
+        dir_id: 'dir-mail',
+        size: '1044'
+      }
+    })
+    await expectToast('“report.pdf” saved to your Drive')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Organize' }))
+    const moveFrame = await frameOf('i2')
+    const dialog = await screen.findByTestId('drive-move-dialog')
+    ready(moveFrame, 'i2')
+    send(moveFrame, { type: 'intent-i2:readyToUse' })
+    send(moveFrame, { type: 'intent-i2:showCross' })
+    expect(within(dialog).queryByRole('button', { name: 'Close' })).toBe(null)
+
+    // Drive is moving the file
+    send(moveFrame, { type: 'intent-i2:hideCross' })
+    // The focus outside the frame, where Escape reaches Mail
+    act(() => {
+      within(dialog).getByRole('dialog').focus()
+    })
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: 'Twake Drive' })).toBeVisible()
+
+    send(moveFrame, { type: 'intent-i2:showCross' })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByTestId('drive-move-dialog')).toBe(null)
+    })
   })
 
   it('does not take a file of another size as saved', async () => {

@@ -178,7 +178,7 @@ test.describe('DRIVE Twake Drive picker', () => {
     await composer.close()
   })
   test(
-    'DRIVE-04 The picker fills a centred dialog at the size it asks for, within the screen (full screen on phones); it can ask for the close button of the dialog',
+    'DRIVE-04 The picker fills a centred dialog at the size it asks for, within the screen (full screen on phones); it says when the dialog may close',
     { tag: '@mobile' },
     async ({ page }) => {
       const mailbox = await new LoginPage(page).loginWithDex()
@@ -233,19 +233,19 @@ test.describe('DRIVE Twake Drive picker', () => {
         isPhone ? viewport.height : 480
       )
 
-      await picker
-        .getByRole('button', { name: 'Ask for the dialog close button' })
-        .click()
-      const close = dialog.getByRole('button', { name: 'Close', exact: true })
-      await expect(close).toBeVisible()
-      await picker
-        .getByRole('button', { name: 'Hide the dialog close button' })
-        .click()
-      await expect(close).toHaveCount(0)
-      await picker
-        .getByRole('button', { name: 'Ask for the dialog close button' })
-        .click()
-      await close.click()
+      // Drive draws its own cross: allowing to close adds none
+      await picker.getByRole('button', { name: 'Allow closing' }).click()
+      await expect(
+        dialog.getByRole('button', { name: 'Close', exact: true })
+      ).toHaveCount(0)
+      // Busy: Escape, outside the frame, leaves the dialog open
+      await picker.getByRole('button', { name: 'Forbid closing' }).click()
+      await dialog.focus()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeVisible()
+      await picker.getByRole('button', { name: 'Allow closing' }).click()
+      await dialog.focus()
+      await page.keyboard.press('Escape')
       await expect(dialog).toBeHidden()
       await expect(page.getByTestId('composer-drive-button')).toBeFocused()
     }

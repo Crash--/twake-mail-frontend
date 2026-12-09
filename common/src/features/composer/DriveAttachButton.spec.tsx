@@ -305,7 +305,7 @@ describe('DriveAttachButton', () => {
     expect(screen.queryByTestId('drive-picker-skeleton')).toBe(null)
   })
 
-  it('leaves the close button to Drive once it is ready, unless it asks for it', async () => {
+  it('leaves the close button to Drive once it is ready, and closes only when Drive allows it', async () => {
     renderButton()
     const frame = await openPicker()
     expect(screen.getByRole('button', { name: 'Close' })).toBeVisible()
@@ -314,10 +314,29 @@ describe('DriveAttachButton', () => {
     send(frame, { type: 'intent-i1:readyToUse' })
     expect(screen.queryByRole('button', { name: 'Close' })).toBe(null)
 
+    // showCross and hideCross say whether closing is allowed, not to draw a cross
     send(frame, { type: 'intent-i1:showCross' })
-    expect(screen.getByRole('button', { name: 'Close' })).toBeVisible()
-    send(frame, { type: 'intent-i1:hideCross' })
     expect(screen.queryByRole('button', { name: 'Close' })).toBe(null)
+    send(frame, { type: 'intent-i1:hideCross' })
+    // The focus outside the frame, where Escape reaches Mail
+    const dialog = screen.getByRole('dialog', { name: 'Twake Drive' })
+    act(() => {
+      dialog.focus()
+    })
+    await userEvent.keyboard('{Escape}')
+    expect(dialog).toBeVisible()
+    send(frame, { type: 'intent-i1:showCross' })
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Twake Drive' })).toBe(null)
+    })
+  })
+
+  it('sizes the box of the frame as the picker asks', async () => {
+    renderButton()
+    const frame = await openPicker()
+    send(frame, { type: 'intent-i1:ready' })
+    send(frame, { type: 'intent-i1:readyToUse' })
 
     send(frame, {
       type: 'intent-i1:resize',

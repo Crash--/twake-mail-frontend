@@ -31,6 +31,7 @@ import {
   sharedMailboxOwner,
   isTeamMailboxAddress,
   teamMailboxAddress,
+  withoutPartialTeamMailboxes,
   type MailboxNode
 } from './mailboxTree'
 
@@ -403,6 +404,62 @@ describe('the folders of a team mailbox', () => {
         })
       )
     ).toBe(true)
+  })
+
+  describe('withoutPartialTeamMailboxes', () => {
+    const personal = makeMailbox({ id: 'inbox', name: 'Inbox', role: 'inbox' })
+    const shared = makeMailbox({
+      id: 'abc',
+      name: 'abc',
+      namespace: 'Delegated[bob@example.com]'
+    })
+
+    it('keeps a team mailbox whose root and folders the user sees', () => {
+      const mailboxes = [personal, shared, ...folders]
+
+      expect(withoutPartialTeamMailboxes(mailboxes)).toBe(mailboxes)
+    })
+
+    it('hides the folders whose root the user cannot see', () => {
+      // Rights left on the folders once the user lost the root: James gives
+      // them without parent
+      const orphans = makeTeamMailboxes({
+        id: 'old',
+        address: 'old@example.com'
+      })
+        .filter(folder => folder.id !== 'old')
+        .map(folder => ({ ...folder, parentId: null }))
+
+      expect(
+        withoutPartialTeamMailboxes([personal, ...folders, ...orphans])
+      ).toEqual([personal, ...folders])
+    })
+
+    it('hides a root the user sees without any of its folders', () => {
+      // What an extra sender sees: Lookup and Post on the root alone
+      const root = makeTeamMailboxes({
+        id: 'sender',
+        address: 'sender@example.com'
+      }).filter(folder => folder.id === 'sender')
+
+      expect(
+        withoutPartialTeamMailboxes([personal, shared, ...root, ...folders])
+      ).toEqual([personal, shared, ...folders])
+    })
+
+    it('matches the root and the folders whatever the case of the address', () => {
+      const [root, ...rest] = makeTeamMailboxes({
+        id: 'Team',
+        address: 'Team@Example.com'
+      })
+      if (root === undefined) throw new Error('No root')
+      const mailboxes = [
+        { ...root, namespace: teamNamespace('team@example.com') },
+        ...rest
+      ]
+
+      expect(withoutPartialTeamMailboxes(mailboxes)).toBe(mailboxes)
+    })
   })
 
   it('knows the Trash and Drafts of the user or of a team mailbox', () => {

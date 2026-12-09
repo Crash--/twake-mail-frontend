@@ -416,3 +416,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, 2026-12-03, for a customer that names its team mailboxes after its units.
 - Why: a customer wording changes no behaviour, and a file of the deployment needs no build, no fork of the locales and no new setting per text. The merge lives in twake-i18n so that every Twake SPA offers the same file.
 - Scope: `common/src/i18n/I18nProvider.tsx`, `public/index.html`, `deploy/docker/nginx.conf`, `apps/private/Dockerfile`, `public/i18n-overrides.example.js`, `docs/deployment.md`, README; twake-i18n (linagora/cozy-libs).
+
+## 2026-12-09, [Product] The app hides the team mailboxes the user sees only part of
+
+- Decision: the folder list, the pickers, the search of folders and the links to a folder leave out a team mailbox unless the user sees both its root and at least one of its folders (`withoutPartialTeamMailboxes`, applied by `useMailboxes`). Folders whose root the user cannot see (James gives them without parent) and a root seen without any folder (an extra sender: Lookup and Post on the root) are hidden. Whether an identity writes as a team mailbox, which names the user in `Sender`, still looks at every mailbox (`useAllMailboxes`), so an extra sender keeps `Sender`.
+- Decided by: Benoit Tellier, 2026-12-09
+- Why: in production, users kept rights on the folders of team mailboxes after losing the root (tmail-backend fix: linagora/tmail-backend#3264); the sidebar showed them flat, three Inbox, three Trash… with nothing to tell whose. A root alone holds nothing to read.
+- Scope: desktop and mobile, every place that lists folders; the composer's `Sender` is unchanged.

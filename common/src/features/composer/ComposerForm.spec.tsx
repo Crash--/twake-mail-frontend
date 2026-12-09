@@ -550,6 +550,38 @@ describe('ComposerForm', () => {
         ])
       })
 
+      it('names an extra sender in Sender, though the folder list hides the team mailbox', async () => {
+        // An extra sender sees the root of the team mailbox alone
+        const { jmapServer } = renderComposer(
+          makeFakeJmapServer({
+            mailboxes: [
+              ...makeDefaultMailboxes(),
+              ...makeTeamMailboxes().filter(mailbox => mailbox.id === 'team')
+            ],
+            identities: [
+              makeIdentity({ id: 'identity-alice', mayDelete: false }),
+              makeIdentity({
+                id: 'identity-team',
+                name: 'Team',
+                email: 'team@example.com'
+              })
+            ]
+          })
+        )
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Extra' })
+        await chooseTeam(composer)
+
+        expect(
+          within(composer).getByRole('status', { name: 'Sent by' })
+        ).toHaveTextContent('Alice Martin <alice@example.com>')
+        const sent = await sendAndGet(composer, jmapServer)
+
+        expect(sent?.sender).toEqual([
+          { name: 'Alice Martin', email: 'alice@example.com' }
+        ])
+      })
+
       it('leaves Sender out when sent anonymously from "More"', async () => {
         const { jmapServer } = renderComposer(makeTeamServer())
         const composer = await openComposer()

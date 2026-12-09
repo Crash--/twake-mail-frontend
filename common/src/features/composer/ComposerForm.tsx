@@ -109,7 +109,10 @@ import {
   teamMailboxAddress
 } from '@common/features/mailbox/mailboxTree'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
-import { useMailboxes } from '@common/features/mailbox/useMailboxes'
+import {
+  useAllMailboxes,
+  useMailboxes
+} from '@common/features/mailbox/useMailboxes'
 import { useMarkUnsubscribed } from '@common/features/email/useMarkUnsubscribed'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
 import { openPaywall } from '@common/features/paywall/openPaywall'
@@ -426,9 +429,11 @@ function LoadedComposerForm({
     [mailboxes, identityEmail, ownMailboxIds]
   )
   // Sent as a team mailbox, the message names the user in Sender, unless
-  // they send it anonymously
+  // they send it anonymously. An extra sender sees only the root of the team
+  // mailbox, which the folder list hides: every mailbox is looked at.
+  const allMailboxes = useAllMailboxes().data ?? mailboxes
   const isTeamIdentity =
-    identityEmail !== null && isTeamMailboxAddress(mailboxes, identityEmail)
+    identityEmail !== null && isTeamMailboxAddress(allMailboxes, identityEmail)
   const sentById = useId()
   const isAnonymousByDefault = isSendingAnonymouslyAsTeam(
     useServerSettings().settings ?? {}

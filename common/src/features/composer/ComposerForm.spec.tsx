@@ -16,7 +16,7 @@ import {
 } from '@common/testing/fakeJmapServer'
 import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
 import { printHtmlDocument } from '@common/features/email/printDocument'
-import { TRUSTED_SENDERS_STORAGE_KEY } from '@common/features/email/trustedSenders'
+import { trustedSendersStorageKey } from '@common/features/email/trustedSenders'
 import { REMOTE_IMAGES_SETTING_KEY } from '@common/features/settings/serverSettings'
 import {
   FAKE_LINAGORA_CAPABILITIES,
@@ -2538,7 +2538,7 @@ describe('ComposerForm', () => {
 
     it('shows them for a trusted sender', async () => {
       window.localStorage.setItem(
-        TRUSTED_SENDERS_STORAGE_KEY,
+        trustedSendersStorageKey(FAKE_ACCOUNT_ID),
         JSON.stringify(['news@newsletter.example.org'])
       )
       renderComposer(serverWithSource('news@newsletter.example.org'))

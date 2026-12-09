@@ -1224,7 +1224,8 @@
       "delete": "Entfernen des Empfängers fehlgeschlagen.",
       "localCopy": "Ändern der lokalen Kopie der Weiterleitung fehlgeschlagen.",
       "load": "Die Weiterleitung konnte nicht geladen werden",
-      "ownAddress": "Sie können Ihre E-Mails nicht an Ihre eigene Adresse weiterleiten"
+      "ownAddress": "Sie können Ihre E-Mails nicht an Ihre eigene Adresse weiterleiten",
+      "alreadyAdded": "Diese Adresse ist bereits in der Empfängerliste"
     },
     "externalWarning": {
       "title": "Sie leiten E-Mails an eine andere Domain weiter.",

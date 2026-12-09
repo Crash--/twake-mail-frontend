@@ -1224,7 +1224,8 @@
       "delete": "No se pudo quitar el destinatario.",
       "localCopy": "No se pudo modificar la copia local del reenvío.",
       "load": "No se pudo cargar el reenvío",
-      "ownAddress": "No puede reenviar sus correos a su propia dirección"
+      "ownAddress": "No puede reenviar sus correos a su propia dirección",
+      "alreadyAdded": "Esta dirección ya está en la lista de destinatarios"
     },
     "externalWarning": {
       "title": "Está redirigiendo correos a otro dominio.",

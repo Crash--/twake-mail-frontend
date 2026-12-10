@@ -160,6 +160,13 @@
     "attachmentsMore": "Hiển thị +%{count}",
     "attachmentsHide": "Ẩn %{count}",
     "attachmentsTitle": "%{smart_count} tệp đính kèm (%{size})",
+    "chat": {
+      "shared": "Đã chia sẻ trong Chat",
+      "open": "Mở trong Chat",
+      "failed": "Không thể chia sẻ email trong Chat",
+      "frameTitle": "Twake Chat",
+      "loading": "Đang mở Twake Chat…"
+    },
     "drive": {
       "saveToDrive": "Lưu vào Drive của tôi",
       "saving": "Đang lưu vào Drive…",
@@ -764,6 +771,7 @@
       "unstar": "Gỡ sao",
       "label": "Thao tác với thư",
       "downloadAsEml": "Tải xuống email dưới dạng EML",
+      "discussInChat": "Thảo luận trong Chat",
       "editAsNew": "Soạn lại dưới dạng email mới",
       "print": "In"
     },

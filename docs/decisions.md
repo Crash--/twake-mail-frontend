@@ -437,3 +437,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: [#1306](https://github.com/Crash--/twake-mail-frontend/issues/1306)
 - Why: one key for the whole browser let a second account of the browser load, without asking, the remote content of the senders the first one trusted, and left the first user's correspondents readable after sign-out.
 - Scope: `common/src/features/email/trustedSenders.ts`, `remoteContentPolicy.ts`, `EmailMessageBody.tsx`, `forgetUserData` in `common/src/features/auth/localSession.ts`. Moving the list to the account's JMAP settings (#44) remains the long-term fix.
+
+## 2026-12-10, [Product] "Discuss in Chat" shares an open email to Twake Chat
+
+- Decision: the actions of an open email offer "Discuss in Chat" when the Workplace has Twake Chat (slug `chatng`). It starts the `SHARE` intent of `io.cozy.mails` in a dialog, with the subject, the sender, the date, an excerpt of at most 500 characters and a link back to the email; Chat lets the user pick a room or the direct chat with the sender. A toast says it with "Open in Chat". Mail sends no message itself.
+- Decided by: Clément Guyon (Twake Chat), Claude Code session, 2026-12-10
+- Why: a mail that calls for a discussion with colleagues moves to Chat in one step, with a way back to the email.
+- Scope: `common/src/features/chat/`, the email actions menu, the shared Workplace app check (`useWorkplaceApp`) and the intent dialog also used by Drive. Twake Chat serves the intent.

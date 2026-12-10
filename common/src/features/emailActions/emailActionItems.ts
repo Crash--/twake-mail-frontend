@@ -1,6 +1,7 @@
 import {
   type IconProps,
   Archive,
+  Chat,
   Download,
   Email,
   EmailNotification,
@@ -54,6 +55,7 @@ export type EmailActionId =
   | 'print'
   | 'download-eml'
   | 'edit-as-new'
+  | 'discuss-in-chat'
 
 export interface EmailActionItem {
   id: EmailActionId
@@ -161,6 +163,12 @@ const ITEMS: Record<EmailActionId, Omit<EmailActionItem, 'id'>> = {
     icon: EditOutlineIcon,
     isDestructive: false,
     group: 3
+  },
+  'discuss-in-chat': {
+    label: 'emailActions.menu.discussInChat',
+    icon: Chat,
+    isDestructive: false,
+    group: 3
   }
 }
 
@@ -174,7 +182,8 @@ export const SINGLE_EMAIL_ACTIONS: readonly EmailActionId[] = [
   'unsubscribe',
   'print',
   'download-eml',
-  'edit-as-new'
+  'edit-as-new',
+  'discuss-in-chat'
 ]
 
 /** What a restricted email does not offer (`docs/restricted-distribution.md`) */

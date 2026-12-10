@@ -11,6 +11,7 @@ import { useIsRestrictedEmail } from '@common/features/labels/restrictedDistribu
 import { useRunEmailAction } from '@common/features/emailActions/useRunEmailAction'
 import type { NewRuleLocationState } from '@common/features/rules/EmailRulesSettings'
 import { settingsSectionPath } from '@common/features/settings/sections'
+import { useChatSdk } from '@common/features/chat/useDiscussInChat'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
 import type { EmailDetail } from './queries'
@@ -92,10 +93,12 @@ export function useViewedEmailExtras(): (
   const { canUnsubscribe } = useUnsubscribe()
   const { session } = useJmapSession()
   const hasRules = LINAGORA_CAPABILITIES.filter in session.capabilities
+  const hasChat = useChatSdk() !== null
   return email =>
     viewedEmailExtras(email, {
       canUnsubscribe: canUnsubscribe(email),
-      canCreateRule: hasRules && (email.from?.length ?? 0) > 0
+      canCreateRule: hasRules && (email.from?.length ?? 0) > 0,
+      canDiscussInChat: hasChat
     })
 }
 
@@ -103,14 +106,21 @@ export function viewedEmailExtras(
   email: Pick<EmailDetail, 'blobId'>,
   {
     canUnsubscribe,
-    canCreateRule
-  }: { canUnsubscribe: boolean; canCreateRule: boolean }
+    canCreateRule,
+    canDiscussInChat = false
+  }: {
+    canUnsubscribe: boolean
+    canCreateRule: boolean
+    /** Twake Chat is on the Workplace of the user */
+    canDiscussInChat?: boolean
+  }
 ): EmailActionId[] {
   return [
     ...(canCreateRule ? (['create-rule'] as const) : []),
     ...(canUnsubscribe ? (['unsubscribe'] as const) : []),
     'print',
     ...(email.blobId ? (['download-eml'] as const) : []),
-    'edit-as-new'
+    'edit-as-new',
+    ...(canDiscussInChat ? (['discuss-in-chat'] as const) : [])
   ]
 }

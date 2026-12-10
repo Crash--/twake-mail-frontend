@@ -42,7 +42,8 @@ const ITEM_RIGHTS: Record<EmailActionId, EmailRight | null> = {
   'create-rule': null,
   print: null,
   'download-eml': null,
-  'edit-as-new': null
+  'edit-as-new': null,
+  'discuss-in-chat': null
 }
 
 /** The right an action needs on the folders of the emails */

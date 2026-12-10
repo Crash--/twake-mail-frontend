@@ -97,6 +97,14 @@ notes = json.load(sys.stdin).get("notes") or {}
 print("ok" if all(str(notes.get(lang, "")).startswith("- ") for lang in ("en", "fr")) else "missing")
 ' 2>/dev/null || echo invalid)" 'ok'
 expect '/version.json is never cached' "$(header /version.json Cache-Control)" 'no-store*'
+expect '/missing.js is still a 404' \
+  "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/missing.js")" '404'
+expect '/i18n-overrides.js, not mounted, is an empty script' \
+  "$(curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$BASE/i18n-overrides.js")" \
+  '200 application/javascript* 0'
+expect '/i18n-overrides.js is never cached' "$(header /i18n-overrides.js Cache-Control)" 'no-store*'
+expect '/i18n-overrides.js has the security headers' \
+  "$(header /i18n-overrides.js X-Content-Type-Options)" 'nosniff'
 for scheme in light dark; do
   expect "the $scheme image of release-notes/ is served" \
     "$(header "/release-notes/whats-new-$scheme.png" Content-Type)" 'image/png'

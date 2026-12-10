@@ -412,7 +412,7 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 
 ## 2026-12-03, [Product] A deployment can replace texts of the product
 
-- Decision: the app loads an optional `i18n-overrides.js`, served next to `.env.js`, that sets `var I18N_OVERRIDES = { <lang>: { '<dotted key>': '<text>' } }`, and hands it to the `overrides` option of twake-i18n's `I18n`: each text replaces the text at that key of `common/src/locales/<lang>.json` for that language, a value that is not a string is left out with a console warning. Without the file, the product texts show. nginx serves it uncached, like `.env.js`. The product keeps one wording (« Boîtes d'équipe »); a customer's own wording (« Boîtes d'unité ») is a file of its deployment, not a key of the product. Same file as Twake Calendar.
+- Decision: the app loads an optional `i18n-overrides.js`, served next to `.env.js`, that sets `var I18N_OVERRIDES = { <lang>: { '<dotted key>': '<text>' } }`, and hands it to the `overrides` option of twake-i18n's `I18n`: each text replaces the text at that key of `common/src/locales/<lang>.json` for that language, a value that is not a string is left out with a console warning. Without the file, the product texts show. nginx serves it uncached, like `.env.js`, and answers an empty script (`200`) when the deployment has none, so that the browser logs no error (#1302). The product keeps one wording (« Boîtes d'équipe »); a customer's own wording (« Boîtes d'unité ») is a file of its deployment, not a key of the product. Same file as Twake Calendar.
 - Decided by: Benoit Tellier, 2026-12-03, for a customer that names its team mailboxes after its units.
 - Why: a customer wording changes no behaviour, and a file of the deployment needs no build, no fork of the locales and no new setting per text. The merge lives in twake-i18n so that every Twake SPA offers the same file.
 - Scope: `common/src/i18n/I18nProvider.tsx`, `public/index.html`, `deploy/docker/nginx.conf`, `apps/private/Dockerfile`, `public/i18n-overrides.example.js`, `docs/deployment.md`, README; twake-i18n (linagora/cozy-libs).
@@ -431,9 +431,9 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Why: two crosses in the organize dialog, and the MOVE intent of Drive asks its caller to block its own close controls while it moves the files.
 - Scope: `FramedDialog`, `useDriveIntentDialog`, the Drive picker and move dialogs.
 
-## 2026-12-09, [Product] The trusted senders are those of one account, and go at sign-out
+## 2026-12-09, [Security] The trusted senders are kept per account and forgotten at sign-out
 
-- Decision: the senders whose remote content the user chose to always show are kept per account, under `twake-mail.remote-content.senders.<accountId>` (the JMAP account id, as the recent searches are), and forgotten at sign-out with the rest of the user's own data. The list stored before this scoping, under the key alone, is never read again and is removed then.
-- Decided by: [issue #1306](https://github.com/Crash--/twake-mail-frontend/issues/1306), from the security code review of 2026-12-09 (SEV-1, low)
-- Why: one list served every account of the browser, so a sender trusted in one account loaded its remote content, and revealed the previous user's correspondents, in another; the app states that sign-out wipes the user's own data and keeps only the preferences of the device.
-- Scope: `common/src/features/email/trustedSenders.ts`, `remoteContentPolicy.ts`, `EmailMessageBody.tsx`, `common/src/features/auth/localSession.ts`.
+- Decision: the senders whose remote content always shows ("Always show remote content from this sender") are kept in the browser under one key per JMAP account (`twake-mail.remote-content.senders.<accountId>`), and the end of the session removes them for every account, with the list kept before under the single unscoped key (not migrated: whose it was is unknown). The device preferences still stay.
+- Decided by: [#1306](https://github.com/Crash--/twake-mail-frontend/issues/1306)
+- Why: one key for the whole browser let a second account of the browser load, without asking, the remote content of the senders the first one trusted, and left the first user's correspondents readable after sign-out.
+- Scope: `common/src/features/email/trustedSenders.ts`, `remoteContentPolicy.ts`, `EmailMessageBody.tsx`, `forgetUserData` in `common/src/features/auth/localSession.ts`. Moving the list to the account's JMAP settings (#44) remains the long-term fix.

@@ -4,9 +4,9 @@ import { useCallback, useSyncExternalStore } from 'react'
  * Senders whose remote content (images, backgrounds, fonts) the user chose
  * to always show, kept in this browser for one account: the choice is the
  * user's, about its correspondents, so it never leaves the account it was
- * made in. The list stored before the account scoping, under the key alone,
- * is never read again (it cannot be given to an account without handing it
- * to the others).
+ * made in, and it is forgotten when the session ends. The list stored
+ * before the account scoping, under the key alone, is never read again (it
+ * cannot be given to an account without handing it to the others).
  *
  * TODO: keep them in the Linagora JMAP settings (`Settings/set`), so that
  * they follow the user on every device.
@@ -91,9 +91,9 @@ export function trustSender(
 function subscribe(accountId: string, listener: () => void): () => void {
   listeners.add(listener)
   const key = trustedSendersStorageKey(accountId)
-  // Another tab trusted a sender in this account
+  // Another tab trusted a sender in this account, or forgot them all
   const handleStorage = (event: StorageEvent): void => {
-    if (event.key === key) listener()
+    if (event.key === null || event.key === key) listener()
   }
   window.addEventListener('storage', handleStorage)
   return () => {
@@ -149,6 +149,13 @@ function getClearableStorage(): ClearableStorage | null {
   }
 }
 
+function isTrustedSendersKey(key: string | null): key is string {
+  return (
+    key === TRUSTED_SENDERS_STORAGE_KEY ||
+    (key?.startsWith(`${TRUSTED_SENDERS_STORAGE_KEY}.`) ?? false)
+  )
+}
+
 /**
  * Forgets the trusted senders of every account, when the session ends:
  * they are the user's choice about its correspondents, not a preference of
@@ -163,13 +170,16 @@ export function clearTrustedSenders(
     const keys: string[] = []
     for (let index = 0; index < storage.length; index += 1) {
       const key = storage.key(index)
-      if (key?.startsWith(TRUSTED_SENDERS_STORAGE_KEY)) keys.push(key)
+      if (isTrustedSendersKey(key)) keys.push(key)
     }
     keys.forEach(key => storage.removeItem(key))
     cache.clear()
   } catch (error: unknown) {
     console.warn('[email] Cannot forget the trusted senders', error)
   }
+  listeners.forEach(listener => {
+    listener()
+  })
 }
 
 function domainOf(address: string): string | null {

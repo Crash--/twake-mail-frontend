@@ -1224,7 +1224,8 @@
       "delete": "Rimozione del destinatario non riuscita.",
       "localCopy": "Modifica della copia locale dell'inoltro non riuscita.",
       "load": "Impossibile caricare l'inoltro",
-      "ownAddress": "Non puoi inoltrare le tue email al tuo stesso indirizzo"
+      "ownAddress": "Non puoi inoltrare le tue email al tuo stesso indirizzo",
+      "alreadyAdded": "Questo indirizzo è già nell'elenco dei destinatari"
     },
     "externalWarning": {
       "title": "Stai reindirizzando le email a un altro dominio.",

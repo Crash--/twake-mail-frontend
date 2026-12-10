@@ -5,13 +5,13 @@ import { Route } from 'react-router'
 import { LINAGORA_CAPABILITIES } from '@linagora/jmap-client-ts/linagora'
 
 import {
+  FAKE_ACCOUNT_ID,
   makeBodyPart,
   makeEmail,
   makeEmailWithBody,
   makeFakeJmapServer,
   makeIdentity,
   makeMailbox,
-  FAKE_ACCOUNT_ID,
   type FakeEmail,
   type FakeJmapServer
 } from '@common/testing/fakeJmapServer'

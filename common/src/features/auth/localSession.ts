@@ -23,18 +23,17 @@ type LocalSession = Pick<AuthServiceBase, 'clearLocalSession' | 'getState'>
 /**
  * The composers kept in the browser (`features/composer/composerStorage.ts`)
  * go when the session ends, as tmail-flutter does (ADR 0112), and so do
- * the identity form kept for a reload, the recent searches, the mailbox
- * shown (a delegated one: the next sign-in opens on the user's own) and the
- * senders whose remote content the user trusted (they are about the user's
- * correspondents, and the next account must not inherit them). The
- * preferences of the device (theme, focus indicator, sort order) stay.
+ * the identity form kept for a reload, the recent searches, the
+ * senders whose remote content always shows and the mailbox shown (a
+ * delegated one: the next sign-in opens on the user's own). The preferences of the device (theme, focus indicator, sort
+ * order) stay.
  */
 function forgetUserData(): void {
   void clearComposerStorage()
   clearIdentityFormStorage()
   clearRecentSearches()
-  clearMailboxViews()
   clearTrustedSenders()
+  clearMailboxViews()
 }
 
 function openChannel(): BroadcastChannel | null {

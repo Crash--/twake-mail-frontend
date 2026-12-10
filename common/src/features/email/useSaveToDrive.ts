@@ -157,7 +157,7 @@ export function useSaveToDrive(
           defaultDirId: first.dirId,
           // A move to a shared drive may give the file a new id
           tabs: ['drive'],
-          theme: { type: colorScheme },
+          theme: { type: colorScheme === 'dark' ? 'dark' : 'light' },
           confirmLabel: t('email.drive.saveTo')
         },
         onDocument: document => {

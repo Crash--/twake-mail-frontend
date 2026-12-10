@@ -1224,7 +1224,8 @@
       "delete": "Échec de la suppression du destinataire.",
       "localCopy": "Échec de l'activation de la copie locale lors d'un transfert.",
       "load": "Le transfert n'a pas pu être chargé",
-      "ownAddress": "Vous ne pouvez pas transférer vos e-mails vers votre propre adresse"
+      "ownAddress": "Vous ne pouvez pas transférer vos e-mails vers votre propre adresse",
+      "alreadyAdded": "Cette adresse est déjà dans la liste des destinataires"
     },
     "externalWarning": {
       "title": "Vous redirigez les e-mails vers un autre nom de domaine.",

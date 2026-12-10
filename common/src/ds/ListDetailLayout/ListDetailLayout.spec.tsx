@@ -12,9 +12,13 @@ import {
   SplitOnDesktop
 } from './ListDetailLayout'
 import {
+  maxSplitListHeight,
   maxSplitListWidth,
+  MIN_SPLIT_ITEM_HEIGHT,
   MIN_SPLIT_ITEM_WIDTH,
-  MIN_SPLIT_LIST_WIDTH
+  MIN_SPLIT_LIST_HEIGHT,
+  MIN_SPLIT_LIST_WIDTH,
+  SPLIT_LIST_HEIGHT
 } from './SplitListPane'
 
 function Mailbox({ initiallyOpen }: { initiallyOpen: boolean }): ReactElement {
@@ -73,7 +77,7 @@ function SwitchableMailbox(): ReactElement {
       >
         Split
       </button>
-      <SplitOnDesktop isEnabled={isSplit}>
+      <SplitOnDesktop position={isSplit ? 'beside' : null}>
         <Mailbox initiallyOpen />
       </SplitOnDesktop>
     </>
@@ -158,7 +162,7 @@ describe('ListDetailLayout', () => {
       mockViewport({ width: 1440 })
 
       renderDs(
-        <SplitOnDesktop isEnabled>
+        <SplitOnDesktop position="beside">
           <Mailbox initiallyOpen />
         </SplitOnDesktop>
       )
@@ -174,7 +178,7 @@ describe('ListDetailLayout', () => {
       mockViewport({ width: 1440 })
 
       renderDs(
-        <SplitOnDesktop isEnabled>
+        <SplitOnDesktop position="beside">
           <Mailbox initiallyOpen={false} />
         </SplitOnDesktop>
       )
@@ -185,7 +189,7 @@ describe('ListDetailLayout', () => {
     it('gives the focus back to the list when the item closes', async () => {
       mockViewport({ width: 1440 })
       renderDs(
-        <SplitOnDesktop isEnabled>
+        <SplitOnDesktop position="beside">
           <Mailbox initiallyOpen={false} />
         </SplitOnDesktop>
       )
@@ -217,7 +221,7 @@ describe('ListDetailLayout', () => {
 
       renderDs(
         <WithoutTablets>
-          <SplitOnDesktop isEnabled>
+          <SplitOnDesktop position="beside">
             <Mailbox initiallyOpen />
           </SplitOnDesktop>
         </WithoutTablets>
@@ -231,12 +235,104 @@ describe('ListDetailLayout', () => {
       mockViewport({ width })
 
       renderDs(
-        <SplitOnDesktop isEnabled>
+        <SplitOnDesktop position="beside">
           <Mailbox initiallyOpen />
         </SplitOnDesktop>
       )
 
       expect(screen.queryByRole('button', { name: 'Hello Alice' })).toBe(null)
+    })
+  })
+
+  describe('with the item below the list on desktops', () => {
+    it('shows the open item under the list on a desktop', () => {
+      mockViewport({ width: 1440 })
+
+      renderDs(
+        <SplitOnDesktop position="below">
+          <Mailbox initiallyOpen />
+        </SplitOnDesktop>
+      )
+
+      const list = screen.getByRole('button', {
+        name: 'Hello Alice'
+      }).parentElement
+      expect(list).toHaveStyle({ height: `${SPLIT_LIST_HEIGHT}px` })
+      expect(list?.parentElement).toHaveClass('u-flex-column')
+      expect(screen.getByRole('button', { name: 'Back' })).toBeVisible()
+    })
+
+    it('fills the room under the list with the placeholder', () => {
+      mockViewport({ width: 1440 })
+
+      renderDs(
+        <SplitOnDesktop position="below">
+          <Mailbox initiallyOpen={false} />
+        </SplitOnDesktop>
+      )
+
+      expect(screen.getByText('No email selected')).toBeVisible()
+    })
+
+    it('keeps the item beside the list on a large tablet', () => {
+      mockViewport({ width: 1024 })
+
+      renderDs(
+        <SplitOnDesktop position="below">
+          <Mailbox initiallyOpen />
+        </SplitOnDesktop>
+      )
+
+      const list = screen.getByRole('button', {
+        name: 'Hello Alice'
+      }).parentElement
+      expect(list?.parentElement).not.toHaveClass('u-flex-column')
+    })
+
+    it.each([390, 820])('keeps one at a time on a %i px screen', width => {
+      mockViewport({ width })
+
+      renderDs(
+        <SplitOnDesktop position="below">
+          <Mailbox initiallyOpen />
+        </SplitOnDesktop>
+      )
+
+      expect(screen.queryByRole('button', { name: 'Hello Alice' })).toBe(null)
+    })
+
+    it('is as tall as chosen, and resized with the separator', async () => {
+      mockViewport({ width: 1440 })
+      const handleResizeHeight = jest.fn()
+      renderDs(
+        <SplitOnDesktop position="below">
+          <ResizableList
+            width={420}
+            height={300}
+            label="Resize"
+            onResize={jest.fn()}
+            onResizeHeight={handleResizeHeight}
+          >
+            <Mailbox initiallyOpen />
+          </ResizableList>
+        </SplitOnDesktop>
+      )
+      const list = screen.getByRole('button', {
+        name: 'Hello Alice'
+      }).parentElement
+      expect(list).toHaveStyle({ height: '300px' })
+      const separator = screen.getByRole('separator', { name: 'Resize' })
+      expect(separator).toHaveAttribute('aria-orientation', 'horizontal')
+
+      separator.focus()
+      await userEvent.keyboard('{ArrowDown}')
+
+      expect(handleResizeHeight).toHaveBeenCalledWith(316)
+    })
+
+    it('leaves the item its shortest height', () => {
+      expect(maxSplitListHeight(800)).toBe(800 - MIN_SPLIT_ITEM_HEIGHT)
+      expect(maxSplitListHeight(300)).toBe(MIN_SPLIT_LIST_HEIGHT)
     })
   })
 

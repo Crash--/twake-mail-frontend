@@ -2,7 +2,6 @@ import {
   Assistant,
   BugReport,
   CloudPlusOutlined,
-  DeviceLaptop,
   Discuss,
   Eye,
   FlagOutlined,
@@ -16,6 +15,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { LINAGORA_CAPABILITIES } from '@linagora/jmap-client-ts/linagora'
 import { useState, type ReactElement } from 'react'
 
+import {
+  ListDetailPreview,
+  type ListDetailPreviewLayout
+} from '@/ds/ListDetailPreview/ListDetailPreview'
 import { LabelImportantOutlineIcon } from '@/ds/SettingsIcons/SettingsIcons'
 import {
   SettingsChoiceOption,
@@ -56,7 +59,11 @@ import {
 } from './serverSettings'
 import { useDriveAttachmentPreference } from './driveAttachmentPreference'
 import { useSpamReportPreference } from './spamReportPreference'
-import { useSplitViewPreference } from './splitViewPreference'
+import {
+  READING_PANE_POSITIONS,
+  type ReadingPanePosition,
+  useReadingPanePreference
+} from './readingPanePreference'
 import {
   THEME_PREFERENCES,
   THEME_SETTING_KEY,
@@ -64,6 +71,21 @@ import {
   useThemePreference
 } from './themePreference'
 import { useThreadPreference } from './threadPreference'
+
+const READING_PANE_LABELS: Record<ReadingPanePosition, TranslationKey> = {
+  none: 'settings.preferences.readingPaneNone',
+  right: 'settings.preferences.readingPaneRight',
+  below: 'settings.preferences.readingPaneBelow'
+}
+
+const READING_PANE_PREVIEWS: Record<
+  ReadingPanePosition,
+  ListDetailPreviewLayout
+> = {
+  none: 'single',
+  right: 'beside',
+  below: 'below'
+}
 
 const THEME_LABELS: Record<ThemePreference, TranslationKey> = {
   light: 'settings.preferences.themeLight',
@@ -81,13 +103,13 @@ export interface PreferencesSettingsProps {
  * shown without asking (not in tmail-flutter) and the error reports
  * (settings of the account on the server, when it keeps them; the reports
  * only when error reporting is configured), the conversation view, the
- * list beside the open email on desktops (not in tmail-flutter), the
  * spam report, the AI assistant, the labels and the Drive button of the
  * composer (kept in this browser), and, with the AI capability, the label
  * categorisation (setting of the account). Then the accessibility mode
  * (kept in this browser, not in tmail-flutter). First of all, the theme
  * (`appearance.theme` of the account, not in tmail-flutter), when the
- * server lets it change. The switches are grouped as the Figma's
+ * server lets it change, then the reading pane of desktops (kept in this
+ * browser, not in tmail-flutter, as Gmail and Outlook). The switches are grouped as the Figma's
  * Preferences: privacy, inbox, smart features, writing, accessibility.
  */
 export function PreferencesSettings({
@@ -99,7 +121,7 @@ export function PreferencesSettings({
   const { accountId, session } = useJmapSession()
   const { notify } = useNotify()
   const threadPreference = useThreadPreference()
-  const splitView = useSplitViewPreference()
+  const readingPane = useReadingPanePreference()
   const spamReport = useSpamReportPreference()
   const driveAttachment = useDriveAttachmentPreference()
   const accessibility = useAccessibilityPreference()
@@ -191,6 +213,18 @@ export function PreferencesSettings({
           data-testid="theme-setting"
         />
       ) : null}
+      <SettingsChoiceOption
+        title={t('settings.preferences.readingPane')}
+        description={t('settings.preferences.readingPaneDescription')}
+        value={readingPane.position}
+        choices={READING_PANE_POSITIONS.map(value => ({
+          value,
+          label: t(READING_PANE_LABELS[value]),
+          preview: <ListDetailPreview layout={READING_PANE_PREVIEWS[value]} />
+        }))}
+        onChange={readingPane.setPosition}
+        data-testid="reading-pane-setting"
+      />
       {hasReadReceipts || hasRemoteImages || hasErrorReporting ? (
         <SettingsOptionGroup title={t('settings.preferences.groups.privacy')}>
           {hasReadReceipts && settings !== null ? (
@@ -265,14 +299,6 @@ export function PreferencesSettings({
           onChange={threadPreference.setEnabled}
           icon={Discuss}
           data-testid="thread-setting-toggle"
-        />
-        <PreferenceOption
-          description={t('settings.preferences.splitViewDescription')}
-          toggleLabel={t('settings.preferences.splitViewToggle')}
-          isChecked={splitView.isEnabled}
-          onChange={splitView.setEnabled}
-          icon={DeviceLaptop}
-          data-testid="split-view-setting-toggle"
         />
         {hasLabels ? (
           <PreferenceOption

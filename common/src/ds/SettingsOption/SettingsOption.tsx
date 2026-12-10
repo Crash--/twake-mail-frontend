@@ -312,11 +312,49 @@ const CHOICE_SX = {
   '& .MuiRadio-root': { p: '2px' }
 } as const
 
+// Two choices side by side, as Twake Chat's Appearance (`OptionCards`): one
+// column on a phone
+const CARDS_SX = {
+  display: 'grid',
+  columnGap: 2,
+  rowGap: 3,
+  gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+  maxWidth: 628,
+  alignItems: 'start'
+} as const
+
+// The whole choice is the label of its radio: a click on its drawing
+// chooses it too
+const CARD_SX = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 1,
+  minWidth: 0,
+  cursor: 'pointer',
+  '&[data-disabled="true"]': { cursor: 'default', opacity: 0.6 }
+} as const
+
+const CARD_HEAD_SX = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 1,
+  typography: 'body1',
+  color: 'text.primary',
+  '& .MuiRadio-root': { p: '2px' }
+} as const
+
+export interface SettingsChoice<Value extends string> {
+  value: Value
+  label: string
+  /** A drawing of the choice: with one, the choices show as cards */
+  preview?: ReactNode
+}
+
 export interface SettingsChoiceOptionProps<Value extends string> {
   title: string
   description: string
   value: Value
-  choices: readonly { value: Value; label: string }[]
+  choices: readonly SettingsChoice<Value>[]
   isDisabled?: boolean
   onChange: (value: Value) => void
   /** On the group of choices; each radio takes `<id>-<value>` */
@@ -326,7 +364,9 @@ export interface SettingsChoiceOptionProps<Value extends string> {
 /**
  * An option of the settings with a choice among a few values: its title
  * (an `h2`), what it does, then one radio per value, as `SettingsOption`
- * with its switch. The group is named by the title and described by the text
+ * with its switch. The group is named by the title and described by the
+ * text. When the choices have a `preview`, each is a card (its radio, its
+ * label, then its drawing), side by side, as Twake Chat's Appearance
  */
 export function SettingsChoiceOption<Value extends string>({
   title,
@@ -344,6 +384,20 @@ export function SettingsChoiceOption<Value extends string>({
     const picked = choices.find(choice => choice.value === event.target.value)
     if (picked !== undefined) onChange(picked.value)
   }
+  const hasPreviews = choices.some(choice => choice.preview !== undefined)
+  const radioFor = (choice: SettingsChoice<Value>): ReactElement => (
+    <Radio
+      value={choice.value}
+      disabled={isDisabled}
+      disableRipple
+      slotProps={{
+        input: {
+          'data-testid':
+            testId === undefined ? undefined : `${testId}-${choice.value}`
+        } as Record<string, string | undefined>
+      }}
+    />
+  )
 
   return (
     <Box component="section" aria-labelledby={titleId} sx={SECTION_SX}>
@@ -358,31 +412,34 @@ export function SettingsChoiceOption<Value extends string>({
         onChange={handleChange}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        sx={CHOICES_SX}
+        sx={hasPreviews ? CARDS_SX : CHOICES_SX}
         data-testid={testId}
       >
-        {choices.map(choice => (
-          <FormControlLabel
-            key={choice.value}
-            value={choice.value}
-            label={choice.label}
-            disabled={isDisabled}
-            sx={CHOICE_SX}
-            control={
-              <Radio
-                disableRipple
-                slotProps={{
-                  input: {
-                    'data-testid':
-                      testId === undefined
-                        ? undefined
-                        : `${testId}-${choice.value}`
-                  } as Record<string, string | undefined>
-                }}
-              />
-            }
-          />
-        ))}
+        {choices.map(choice =>
+          hasPreviews ? (
+            <Box
+              key={choice.value}
+              component="label"
+              data-disabled={isDisabled}
+              sx={CARD_SX}
+            >
+              <Box component="span" sx={CARD_HEAD_SX}>
+                {radioFor(choice)}
+                {choice.label}
+              </Box>
+              {choice.preview}
+            </Box>
+          ) : (
+            <FormControlLabel
+              key={choice.value}
+              value={choice.value}
+              label={choice.label}
+              disabled={isDisabled}
+              sx={CHOICE_SX}
+              control={radioFor(choice)}
+            />
+          )
+        )}
       </RadioGroup>
     </Box>
   )

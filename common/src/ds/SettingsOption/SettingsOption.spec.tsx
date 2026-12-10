@@ -8,6 +8,7 @@ import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
 import { renderDs } from '@/ds/testing/renderDs'
 
 import {
+  SettingsChoiceOption,
   SettingsOption,
   SettingsOptionGroup,
   SettingsSwitchRow
@@ -128,5 +129,53 @@ describe('SettingsOption', () => {
     expect(toggle).toHaveAccessibleDescription('Store forwarded emails')
     await userEvent.click(toggle)
     expect(onChange).toHaveBeenCalledWith(false)
+  })
+})
+
+describe('SettingsChoiceOption', () => {
+  const choices = [
+    { value: 'left', label: 'Left', preview: <p>Drawing of left</p> },
+    { value: 'right', label: 'Right', preview: <p>Drawing of right</p> }
+  ] as const
+
+  it('shows each choice as a card with its drawing, a click on the card choosing it', async () => {
+    const onChange = jest.fn()
+    renderDs(
+      <SettingsChoiceOption
+        title="Side"
+        description="Where it goes"
+        value="left"
+        choices={choices}
+        onChange={onChange}
+        data-testid="side"
+      />
+    )
+
+    const group = screen.getByRole('radiogroup', { name: 'Side' })
+    expect(group).toHaveAccessibleDescription('Where it goes')
+    expect(screen.getByRole('radio', { name: /Left/ })).toBeChecked()
+    expect(screen.getByTestId('side-right')).not.toBeChecked()
+
+    await userEvent.click(screen.getByText('Drawing of right'))
+
+    expect(onChange).toHaveBeenCalledWith('right')
+  })
+
+  it('lists plain radios without drawings', () => {
+    renderDs(
+      <SettingsChoiceOption
+        title="Side"
+        description="Where it goes"
+        value="left"
+        choices={[
+          { value: 'left', label: 'Left' },
+          { value: 'right', label: 'Right' }
+        ]}
+        onChange={jest.fn()}
+      />
+    )
+
+    expect(screen.getByRole('radio', { name: 'Right' })).not.toBeChecked()
+    expect(screen.queryByText('Drawing of right')).toBe(null)
   })
 })

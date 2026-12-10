@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { LoginPage } from '../pages'
+import { LoginPage, type MailboxPage } from '../pages'
 import { expectNoA11yViolations } from '../support/a11y'
 import { expect, test } from '../support/fixtures'
 
@@ -16,6 +16,20 @@ async function expectNoHorizontalScroll(page: Page): Promise<void> {
     }
   })
   expect(overflow).toEqual({ page: 0, main: 0 })
+}
+
+/** Settings > Preferences > Reading pane, then back to the mail */
+async function setReadingPane(
+  page: Page,
+  mailbox: MailboxPage,
+  position: 'none' | 'right' | 'below'
+): Promise<void> {
+  const settings = await mailbox.openSettings()
+  await settings.open('preferences')
+  const choice = page.getByTestId(`reading-pane-setting-${position}`)
+  await choice.click()
+  await expect(choice).toBeChecked()
+  await settings.backToMail()
 }
 
 const LONG_SUBJECT =
@@ -332,7 +346,7 @@ test.describe('RESP responsive layout', () => {
   test.describe('on a desktop', () => {
     test.use({ viewport: { width: 1440, height: 789 } })
 
-    test('RESP-10 with the split view preference, the list stays beside the email being read, and goes away again without a reload', { tag: '@desktop-only' }, async ({
+    test('RESP-10 on the right of the inbox, the list stays beside the email being read, and goes away again without a reload', { tag: '@desktop-only' }, async ({
       page,
       user,
       jmap
@@ -342,23 +356,13 @@ test.describe('RESP responsive layout', () => {
       await jmap.sendEmail({ to: user.email, subject: 'second', text: 'two' })
       await jmap.waitForEmail({ subject: 'second' })
       const mailbox = await new LoginPage(page).loginAs(user)
-      const toggle = page
-        .getByTestId('split-view-setting-toggle')
-        .getByRole('switch')
-      const setSplitView = async (isEnabled: boolean): Promise<void> => {
-        const settings = await mailbox.openSettings()
-        await settings.open('preferences')
-        await toggle.setChecked(isEnabled)
-        await expect(toggle).toBeChecked({ checked: isEnabled })
-        await settings.backToMail()
-      }
 
-      // Off by default: the email takes the place of the list
+      // No reading pane by default: the email takes the place of the list
       let email = await mailbox.openEmail('first')
       await expect(mailbox.emailRow('second')).toBeHidden()
       await email.back()
 
-      await setSplitView(true)
+      await setReadingPane(page, mailbox, 'right')
       await expect(page.getByTestId('email-view-empty')).toBeVisible()
       email = await mailbox.openEmail('first')
       await expect(mailbox.emailRow('second')).toBeVisible()
@@ -375,9 +379,45 @@ test.describe('RESP responsive layout', () => {
       await expect(page.getByTestId('email-view-empty')).toBeVisible()
       await expect(mailbox.emailRow('first').getByRole('link')).toBeFocused()
 
-      await setSplitView(false)
+      await setReadingPane(page, mailbox, 'none')
       await mailbox.openEmail('second')
       await expect(mailbox.emailRow('first')).toBeHidden()
+    })
+
+    test('RESP-11 below the inbox, the list keeps the whole width above the email being read, and stays so after a reload', { tag: '@desktop-only' }, async ({
+      page,
+      user,
+      jmap
+    }) => {
+      await jmap.sendEmail({ to: user.email, subject: 'first', text: 'one' })
+      await jmap.waitForEmail({ subject: 'first' })
+      await jmap.sendEmail({ to: user.email, subject: 'second', text: 'two' })
+      await jmap.waitForEmail({ subject: 'second' })
+      const mailbox = await new LoginPage(page).loginAs(user)
+
+      await setReadingPane(page, mailbox, 'below')
+      const email = await mailbox.openEmail('second')
+      await expect(mailbox.emailRow('first')).toBeVisible()
+      const listRow = await mailbox.emailRow('first').boundingBox()
+      const separator = await page
+        .getByTestId('list-pane-separator')
+        .boundingBox()
+      const reading = await email.root.boundingBox()
+      if (!listRow || !separator || !reading) {
+        throw new Error('The list, the separator or the email is not shown')
+      }
+      expect(listRow.width).toBeGreaterThan(375)
+      expect(separator.width).toBeGreaterThan(separator.height)
+      expect(reading.y).toBeGreaterThanOrEqual(separator.y)
+      await expectNoA11yViolations(page)
+
+      // The choice stays in this browser: a reload asks the password again
+      // (basic mode keeps it in memory), then opens the same layout
+      await page.reload()
+      await new LoginPage(page).loginAfterReload(user)
+      await expect(mailbox.emailRow('first')).toBeVisible()
+      await expect(email.root).toBeVisible()
+      await expect(page.getByTestId('list-pane-separator')).toBeVisible()
     })
 
     test('RESP-06 without the platform, the bar of tmail-flutter holds the logotype and the account, the search starts the page under it', { tag: '@desktop-only' }, async ({

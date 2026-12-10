@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -17,7 +17,7 @@ import { ACCESSIBILITY_PREFERENCE_STORAGE_KEY } from './accessibilityPreference'
 import { SPAM_REPORT_PREFERENCE_STORAGE_KEY } from './spamReportPreference'
 import { PreferencesSettings } from './PreferencesSettings'
 import { SETTINGS_SECTIONS, type SettingsSection } from './sections'
-import { SPLIT_VIEW_PREFERENCE_STORAGE_KEY } from './splitViewPreference'
+import { READING_PANE_PREFERENCE_STORAGE_KEY } from './readingPanePreference'
 import { THEME_PREFERENCE_STORAGE_KEY } from './themePreference'
 
 function preferencesSection(): SettingsSection {
@@ -277,9 +277,9 @@ describe('PreferencesSettings', () => {
     expect(
       await screen.findByRole('switch', { name: 'Enable thread' })
     ).toBeInTheDocument()
-    // Thread, split view, spam report and accessibility: no labels, no
-    // Drive, no server settings
-    expect(screen.getAllByRole('switch')).toHaveLength(4)
+    // Thread, spam report and accessibility: no labels, no Drive, no
+    // server settings
+    expect(screen.getAllByRole('switch')).toHaveLength(3)
     expect(screen.queryByRole('radiogroup', { name: 'Theme' })).toBe(null)
   })
 
@@ -323,23 +323,40 @@ describe('PreferencesSettings', () => {
     window.localStorage.removeItem(ACCESSIBILITY_PREFERENCE_STORAGE_KEY)
   })
 
-  it('shows the list beside the open email on desktops, kept in this browser', async () => {
-    window.localStorage.removeItem(SPLIT_VIEW_PREFERENCE_STORAGE_KEY)
+  it('places the reading pane on desktops, kept in this browser', async () => {
+    window.localStorage.removeItem(READING_PANE_PREFERENCE_STORAGE_KEY)
     renderWithProviders(
       <PreferencesSettings section={preferencesSection()} />,
       { withJmapSession: true }
     )
 
-    const toggle = await screen.findByRole('switch', {
+    const group = await screen.findByRole('radiogroup', {
       name: 'Reading pane'
     })
-    expect(toggle).not.toBeChecked()
-    await userEvent.click(toggle)
-    expect(toggle).toBeChecked()
-    expect(window.localStorage.getItem(SPLIT_VIEW_PREFERENCE_STORAGE_KEY)).toBe(
-      'true'
+    expect(within(group).getByRole('radio', { name: 'No split' })).toBeChecked()
+    await userEvent.click(
+      within(group).getByRole('radio', { name: 'Below the inbox' })
     )
-    window.localStorage.removeItem(SPLIT_VIEW_PREFERENCE_STORAGE_KEY)
+    expect(
+      within(group).getByRole('radio', { name: 'Below the inbox' })
+    ).toBeChecked()
+    expect(
+      window.localStorage.getItem(READING_PANE_PREFERENCE_STORAGE_KEY)
+    ).toBe('below')
+    window.localStorage.removeItem(READING_PANE_PREFERENCE_STORAGE_KEY)
+  })
+
+  it('keeps the reading pane chosen with the former switch', async () => {
+    window.localStorage.setItem(READING_PANE_PREFERENCE_STORAGE_KEY, 'true')
+    renderWithProviders(
+      <PreferencesSettings section={preferencesSection()} />,
+      { withJmapSession: true }
+    )
+
+    expect(
+      await screen.findByRole('radio', { name: 'Right of the inbox' })
+    ).toBeChecked()
+    window.localStorage.removeItem(READING_PANE_PREFERENCE_STORAGE_KEY)
   })
 
   it('offers the label categorisation with the AI capability only', async () => {

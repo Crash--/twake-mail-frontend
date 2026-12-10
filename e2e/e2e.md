@@ -617,10 +617,15 @@ the page objects open the folder drawer when the screen has one. Breakpoints: tm
   and unfolds once the scrolling stops; back from an email, the list scrolls back to where it was
   and the button never folds. — `mobile` and `tablet` projects
   - Spec: `tests/responsive.spec.ts`.
-- [x] `RESP-10` At 1440 px, with "Reading pane" on in Settings > Preferences,
-  the list (375 px) stays beside the open email, its row marked `aria-current`; the back button
-  shows "No email selected" and gives the focus back to the row; turned off, the next email takes
-  the place of the list again, without a reload. — `chromium` project only
+- [x] `RESP-10` At 1440 px, with "Reading pane" on "Right of the inbox" in Settings >
+  Preferences, the list (375 px) stays beside the open email, its row marked `aria-current`; the
+  back button shows "No email selected" and gives the focus back to the row; back on "No split",
+  the next email takes the place of the list again, without a reload. — `chromium` project only
+  - Spec: `tests/responsive.spec.ts`.
+- [x] `RESP-11` At 1440 px, with "Reading pane" on "Below the inbox", the list keeps its wide
+  rows above a horizontal separator and the open email under it, with no accessibility violation;
+  after a reload (and the password asked again), the same layout comes back. — `chromium` project
+  only
   - Spec: `tests/responsive.spec.ts`.
 - [x] `LAYOUT-01` The document never scrolls (`scrollHeight <= clientHeight`) on the mailbox, the
   reading view and the settings, on a desktop and a tablet, standalone and framed as in Twake

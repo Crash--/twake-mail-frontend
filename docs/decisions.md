@@ -437,3 +437,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: [#1306](https://github.com/Crash--/twake-mail-frontend/issues/1306)
 - Why: one key for the whole browser let a second account of the browser load, without asking, the remote content of the senders the first one trusted, and left the first user's correspondents readable after sign-out.
 - Scope: `common/src/features/email/trustedSenders.ts`, `remoteContentPolicy.ts`, `EmailMessageBody.tsx`, `forgetUserData` in `common/src/features/auth/localSession.ts`. Moving the list to the account's JMAP settings (#44) remains the long-term fix.
+
+## 2026-12-10, [Security] OIDC tolerates a 300 s clock drift on the tokens
+
+- Decision: `openid-client` gets a 300 s `clockTolerance`, the leeway on the times of the tokens (`iat`, `exp`, `nbf`), instead of the 300 s `clockSkew` used before, which shifted the local clock rather than tolerating a drift.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: a skew moves every check 300 s in one direction; the library's default tolerance (30 s) would lock out a browser whose clock is a couple of minutes off.
+- Scope: `common/src/features/auth/oidcAuth.ts`.

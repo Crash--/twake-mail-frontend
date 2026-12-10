@@ -384,6 +384,10 @@ export function sanitizeEmailHtml(
   }
   try {
     const content = purifier.sanitize(parseEmailHtml(html), CONFIG)
+    // DOMPurify gives null for an input it cannot parse: show nothing
+    if (content === null) {
+      return { html: '', blockedRemoteContent: run.blockedRemoteContent }
+    }
     // On the sanitized DOM: the links it adds are built, never parsed
     if (withAutolink) autolink(content)
     const container = document.createElement('div')

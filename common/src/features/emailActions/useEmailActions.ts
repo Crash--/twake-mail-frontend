@@ -34,8 +34,8 @@ import {
   findListRows
 } from './optimisticEmailChanges'
 import {
-  invertEmailChanges,
   planEmailChanges,
+  undoEmailChanges,
   type EmailChange,
   type EmailOperation,
   type TargetEmail
@@ -402,15 +402,24 @@ export function useEmailActions(): EmailActions {
       })
     }
 
-    /** Runs changes without a toast once done (an undo) */
-    async function replay(
+    /**
+     * Undoes changes, without a toast once done: planned from where the
+     * emails are now, each time (a retry too), as they may have been moved
+     * since by another tab or client
+     */
+    async function undo(
       changes: readonly EmailChange[],
       rows: ReadonlyMap<string, EmailListItemData>
     ): Promise<void> {
-      const result = await execute(changes, rows)
+      const result = await execute(
+        undoEmailChanges(changes, id =>
+          findCachedEmail(queryClient, accountId, id)
+        ),
+        rows
+      )
       if (result.failed.length > 0) {
         notifyFailure(result.error, () => {
-          void replay(result.failed, result.rows)
+          void undo(changes, result.rows)
         })
       }
     }
@@ -580,7 +589,7 @@ export function useEmailActions(): EmailActions {
                   label: t('common.undo'),
                   isUndo: true,
                   onClick: () => {
-                    void replay(invertEmailChanges(result.done), result.rows)
+                    void undo(result.done, result.rows)
                   },
                   'data-testid': 'toast-undo-button'
                 }

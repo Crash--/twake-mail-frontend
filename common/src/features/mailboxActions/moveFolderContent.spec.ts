@@ -173,4 +173,30 @@ describe('undoMoveFolderContent', () => {
     expect(inMailbox(server, 'from').sort()).toEqual(['e0', 'e1', 'e2'])
     expect(inMailbox(server, 'to')).toEqual(['already'])
   })
+
+  it('takes an email moved again meanwhile out of its new folder', async () => {
+    const server = makeServer(1)
+    const client = makeClient(server)
+    const { movedIds } = await moveFolderContent(
+      client,
+      FAKE_ACCOUNT_ID,
+      'from',
+      'to',
+      { batchSize: 2 }
+    )
+    server.updateEmail('e0', { mailboxIds: { spam: true } })
+
+    const isUndone = await undoMoveFolderContent(
+      client,
+      FAKE_ACCOUNT_ID,
+      movedIds,
+      'from',
+      'to',
+      { batchSize: 2 }
+    )
+
+    expect(isUndone).toBe(true)
+    expect(inMailbox(server, 'from')).toEqual(['e0'])
+    expect(inMailbox(server, 'spam')).toEqual([])
+  })
 })

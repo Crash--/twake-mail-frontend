@@ -458,3 +458,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
 - Why: the callbacks only carry what the SSO sends back, and the parameter by parameter masking stops after four of them.
 - Scope: `deploy/docker/nginx.conf`.
+
+## 2026-12-10, [Security] A downloaded file is saved under a safe name
+
+- Decision: every file the app saves (an attachment, "Download all", the preview, the composer, the `.eml` export) goes through `saveBlob`, and is named by `downloadFileName`: the path separators and the characters Windows refuses become `_`; invisible characters are dropped (controls, bidi and zero-width characters, lone surrogates); dots and white space are trimmed at both ends (no hidden file, never `.` nor `..`); a device name Windows reserves (`CON`, `nul.txt`…) gets a leading `_`; the name is cut to 200 bytes of UTF-8 without splitting a character, its extension kept; `download` when nothing is left.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: the name comes from the email or the server; neither a path, a spoofed extension nor a name the file system refuses should reach the save. 200 bytes leave room, under the 255 of most file systems, for what the browser adds to a name already taken.
+- Scope: `common/src/utils/downloadFileName.ts`, `saveBlob.ts`; a spec fails when a download bypasses `saveBlob`.

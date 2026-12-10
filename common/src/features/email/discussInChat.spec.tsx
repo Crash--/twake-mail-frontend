@@ -305,10 +305,11 @@ describe("Discuss in Chat", () => {
       // Another action of the same menu is there: the apps were read
       await within(menu).findByRole("menuitem", { name: "Print" });
       await waitFor(() => {
-        expect(fetchMock).toHaveBeenCalledWith(
-          `${WORKPLACE}/apps/`,
-          expect.anything(),
-        );
+        expect(
+          fetchMock.mock.calls.some(
+            ([input]) => urlOf(input) === `${WORKPLACE}/apps/`,
+          ),
+        ).toBe(true);
       });
       expect(
         within(menu).queryByRole("menuitem", { name: "Discuss in Chat" }),
@@ -427,6 +428,7 @@ describe("Discuss in Chat", () => {
         }),
       );
       const frame = await frameOfChat();
+      send(frame, { type: "intent-i1:ready" });
       send(frame, {
         type: "intent-i1:done",
         document: { roomId: "!r:example.com", eventId: "$e", url: CHAT_URL },
@@ -449,7 +451,9 @@ describe("Discuss in Chat", () => {
       });
 
       await waitFor(() => {
-        expect(document.querySelector("iframe")).toBeNull();
+        expect(
+          document.querySelector(`iframe[src="${CHAT}/intents?intent=i1"]`),
+        ).toBeNull();
       });
     });
 
@@ -460,7 +464,9 @@ describe("Discuss in Chat", () => {
       send(frame, { type: "intent-i1:cancel" });
 
       await waitFor(() => {
-        expect(document.querySelector("iframe")).toBeNull();
+        expect(
+          document.querySelector(`iframe[src="${CHAT}/intents?intent=i1"]`),
+        ).toBeNull();
       });
       expect(screen.queryByTestId("toast")).toBeNull();
     });

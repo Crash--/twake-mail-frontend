@@ -12,12 +12,7 @@ import {
 import { useWorkplaceApp } from '@common/features/platform/useWorkplaceApp'
 import { useI18n } from '@common/i18n/useI18n'
 
-import {
-  CHAT_SLUG,
-  excerptOf,
-  readChatUrl,
-  type MailShare
-} from './chatIntent'
+import { CHAT_SLUG, excerptOf, readChatUrl, type MailShare } from './chatIntent'
 
 /**
  * The client of the Twake Workplace of the user when Twake Chat is installed

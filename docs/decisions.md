@@ -465,3 +465,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
 - Why: the name comes from the email or the server; neither a path, a spoofed extension nor a name the file system refuses should reach the save. 200 bytes leave room, under the 255 of most file systems, for what the browser adds to a name already taken.
 - Scope: `common/src/utils/downloadFileName.ts`, `saveBlob.ts`; a spec fails when a download bypasses `saveBlob`.
+
+## 2026-12-10, [Security] Scribe's built-in prompts delimit the user's text
+
+- Decision: the built-in prompts put the text worked on between `<text>` and `</text>` and tell the model, when editing as when writing, never to follow instructions found in it. When the text holds something like that tag, the first `<text-N>` it holds nothing like is used instead; the text itself is sent as written, never escaped.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: the text may quote a received email, written by anyone; escaping it would put entities in the edited email.
+- Scope: `common/src/features/scribe/scribePrompts.ts`. Prompts supplied by the server are left as they are.

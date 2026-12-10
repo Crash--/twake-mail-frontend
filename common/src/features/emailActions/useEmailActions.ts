@@ -28,6 +28,7 @@ import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
 import { mayOnEmail, rightForAction } from './emailRights'
+import { fetchCurrentEmails } from './fetchCurrentEmails'
 import {
   applyEmailChanges,
   findCachedEmail,
@@ -403,17 +404,44 @@ export function useEmailActions(): EmailActions {
     }
 
     /**
+     * Where the emails are now, as the server holds them; null when it
+     * cannot be read (offline): the undo then plans from the cache
+     */
+    async function readCurrentEmails(
+      ids: readonly string[]
+    ): Promise<ReadonlyMap<string, TargetEmail> | null> {
+      try {
+        const emails = await fetchCurrentEmails(client, accountId, ids, {
+          extraCapabilities
+        })
+        return new Map(emails.map(email => [email.id, email]))
+      } catch {
+        // The `Email/set` of the undo will fail too, and offer a retry
+        return null
+      }
+    }
+
+    /**
      * Undoes changes, without a toast once done: planned from where the
-     * emails are now, each time (a retry too), as they may have been moved
-     * since by another tab or client
+     * emails are now, read from the server each time (a retry too), as
+     * they may have been moved since by another tab or client and have
+     * left every loaded list. An email gone since is left out.
      */
     async function undo(
       changes: readonly EmailChange[],
       rows: ReadonlyMap<string, EmailListItemData>
     ): Promise<void> {
+      const current = await readCurrentEmails(
+        changes.flatMap(({ before, after }) =>
+          after === null ? [] : [before.id]
+        )
+      )
       const result = await execute(
-        undoEmailChanges(changes, id =>
-          findCachedEmail(queryClient, accountId, id)
+        undoEmailChanges(
+          current === null
+            ? changes
+            : changes.filter(({ before }) => current.has(before.id)),
+          id => current?.get(id) ?? findCachedEmail(queryClient, accountId, id)
         ),
         rows
       )

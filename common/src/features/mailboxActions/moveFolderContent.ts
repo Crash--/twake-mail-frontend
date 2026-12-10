@@ -1,9 +1,7 @@
 import type { JmapClient } from '@linagora/jmap-client-ts'
 
-import {
-  planEmailChanges,
-  type TargetEmail
-} from '@common/features/emailActions/planEmailChanges'
+import { fetchCurrentEmails } from '@common/features/emailActions/fetchCurrentEmails'
+import { planEmailChanges } from '@common/features/emailActions/planEmailChanges'
 import { sendEmailChanges } from '@common/features/emailActions/sendEmailChanges'
 
 export interface MoveContentOptions {
@@ -91,38 +89,6 @@ export async function moveFolderContent(
   return { movedIds, failedCount, error: null }
 }
 
-/** The emails as they are now, `batchSize` per `Email/get` */
-async function fetchCurrentEmails(
-  client: JmapClient,
-  accountId: string,
-  ids: readonly string[],
-  {
-    batchSize,
-    extraCapabilities = []
-  }: Pick<MoveContentOptions, 'batchSize' | 'extraCapabilities'>
-): Promise<TargetEmail[]> {
-  const batches = Array.from(
-    { length: Math.ceil(ids.length / batchSize) },
-    (_, index) => ids.slice(index * batchSize, (index + 1) * batchSize)
-  )
-  const responses = await Promise.all(
-    batches.map(batch =>
-      client.call(
-        'Email/get',
-        {
-          accountId,
-          ids: batch,
-          properties: ['id', 'mailboxIds', 'keywords']
-        },
-        { extraCapabilities }
-      )
-    )
-  )
-  return responses.flatMap(({ list }) =>
-    list.map(({ id, mailboxIds, keywords }) => ({ id, mailboxIds, keywords }))
-  )
-}
-
 /**
  * Puts back the emails `moveFolderContent` moved (undo), from where they
  * are now: one moved again since (another tab, another client) is taken
@@ -137,7 +103,9 @@ export async function undoMoveFolderContent(
   toId: string,
   options: Pick<MoveContentOptions, 'batchSize' | 'extraCapabilities'>
 ): Promise<boolean> {
-  const current = await fetchCurrentEmails(client, accountId, movedIds, options)
+  const current = await fetchCurrentEmails(client, accountId, movedIds, {
+    extraCapabilities: options.extraCapabilities
+  })
   const changes = planEmailChanges(current, {
     kind: 'move',
     from: toId,

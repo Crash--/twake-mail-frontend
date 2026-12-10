@@ -152,6 +152,7 @@ scheme (give the same file twice to keep one logotype). They are mounted with
 | `config.driveViewer.enabled` | `false` | `DRIVE_VIEWER_ENABLED`: with `config.saveToDrive.enabled`, "See in Drive" opens the Drive viewer inside Mail instead of a new tab; needs a Drive that serves the OPEN intent |
 | `config.newVersionCheck.enabled` | `false` | `NEW_VERSION_CHECK_ENABLED`: an open tab offers a reload once the image serves another build (`/version.json`) |
 | `config.newVersionCheck.releaseNotesUrl` | `""` | `RELEASE_NOTES_URL`: http(s) page where users read every change, linked under the release notes of the dialog; no link when empty |
+| `config.privacyNoticeUrl` | `""` | `PRIVACY_NOTICE_URL`: http(s) privacy notice of the deployment, linked next to the AI options of Settings > Preferences; no link when empty |
 | `config.extraEnvJs` | `""` | JavaScript appended to `.env.js` as is |
 | `logotype.configMap` | `""` | See [Logotype](#logotype) |
 | `csp.autoConnectSrc` | `true` | See above |

@@ -204,6 +204,9 @@ var NEW_VERSION_CHECK_ENABLED = {{ ternary "true" "false" (eq (toString ($config
 {{- with ($config.newVersionCheck | default dict).releaseNotesUrl }}
 var RELEASE_NOTES_URL = {{ include "twake-mail-frontend.jsString" . }}
 {{- end }}
+{{- with $config.privacyNoticeUrl }}
+var PRIVACY_NOTICE_URL = {{ include "twake-mail-frontend.jsString" . }}
+{{- end }}
 {{- with $config.extraEnvJs }}
 {{ . | trim }}
 {{- end }}

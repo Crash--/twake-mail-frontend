@@ -892,9 +892,10 @@
       "themeAuto": "Tự động",
       "errorReportingDescription": "Gửi báo cáo sự cố và lỗi để nhóm hỗ trợ có thể chẩn đoán các vấn đề bạn gặp phải. Email của bạn, nội dung và người nhận không bao giờ được đưa vào.",
       "errorReportingToggle": "Gửi báo cáo lỗi",
-      "aiLabelCategorizationDescription": "Gán nhãn tự động dựa trên nội dung mô tả của nhãn",
+      "aiLabelCategorizationDescription": "Mỗi email đến, cùng với nội dung của nó, được gửi tới dịch vụ AI của tổ chức bạn để gán nhãn dựa trên mô tả của nhãn. Tắt để dừng.",
       "aiLabelCategorizationToggle": "Kích hoạt nhãn phân loại tự động",
-      "aiScribeDescription": "Sử dụng AI để giúp soạn thảo và cải thiện email của bạn",
+      "aiScribeDescription": "Sử dụng AI để giúp soạn thảo và cải thiện email của bạn. Khi bạn sử dụng, đoạn văn bản bạn yêu cầu AI xử lý sẽ được gửi tới dịch vụ AI của tổ chức bạn.",
+      "aiPrivacyNotice": "Cách dữ liệu của bạn được xử lý",
       "aiScribeToggle": "Bật AI Scribe",
       "groups": {
         "privacy": "Quyền riêng tư",

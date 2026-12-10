@@ -892,9 +892,10 @@
       "themeAuto": "Automático",
       "errorReportingDescription": "Enviar informes de fallos y errores para que el equipo de soporte pueda diagnosticar los problemas que encuentre. Nunca se incluyen sus correos, su contenido ni sus destinatarios.",
       "errorReportingToggle": "Enviar informes de errores",
-      "aiLabelCategorizationDescription": "Aplicar mis etiquetas a los correos entrantes según su descripción",
+      "aiLabelCategorizationDescription": "Cada correo entrante, con su contenido, se envía al servicio de IA de su organización para aplicar sus etiquetas según su descripción. Desactívelo para detenerlo.",
       "aiLabelCategorizationToggle": "Activar la clasificación por etiquetas",
-      "aiScribeDescription": "Usar la IA para ayudarle a escribir y mejorar sus correos",
+      "aiScribeDescription": "Usar la IA para ayudarle a escribir y mejorar sus correos. Cuando la usa, el texto con el que le pide trabajar se envía al servicio de IA de su organización.",
+      "aiPrivacyNotice": "Cómo se tratan sus datos",
       "aiScribeToggle": "Activar AI Scribe",
       "groups": {
         "privacy": "Privacidad",

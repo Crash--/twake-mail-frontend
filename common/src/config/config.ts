@@ -112,6 +112,12 @@ export interface AppConfig {
    * new version dialog (`RELEASE_NOTES_URL`); no link when null
    */
   releaseNotesUrl: string | null
+  /**
+   * The privacy notice of the deployment (`PRIVACY_NOTICE_URL`), linked
+   * next to the AI features that send emails to an AI service; no link
+   * when null
+   */
+  privacyNoticeUrl: string | null
   appVersion: string
 }
 
@@ -155,6 +161,7 @@ export type RuntimeConfigKey =
   | 'DRIVE_VIEWER_ENABLED'
   | 'NEW_VERSION_CHECK_ENABLED'
   | 'RELEASE_NOTES_URL'
+  | 'PRIVACY_NOTICE_URL'
   | 'APP_VERSION'
 
 /**
@@ -200,13 +207,14 @@ function isAbsoluteHttpUrl(value: string): boolean {
 }
 
 /** An http(s) URL only: it ends up in the href of a link */
-function resolveReleaseNotesUrl(
+function resolveLinkUrl(
   source: RuntimeConfigSource,
+  key: 'RELEASE_NOTES_URL' | 'PRIVACY_NOTICE_URL',
   warn: DeprecationWarner
 ): string | null {
-  const url = normalizeString(source.RELEASE_NOTES_URL)
+  const url = normalizeString(source[key])
   if (url === null || isAbsoluteHttpUrl(url)) return url
-  warn('RELEASE_NOTES_URL must be an absolute http(s) URL, no link is shown')
+  warn(`${key} must be an absolute http(s) URL, no link is shown`)
   return null
 }
 
@@ -460,7 +468,8 @@ export function resolveConfig(
       driveViewerEnabled: toBoolean(source.DRIVE_VIEWER_ENABLED),
       appGridAvailable: source.APP_GRID_AVAILABLE === 'supported',
       newVersionCheckEnabled: toBoolean(source.NEW_VERSION_CHECK_ENABLED),
-      releaseNotesUrl: resolveReleaseNotesUrl(source, warn),
+      releaseNotesUrl: resolveLinkUrl(source, 'RELEASE_NOTES_URL', warn),
+      privacyNoticeUrl: resolveLinkUrl(source, 'PRIVACY_NOTICE_URL', warn),
       appVersion: normalizeString(source.APP_VERSION) ?? 'dev'
     }
   }

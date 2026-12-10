@@ -9,6 +9,7 @@ import {
   Avatar,
   Box,
   FormControlLabel,
+  Link,
   Radio,
   RadioGroup,
   Switch,
@@ -189,7 +190,19 @@ export interface SettingsOptionProps {
   warning?: string | null
   /** Before the text, on a desktop only: a phone keeps the room for the text */
   icon?: IconProps['icon']
+  /**
+   * A page that tells more, under the text, opened in a new tab; null for
+   * none. `accessibleName` says it opens in a new tab
+   */
+  link?: SettingsOptionLink | null
   /** On the switch */
+  'data-testid'?: string
+}
+
+export interface SettingsOptionLink {
+  href: string
+  label: string
+  accessibleName: string
   'data-testid'?: string
 }
 
@@ -206,6 +219,7 @@ export function SettingsOption({
   onChange,
   warning = null,
   icon,
+  link = null,
   'data-testid': testId
 }: SettingsOptionProps): ReactElement {
   const isDesktop = useScreenSize() === 'desktop'
@@ -247,6 +261,19 @@ export function SettingsOption({
         <Typography id={descriptionId} component="p" sx={OPTION_DESCRIPTION_SX}>
           {description}
         </Typography>
+        {link === null ? null : (
+          <Typography component="p" sx={OPTION_DESCRIPTION_SX}>
+            <Link
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={link.accessibleName}
+              data-testid={link['data-testid']}
+            >
+              {link.label}
+            </Link>
+          </Typography>
+        )}
         {/* Kept in the page, so that the warning is announced as it appears */}
         <Box role="status">
           {warning === null ? null : (

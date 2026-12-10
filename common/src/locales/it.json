@@ -892,9 +892,10 @@
       "themeAuto": "Automatico",
       "errorReportingDescription": "Invia rapporti su arresti anomali ed errori affinché il team di supporto possa diagnosticare i problemi che riscontri. Le tue email, il loro contenuto e i loro destinatari non sono mai inclusi.",
       "errorReportingToggle": "Invia segnalazioni di errore",
-      "aiLabelCategorizationDescription": "Applica le mie etichette alle email in arrivo in base alla loro descrizione",
+      "aiLabelCategorizationDescription": "Ogni email in arrivo, con il suo contenuto, viene inviata al servizio di IA della tua organizzazione per applicare le tue etichette in base alla loro descrizione. Disattiva per interrompere.",
       "aiLabelCategorizationToggle": "Attiva la categorizzazione con etichette",
-      "aiScribeDescription": "Usa l'IA per aiutarti a scrivere e migliorare le tue email",
+      "aiScribeDescription": "Usa l'IA per aiutarti a scrivere e migliorare le tue email. Quando la usi, il testo su cui le chiedi di lavorare viene inviato al servizio di IA della tua organizzazione.",
+      "aiPrivacyNotice": "Come vengono trattati i tuoi dati",
       "aiScribeToggle": "Attiva AI Scribe",
       "groups": {
         "privacy": "Privacy",

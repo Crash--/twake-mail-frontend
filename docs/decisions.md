@@ -472,3 +472,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
 - Why: the text may quote a received email, written by anyone; escaping it would put entities in the edited email.
 - Scope: `common/src/features/scribe/scribePrompts.ts`. Prompts supplied by the server are left as they are.
+
+## 2026-12-10, [Security] Save to Drive mints download tokens only for the email's attachments
+
+- Decision: Save to Drive asks for an unauthenticated download token only for a blob that is an attachment of the opened email, whatever asks for it.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: the token opens the blob to whoever holds the link; the frontend should not be the easiest way to mint one for another blob. The server stays the authoritative check.
+- Scope: `common/src/features/email/useSaveToDrive.ts`.

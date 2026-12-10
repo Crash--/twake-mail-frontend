@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppConfig } from '@common/config/AppConfigProvider'
 import { useAuthService } from '@common/features/auth/AuthProvider'
 import { ecosystemQueryOptions } from '@common/features/ecosystem/ecosystem'
-import { useWorkplaceSdk } from '@common/features/platform/PlatformProvider'
+import { useWorkplaceApp } from '@common/features/platform/useWorkplaceApp'
 
 import {
   pickerData,
@@ -55,29 +55,7 @@ export function useDriveSdk(): Sdk | null {
   })
   const isEnabled =
     isConfigured && (ecosystem.data?.driveAttachmentEnabled ?? true)
-  const workplaceSdk = useWorkplaceSdk()
-  const sdk = isEnabled ? workplaceSdk : null
-  // The client the apps were read from, when Drive is one of them
-  const [driveSdk, setDriveSdk] = useState<Sdk | null>(null)
-  useEffect(() => {
-    if (sdk === null) return
-    let isCurrent = true
-    // The client keeps the apps for the page, the platform bar asks for them too
-    sdk
-      .getAllApps()
-      .then(apps => {
-        if (isCurrent) {
-          setDriveSdk(apps.some(app => app.slug === DRIVE_SLUG) ? sdk : null)
-        }
-      })
-      .catch((error: unknown) => {
-        console.warn('[drive] Cannot read the apps of the Workplace', error)
-      })
-    return () => {
-      isCurrent = false
-    }
-  }, [sdk])
-  return driveSdk !== null && driveSdk === sdk ? sdk : null
+  return useWorkplaceApp(DRIVE_SLUG, isEnabled)
 }
 
 export interface DrivePicker {
@@ -90,7 +68,9 @@ export interface DrivePicker {
 
 /** A Drive intent shown in a dialog: PICK files, MOVE files, OPEN a file */
 export interface DriveIntentRequest {
-  action: 'PICK' | 'MOVE' | 'OPEN'
+  action: 'PICK' | 'MOVE' | 'OPEN' | 'SHARE'
+  /** The doctype of the intent, `io.cozy.files` by default (SHARE mails to Chat) */
+  type?: string
   data: Record<string, unknown>
   /** What the service ends with; not called when it is cancelled */
   onDocument: (document: unknown) => void
@@ -212,7 +192,7 @@ export function useDriveIntentDialog(
     const start = async (): Promise<void> => {
       const intent = new Intents({ client: sdk }).create(
         request.action,
-        'io.cozy.files',
+        request.type ?? 'io.cozy.files',
         request.data,
         ['GET']
       )

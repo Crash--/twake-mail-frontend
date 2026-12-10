@@ -160,6 +160,11 @@ export interface FramedDialogProps {
    */
   disableRestoreFocus?: boolean
   /**
+   * The dialog is gone (its exit transition ended): what must not show
+   * inside it, such as a toast that follows the dialog, waits for it
+   */
+  onExited?: () => void
+  /**
    * The whole window, the close button always shown in a bar above the
    * frame: for a page with buttons where the close button would go (a viewer)
    */
@@ -191,6 +196,7 @@ export function FramedDialog({
   message,
   loadingView,
   disableRestoreFocus = false,
+  onExited,
   fullScreen = false,
   'data-testid': testId,
   frameTestId
@@ -222,6 +228,7 @@ export function FramedDialog({
       aria-labelledby={titleId}
       disableRestoreFocus={disableRestoreFocus}
       slotProps={{
+        transition: { onExited },
         paper: {
           sx: isFullWindow ? PHONE_PAPER_SX : PAPER_SX
         }

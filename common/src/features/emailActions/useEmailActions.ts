@@ -308,11 +308,17 @@ export function useEmailActions(): EmailActions {
       queryClient.getQueryData<MailboxListData>(mailboxKeys.list(accountId))
         ?.list ?? []
 
-    /** Shows the changes, sends them, rolls back the ones refused */
+    /**
+     * Shows the changes, sends them, rolls back the ones refused.
+     * `planSent` plans what is sent once they are shown, when it differs
+     * (an undo, from the server state): the screen does not wait for it.
+     */
     async function execute(
       changes: readonly EmailChange[],
       knownRows: ReadonlyMap<string, EmailListItemData> = new Map(),
-      onProgress?: (sent: number, total: number) => void
+      onProgress?: (sent: number, total: number) => void,
+      planSent: () => Promise<readonly EmailChange[]> = () =>
+        Promise.resolve(changes)
     ): Promise<ExecuteResult> {
       const ids = changes.map(change => change.before.id)
       // An email undone or retried may have left every loaded list
@@ -329,27 +335,26 @@ export function useEmailActions(): EmailActions {
       const ownStates = ownStatesOf(client, accountId)
       // Its push may come before its answer: it waits for it
       const settle = isComplete ? ownStates.track('Email') : null
-      const { failedIds, error } = await sendEmailChanges(
-        client,
-        accountId,
-        changes,
-        {
-          batchSize,
-          extraCapabilities,
-          onProgress: onProgress && (sent => onProgress(sent, changes.length)),
-          // The lists already show these changes: their push needs no
-          // `Email/changes`
-          ...(isComplete
-            ? {
-                onStateChanged: (oldState: string, newState: string) => {
-                  ownStates.record('Email', oldState, newState)
+      const { failedIds, error } = await planSent()
+        .then(sent =>
+          sendEmailChanges(client, accountId, sent, {
+            batchSize,
+            extraCapabilities,
+            onProgress: onProgress && (done => onProgress(done, sent.length)),
+            // The lists already show these changes: their push needs no
+            // `Email/changes`
+            ...(isComplete
+              ? {
+                  onStateChanged: (oldState: string, newState: string) => {
+                    ownStates.record('Email', oldState, newState)
+                  }
                 }
-              }
-            : {})
-        }
-      ).finally(() => {
-        settle?.()
-      })
+              : {})
+          })
+        )
+        .finally(() => {
+          settle?.()
+        })
       const failedSet = new Set(failedIds)
       const failed = changes.filter(change => failedSet.has(change.before.id))
       if (failed.length > 0) {
@@ -403,10 +408,7 @@ export function useEmailActions(): EmailActions {
       })
     }
 
-    /**
-     * Where the emails are now, as the server holds them; null when it
-     * cannot be read (offline): the undo then plans from the cache
-     */
+    /** The emails as the server holds them now; null when unreadable */
     async function readCurrentEmails(
       ids: readonly string[]
     ): Promise<ReadonlyMap<string, TargetEmail> | null> {
@@ -415,41 +417,58 @@ export function useEmailActions(): EmailActions {
           extraCapabilities
         })
         return new Map(emails.map(email => [email.id, email]))
-      } catch {
-        // The `Email/set` of the undo will fail too, and offer a retry
+      } catch (error: unknown) {
+        console.error('[email] Cannot read the emails to undo', error)
         return null
       }
     }
 
     /**
-     * Undoes changes, without a toast once done: planned from where the
-     * emails are now, read from the server each time (a retry too), as
-     * they may have been moved since by another tab or client and have
-     * left every loaded list. An email gone since is left out.
+     * Undoes changes, without a toast once done. Shown at once, planned
+     * from the loaded lists. Sent as planned from where the server holds
+     * the emails now, read each time (a retry too): another tab or client
+     * may have moved them since, and the lists they left do not know
+     * where. An email gone since is left out. When the server cannot be
+     * read, the patch is planned from the state the action left.
      */
     async function undo(
       changes: readonly EmailChange[],
       rows: ReadonlyMap<string, EmailListItemData>
     ): Promise<void> {
-      const current = await readCurrentEmails(
-        changes.flatMap(({ before, after }) =>
-          after === null ? [] : [before.id]
-        )
+      const shown = undoEmailChanges(changes, id =>
+        findCachedEmail(queryClient, accountId, id)
       )
-      const result = await execute(
-        undoEmailChanges(
+      const result = await execute(shown, rows, undefined, async () => {
+        const current = await readCurrentEmails(
+          changes.flatMap(({ before, after }) =>
+            after === null ? [] : [before.id]
+          )
+        )
+        return undoEmailChanges(
           current === null
             ? changes
             : changes.filter(({ before }) => current.has(before.id)),
-          id => current?.get(id) ?? findCachedEmail(queryClient, accountId, id)
-        ),
-        rows
-      )
+          id => current?.get(id) ?? null
+        )
+      })
       if (result.failed.length > 0) {
+        const failedIds = new Set(result.failed.map(({ before }) => before.id))
         notifyFailure(result.error, () => {
-          void undo(changes, result.rows)
+          undoLogged(
+            changes.filter(({ before }) => failedIds.has(before.id)),
+            result.rows
+          )
         })
       }
+    }
+
+    function undoLogged(
+      changes: readonly EmailChange[],
+      rows: ReadonlyMap<string, EmailListItemData>
+    ): void {
+      undo(changes, rows).catch((error: unknown) => {
+        console.error('[email] Cannot undo', error)
+      })
     }
 
     function successMessage(
@@ -617,7 +636,7 @@ export function useEmailActions(): EmailActions {
                   label: t('common.undo'),
                   isUndo: true,
                   onClick: () => {
-                    void undo(result.done, result.rows)
+                    undoLogged(result.done, result.rows)
                   },
                   'data-testid': 'toast-undo-button'
                 }

@@ -231,6 +231,29 @@ describe('useEmailActions', () => {
     })
   })
 
+  it('shows the undo before the server tells where the email is', async () => {
+    const server = makeServer()
+    await renderActions(server, [{ action: 'archive', emailIds: ['e1'] }])
+    await userEvent.click(screen.getByRole('button', { name: 'Run archive' }))
+    const toast = await screen.findByTestId('toast')
+    const release = server.holdRequests('Email/get')
+
+    await userEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
+
+    await waitFor(() => {
+      expect(listedIds()).toEqual(['e1', 'e2'])
+    })
+    expect(server.emails.find(email => email.id === 'e1')?.mailboxIds).toEqual({
+      'mailbox-archive': true
+    })
+    release()
+    await waitFor(() => {
+      expect(
+        server.emails.find(email => email.id === 'e1')?.mailboxIds
+      ).toEqual({ 'mailbox-inbox': true })
+    })
+  })
+
   it('leaves out of the undo an email destroyed since', async () => {
     const server = makeServer()
     await renderActions(server, [{ action: 'archive', emailIds: ['e1', 'e2'] }])

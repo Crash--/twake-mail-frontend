@@ -479,3 +479,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
 - Why: the token opens the blob to whoever holds the link; the frontend should not be the easiest way to mint one for another blob. The server stays the authoritative check.
 - Scope: `common/src/features/email/useSaveToDrive.ts`.
+
+## 2026-12-10, [Security] Every email page of a team mailbox facade checks the email is in it
+
+- Decision: the search, starred, label and action-required email pages go through `RequireTeamMailboxEmail`, like the mailbox one. Scoped to a team mailbox (the facade, or the mailbox switcher), the guard shows the reading skeleton until the folders and the email are known, goes to the team Inbox when the email is in none of its folders, and fails closed when the team mailbox cannot be found.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: an email id in the URL could show a personal email in the facade. The server stays the authoritative check.
+- Scope: `common/src/features/teamMailboxEmbed/RequireTeamMailboxEmail.tsx`, the email pages of `apps/private`. Not done, left for their own change: refusing an email id of the URL that is not in the folder of the URL (the view already goes back once the email leaves its folder; refusing a link outright changes what a shared or stale link opens), checking the search `in=` against the folders (the server scopes the query by itself), and the other messages of a conversation ([#1334](https://github.com/Crash--/twake-mail-frontend/issues/1334)).

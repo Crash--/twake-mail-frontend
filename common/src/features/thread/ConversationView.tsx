@@ -49,6 +49,8 @@ import {
 } from '@common/features/emailActions/useRemoveEmails'
 import { EmailLabels } from '@common/features/labels/EmailLabels'
 import { useSpaceScrollRef } from '@common/features/teamMailboxEmbed/SpaceScrollContext'
+import { useTeamMailboxRoot } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
+import { hasTeamFolder } from '@common/features/teamMailboxEmbed/teamMailbox'
 import { useI18n } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
@@ -465,6 +467,7 @@ export function ConversationView({
   )
   const mailboxes = useMailboxes()
   const mailboxList = mailboxes.data ?? []
+  const teamRoot = useTeamMailboxRoot()
   const sentId = findMailboxIdByRole(mailboxList, 'sent')
   const sides = useMemo(
     () => getFolderSides(mailboxes.data ?? []),
@@ -502,8 +505,17 @@ export function ConversationView({
     const all = query.data?.emails ?? []
     // Without the folders, the sides are unknown: the opened message alone
     if (hasNoFolders) return all.filter(email => email.id === emailId)
+    const folders = mailboxes.data ?? []
+    // Bound to a team mailbox (its facade, the mailbox switcher), the
+    // messages of its members kept in their own folders stay out of it
+    const inScope =
+      teamRoot === null
+        ? all
+        : all.filter(email =>
+            hasTeamFolder(email.mailboxIds, folders, teamRoot)
+          )
     return onSide(
-      withoutTeamCopies(all, emailId, getTeamMailboxIds(mailboxes.data ?? [])),
+      withoutTeamCopies(inScope, emailId, getTeamMailboxIds(folders)),
       side,
       sides
     ).filter(
@@ -515,6 +527,7 @@ export function ConversationView({
     hasNoFolders,
     emailId,
     mailboxes.data,
+    teamRoot,
     side,
     sides,
     sentId,

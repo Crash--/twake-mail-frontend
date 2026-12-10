@@ -95,7 +95,7 @@ const ROW_DIVIDER_COLOR = 'var(--twake-palette-divider)'
  * MUI tints a selected `TableRow`, painted on the cells (the row draws the
  * divider)
  */
-const ROW_SELECTED_COLOR =
+export const ROW_SELECTED_COLOR =
   'color-mix(in srgb, var(--twake-palette-primary-main) calc(var(--twake-palette-action-selectedOpacity) * 100%), transparent)'
 
 const ROW_SX = {

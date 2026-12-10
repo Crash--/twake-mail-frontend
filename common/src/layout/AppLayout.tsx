@@ -10,6 +10,7 @@ import {
   SplitOnDesktop,
   useIsSplitLayout
 } from '@/ds/ListDetailLayout/ListDetailLayout'
+import type { SplitPosition } from '@/ds/ListDetailLayout/SplitListPane'
 import { SCRIPT_FOCUS_TARGET } from '@/ds/FocusIndicator/focusIndicator'
 import { SearchRow } from '@/ds/SearchRow/SearchRow'
 import { SkipLink } from '@/ds/SkipLink/SkipLink'
@@ -46,8 +47,12 @@ import { SentryReportingSync } from '@common/features/sentry/SentryReportingSync
 import { ServerLanguageSync } from '@common/features/settings/ServerLanguageSync'
 import { ServerThemeSync } from '@common/features/settings/ServerThemeSync'
 import { SettingsSidebar } from '@common/features/settings/SettingsSidebar'
+import { listHeightPreference } from '@common/features/settings/listHeightPreference'
 import { listWidthPreference } from '@common/features/settings/listWidthPreference'
-import { splitViewPreference } from '@common/features/settings/splitViewPreference'
+import {
+  readingPanePreference,
+  type ReadingPanePosition
+} from '@common/features/settings/readingPanePreference'
 import {
   ShortcutsProvider,
   useShortcuts
@@ -98,12 +103,25 @@ function rememberListWidth(width: number): void {
   listWidthPreference.write(width)
 }
 
+function rememberListHeight(height: number): void {
+  listHeightPreference.write(height)
+}
+
+const DESKTOP_SPLIT_POSITIONS: Record<
+  ReadingPanePosition,
+  SplitPosition | null
+> = {
+  none: null,
+  right: 'beside',
+  below: 'below'
+}
+
 /**
  * What the mail screens need around them: the Twake Workplace of the user
  * (its bar, the Drive picker of the composers), shortcuts, folder picker,
- * recovery, folder and label actions, composers, list filter, the list
- * beside the open email on desktops when the user chose it, and the width
- * of that list, which the user drags
+ * recovery, folder and label actions, composers, list filter, the reading
+ * pane the user chose on desktops (the open email beside or below the list),
+ * and the width and height of that list, which the user drags
  */
 export function MailProviders({
   children
@@ -111,8 +129,9 @@ export function MailProviders({
   children: ReactNode
 }): ReactElement {
   const { t } = useI18n()
-  const isSplitOnDesktop = splitViewPreference.useValue()
+  const readingPane = readingPanePreference.useValue()
   const listWidth = listWidthPreference.useValue()
+  const listHeight = listHeightPreference.useValue()
   return (
     <PlatformProvider>
       <ShortcutsProvider>
@@ -124,11 +143,15 @@ export function MailProviders({
                   <ComposerProvider>
                     <SettingsExitProvider>
                       <ListFilterProvider>
-                        <SplitOnDesktop isEnabled={isSplitOnDesktop}>
+                        <SplitOnDesktop
+                          position={DESKTOP_SPLIT_POSITIONS[readingPane]}
+                        >
                           <ResizableList
                             width={listWidth}
                             label={t('layout.resizeList')}
+                            height={listHeight}
                             onResize={rememberListWidth}
+                            onResizeHeight={rememberListHeight}
                           >
                             <LoadingAnnouncer>{children}</LoadingAnnouncer>
                           </ResizableList>

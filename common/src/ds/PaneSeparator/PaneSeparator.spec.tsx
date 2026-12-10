@@ -4,11 +4,13 @@ import { useState, type ReactElement } from 'react'
 
 import { renderDs } from '@/ds/testing/renderDs'
 
-import { PaneSeparator } from './PaneSeparator'
+import { PaneSeparator, type PaneSeparatorOrientation } from './PaneSeparator'
 
 function Panes({
+  orientation,
   onCommit
 }: {
+  orientation?: PaneSeparatorOrientation
   onCommit: (value: number) => void
 }): ReactElement {
   const [width, setWidth] = useState(400)
@@ -18,15 +20,19 @@ function Panes({
       value={width}
       min={300}
       max={600}
+      orientation={orientation}
       onChange={setWidth}
       onChangeCommitted={onCommit}
     />
   )
 }
 
-function renderPanes(): { onCommit: jest.Mock; separator: HTMLElement } {
+function renderPanes(orientation?: PaneSeparatorOrientation): {
+  onCommit: jest.Mock
+  separator: HTMLElement
+} {
   const onCommit = jest.fn()
-  renderDs(<Panes onCommit={onCommit} />)
+  renderDs(<Panes orientation={orientation} onCommit={onCommit} />)
   return {
     onCommit,
     separator: screen.getByRole('separator', { name: 'Resize the list' })
@@ -34,14 +40,20 @@ function renderPanes(): { onCommit: jest.Mock; separator: HTMLElement } {
 }
 
 /** jsdom has no PointerEvent: a mouse event of the pointer type */
-function firePointer(target: HTMLElement, type: string, clientX: number): void {
+function firePointer(
+  target: HTMLElement,
+  type: string,
+  clientX: number,
+  clientY = 0
+): void {
   fireEvent(
     target,
     new MouseEvent(type, {
       bubbles: true,
       cancelable: true,
       button: 0,
-      clientX
+      clientX,
+      clientY
     })
   )
 }
@@ -110,5 +122,37 @@ describe('PaneSeparator', () => {
     firePointer(separator, 'pointermove', 150)
 
     expect(separator).toHaveAttribute('aria-valuenow', '400')
+  })
+
+  describe('between stacked panes', () => {
+    it('tells its orientation', () => {
+      const { separator } = renderPanes('horizontal')
+
+      expect(separator).toHaveAttribute('aria-orientation', 'horizontal')
+    })
+
+    it('moves with the up and down arrows only', async () => {
+      const { separator, onCommit } = renderPanes('horizontal')
+      await userEvent.tab()
+
+      await userEvent.keyboard('{ArrowDown}')
+      expect(separator).toHaveAttribute('aria-valuenow', '416')
+      await userEvent.keyboard('{ArrowRight}')
+      expect(separator).toHaveAttribute('aria-valuenow', '416')
+      await userEvent.keyboard('{Shift>}{ArrowUp}{/Shift}')
+      expect(separator).toHaveAttribute('aria-valuenow', '352')
+      expect(onCommit).toHaveBeenLastCalledWith(352)
+    })
+
+    it('follows the pointer up and down', () => {
+      const { separator, onCommit } = renderPanes('horizontal')
+
+      firePointer(separator, 'pointerdown', 0, 100)
+      firePointer(separator, 'pointermove', 500, 160)
+      firePointer(separator, 'pointerup', 500, 160)
+
+      expect(separator).toHaveAttribute('aria-valuenow', '460')
+      expect(onCommit).toHaveBeenCalledWith(460)
+    })
   })
 })

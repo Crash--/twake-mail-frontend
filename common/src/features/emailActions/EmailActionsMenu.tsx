@@ -19,6 +19,7 @@ import type { ReactElement } from 'react'
 import { ActionSheet } from '@/ds/ActionSheet/ActionSheet'
 import { MenuItemLabel } from '@/ds/MenuItemLabel/MenuItemLabel'
 import { MenuSubmenuItem } from '@/ds/MenuSubmenu/MenuSubmenu'
+import { useDiscussInChat } from '@common/features/chat/useDiscussInChat'
 import { useComposer } from '@common/features/composer/ComposerProvider'
 import type { ReplyAction } from '@common/features/composer/replyRecipients'
 import type { EmailDetail } from '@common/features/email/queries'
@@ -134,6 +135,7 @@ export function EmailActionsMenu({
   const runAction = useRunEmailAction()
   const runViewedAction = useRunViewedEmailAction()
   const viewedEmailExtras = useViewedEmailExtras()
+  const discussInChat = useDiscussInChat()
   const { openComposer } = useComposer()
   const mailbox =
     mailboxes.find(candidate => candidate.id === mailboxId) ?? null
@@ -264,6 +266,10 @@ export function EmailActionsMenu({
 
   const handleRun = (item: EmailActionItem): void => {
     onClose()
+    if (item.id === 'discuss-in-chat') {
+      if (detail !== undefined) discussInChat.discuss(detail, mailboxId)
+      return
+    }
     let running: Promise<boolean>
     if (detail !== undefined) {
       running = runViewedAction(item.id, detail, mailboxId)
@@ -311,20 +317,16 @@ export function EmailActionsMenu({
     })
   ]
 
-  if (asSheet) {
-    return (
-      <ActionSheet
-        open={anchor !== null}
-        onClose={onClose}
-        label={t('emailActions.menu.label')}
-        data-testid={testId}
-      >
-        {entries}
-      </ActionSheet>
-    )
-  }
-
-  return (
+  const menu = asSheet ? (
+    <ActionSheet
+      open={anchor !== null}
+      onClose={onClose}
+      label={t('emailActions.menu.label')}
+      data-testid={testId}
+    >
+      {entries}
+    </ActionSheet>
+  ) : (
     <Menu
       open={anchor !== null}
       onClose={onClose}
@@ -338,5 +340,13 @@ export function EmailActionsMenu({
     >
       {entries}
     </Menu>
+  )
+
+  // The dialog of "Discuss in Chat" outlives the menu, which closes first
+  return (
+    <>
+      {menu}
+      {discussInChat.dialog}
+    </>
   )
 }

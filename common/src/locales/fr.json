@@ -160,6 +160,13 @@
     "attachmentsMore": "Afficher les %{count} autres pièces jointes",
     "attachmentsHide": "Cacher les %{count} pièces jointes",
     "attachmentsTitle": "%{smart_count} pièce jointe (%{size}) |||| %{smart_count} pièces jointes (%{size})",
+    "chat": {
+      "shared": "Partagé dans Chat",
+      "open": "Ouvrir dans Chat",
+      "failed": "Impossible de partager l'e-mail dans Chat",
+      "frameTitle": "Twake Chat",
+      "loading": "Ouverture de Twake Chat…"
+    },
     "drive": {
       "saveToDrive": "Enregistrer dans mon Drive",
       "saving": "Enregistrement dans le Drive…",
@@ -764,6 +771,7 @@
       "unstar": "Retirer des favoris",
       "label": "Actions sur le message",
       "downloadAsEml": "Télécharger le message au format EML",
+      "discussInChat": "Discuter dans Chat",
       "editAsNew": "Modifier comme nouvel e-mail",
       "print": "Imprimer"
     },

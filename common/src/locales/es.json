@@ -160,6 +160,13 @@
     "attachmentsMore": "Mostrar %{count} más",
     "attachmentsHide": "Ocultar %{count}",
     "attachmentsTitle": "%{smart_count} archivo adjunto (%{size}) |||| %{smart_count} archivos adjuntos (%{size})",
+    "chat": {
+      "shared": "Compartido en Chat",
+      "open": "Abrir en Chat",
+      "failed": "No se pudo compartir el correo en Chat",
+      "frameTitle": "Twake Chat",
+      "loading": "Abriendo Twake Chat…"
+    },
     "drive": {
       "saveToDrive": "Guardar en mi Drive",
       "saving": "Guardando en Drive…",
@@ -764,6 +771,7 @@
       "unstar": "Quitar el destacado",
       "label": "Acciones del mensaje",
       "downloadAsEml": "Descargar el mensaje como EML",
+      "discussInChat": "Hablar en Chat",
       "editAsNew": "Editar como correo nuevo",
       "print": "Imprimir"
     },

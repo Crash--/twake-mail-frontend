@@ -160,6 +160,13 @@
     "attachmentsMore": "Показать еще %{count}",
     "attachmentsHide": "Скрыть %{count}",
     "attachmentsTitle": "%{smart_count} вложение (%{size}) |||| %{smart_count} вложения (%{size}) |||| %{smart_count} вложений (%{size})",
+    "chat": {
+      "shared": "Отправлено в Chat",
+      "open": "Открыть в Chat",
+      "failed": "Не удалось поделиться письмом в Chat",
+      "frameTitle": "Twake Chat",
+      "loading": "Открытие Twake Chat…"
+    },
     "drive": {
       "saveToDrive": "Сохранить в мой Drive",
       "saving": "Сохранение в Drive…",
@@ -764,6 +771,7 @@
       "unstar": "Убрать из избранного",
       "label": "Действия с сообщением",
       "downloadAsEml": "Скачать сообщения как EML",
+      "discussInChat": "Обсудить в Chat",
       "editAsNew": "Редактировать как новый адрес электронной почты",
       "print": "Печать"
     },

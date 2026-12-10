@@ -160,6 +160,61 @@ describe('sanitizeEmailHtml', () => {
 
       expect(clean(once)).toBe(once)
     })
+
+    describe('<style> in foreign content (SVG, MathML)', () => {
+      /** The event handlers of the tree the reader frame would build */
+      function eventHandlersOf(html: string): string[] {
+        const parsed = new DOMParser().parseFromString(
+          `<!doctype html><body>${html}`,
+          'text/html'
+        )
+        return Array.from(parsed.body.querySelectorAll('*')).flatMap(element =>
+          element
+            .getAttributeNames()
+            .filter(name => name.toLowerCase().startsWith('on'))
+        )
+      }
+
+      it.each([
+        [
+          'svg + style',
+          '<svg><style><img src=x onerror=alert(1)></style></svg>'
+        ],
+        [
+          'svg + style break-out',
+          '<svg></p><style><a id="</style><img src=x onerror=alert(1)>"></style></svg>'
+        ],
+        [
+          'svg + style + foreignObject',
+          '<svg><foreignObject><style><img src=x onerror=alert(1)></style></foreignObject></svg>'
+        ],
+        [
+          'math + style',
+          '<math><style><img src=x onerror=alert(1)></style></math>'
+        ],
+        [
+          'math + mtext + style',
+          '<math><mtext><table><mglyph><style><img src=x onerror=alert(1)>'
+        ],
+        [
+          'math + mi + style',
+          '<math><mi><style><a title="</style><img src=x onerror=alert(1)>"></a></style></mi></math>'
+        ],
+        [
+          'style + svg',
+          '<style><svg><style><img src=x onerror=alert(1)></style></svg></style>'
+        ]
+      ])(
+        'leaves no event handler for %s, and parses back into the same tree',
+        (_name, html) => {
+          const once = clean(html)
+
+          expect(once).not.toMatch(/onerror|alert\(/i)
+          expect(eventHandlersOf(once)).toEqual([])
+          expect(clean(once)).toBe(once)
+        }
+      )
+    })
   })
 
   describe('allow-list of tmail-flutter', () => {

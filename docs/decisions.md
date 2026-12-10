@@ -444,3 +444,52 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: [#1331](https://github.com/Crash--/twake-mail-frontend/issues/1331) (GDPR audit, Art. 12 to 14)
 - Why: the options turned on a processing of the user's and their correspondents' emails by a language model without saying so.
 - Scope: `common/src/features/settings/PreferencesSettings.tsx`, `@/ds/SettingsOption` (`link`), `common/src/config/config.ts`, the locales, `deploy/docker/40-twake-mail-runtime.sh`, the Helm chart, `docs/deployment.md`.
+
+## 2026-12-10, [Security] OIDC tolerates a 300 s clock drift on the tokens
+
+- Decision: `openid-client` gets a 300 s `clockTolerance`, the leeway on the times of the tokens (`iat`, `exp`, `nbf`), instead of the 300 s `clockSkew` used before, which shifted the local clock rather than tolerating a drift.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: a skew moves every check 300 s in one direction; the library's default tolerance (30 s) would lock out a browser whose clock is a couple of minutes off.
+- Scope: `common/src/features/auth/oidcAuth.ts`.
+
+## 2026-12-10, [Security] SSO discovery trusts only the issuer the server names
+
+- Decision: the WebFinger lookup takes only the link of the issuer relation, with no fallback to the first link (unlike tmail-flutter). A server is its own issuer only when its OpenID configuration names that same URL, compared once parsed (case of the host, default port, trailing slashes aside). A configuration naming another issuer is reported as an unreachable SSO, not as a server without one.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: another link of the WebFinger document, or a configuration naming another issuer, could send the sign-in anywhere; and taking a misconfigured SSO for no SSO would fall back to the password form without a word.
+- Scope: `common/src/config/issuerDiscovery.ts`.
+
+## 2026-12-10, [Security] nginx masks the whole query string of the login callbacks
+
+- Decision: in its access log, the nginx of the image replaces the whole query string of `/callback*`, `/intents/callback*`, `/login-callback.html` and `/logout-callback.html` with `[Filtered]`, in any case and behind a path prefix too. Other URLs keep the masking of the known sensitive parameters.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: the callbacks only carry what the SSO sends back, and the parameter by parameter masking stops after four of them.
+- Scope: `deploy/docker/nginx.conf`.
+
+## 2026-12-10, [Security] A downloaded file is saved under a safe name
+
+- Decision: every file the app saves (an attachment, "Download all", the preview, the composer, the `.eml` export) goes through `saveBlob`, and is named by `downloadFileName`: the path separators and the characters Windows refuses become `_`; invisible characters are dropped (controls, bidi and zero-width characters, lone surrogates); dots and white space are trimmed at both ends (no hidden file, never `.` nor `..`); a device name Windows reserves (`CON`, `nul.txt`…) gets a leading `_`; the name is cut to 200 bytes of UTF-8 without splitting a character, its extension kept; `download` when nothing is left.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: the name comes from the email or the server; neither a path, a spoofed extension nor a name the file system refuses should reach the save. 200 bytes leave room, under the 255 of most file systems, for what the browser adds to a name already taken.
+- Scope: `common/src/utils/downloadFileName.ts`, `saveBlob.ts`; a spec fails when a download bypasses `saveBlob`.
+
+## 2026-12-10, [Security] Scribe's built-in prompts delimit the user's text
+
+- Decision: the built-in prompts put the text worked on between `<text>` and `</text>` and tell the model, when editing as when writing, never to follow instructions found in it. When the text holds something like that tag, the first `<text-N>` it holds nothing like is used instead; the text itself is sent as written, never escaped.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: the text may quote a received email, written by anyone; escaping it would put entities in the edited email.
+- Scope: `common/src/features/scribe/scribePrompts.ts`. Prompts supplied by the server are left as they are.
+
+## 2026-12-10, [Security] Save to Drive mints download tokens only for the email's attachments
+
+- Decision: Save to Drive asks for an unauthenticated download token only for a blob that is an attachment of the opened email, whatever asks for it.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: the token opens the blob to whoever holds the link; the frontend should not be the easiest way to mint one for another blob. The server stays the authoritative check.
+- Scope: `common/src/features/email/useSaveToDrive.ts`.
+
+## 2026-12-10, [Security] Every email page of a team mailbox facade checks the email is in it
+
+- Decision: the search, starred, label and action-required email pages go through `RequireTeamMailboxEmail`, like the mailbox one. Scoped to a team mailbox (the facade, or the mailbox switcher), the guard shows the reading skeleton until the folders and the email are known, goes to the team Inbox when the email is in none of its folders, and fails closed when the team mailbox cannot be found.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: an email id in the URL could show a personal email in the facade. The server stays the authoritative check.
+- Scope: `common/src/features/teamMailboxEmbed/RequireTeamMailboxEmail.tsx`, the email pages of `apps/private`. Not done, left for their own change: refusing an email id of the URL that is not in the folder of the URL (the view already goes back once the email leaves its folder; refusing a link outright changes what a shared or stale link opens), checking the search `in=` against the folders (the server scopes the query by itself), and the other messages of a conversation ([#1334](https://github.com/Crash--/twake-mail-frontend/issues/1334)).

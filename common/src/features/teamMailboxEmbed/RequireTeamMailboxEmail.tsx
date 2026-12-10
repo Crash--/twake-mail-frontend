@@ -4,26 +4,14 @@ import { ReadingShapes } from '@common/features/email/ReadingLoadingView'
 import { useEmail } from '@common/features/email/useEmail'
 import { AfterDelay } from '@common/features/loading/AfterDelay'
 import { DefaultMailboxRedirect } from '@common/features/mailbox/DefaultMailboxRedirect'
-import type { MailboxSummary } from '@common/features/mailbox/queries'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 
 import { useTeamMailboxScope } from './TeamMailboxEmbedContext'
-import { findTeamMailboxRoot, isInTeamMailbox } from './teamMailbox'
+import { findTeamMailboxRoot, hasTeamFolder } from './teamMailbox'
 
 export interface RequireTeamMailboxEmailProps {
   emailId: string
   children: ReactNode
-}
-
-/** Whether one of the folders of the email belongs to the team mailbox */
-function hasTeamFolder(
-  mailboxIds: Readonly<Record<string, boolean>>,
-  mailboxes: readonly MailboxSummary[],
-  root: MailboxSummary
-): boolean {
-  return mailboxes.some(
-    mailbox => mailboxIds[mailbox.id] === true && isInTeamMailbox(mailbox, root)
-  )
 }
 
 /**

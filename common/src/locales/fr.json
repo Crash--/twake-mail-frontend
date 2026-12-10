@@ -892,9 +892,10 @@
       "themeAuto": "Automatique",
       "errorReportingDescription": "Envoyer des rapports de plantage et d'erreur pour que l'équipe d'assistance puisse diagnostiquer les problèmes que vous rencontrez. Vos e-mails, leur contenu et leurs destinataires ne sont jamais inclus.",
       "errorReportingToggle": "Envoyer des rapports d'erreurs",
-      "aiLabelCategorizationDescription": "Appliquer mes libellés sur les e-mails entrants en utilisant leur description",
+      "aiLabelCategorizationDescription": "Chaque e-mail entrant, avec son contenu, est envoyé au service d'IA de votre organisation pour lui appliquer vos libellés selon leur description. Désactivez pour arrêter.",
       "aiLabelCategorizationToggle": "Activer la catégorisation par libellés",
-      "aiScribeDescription": "Utiliser l'IA pour vous aider à rédiger et améliorer vos e-mails",
+      "aiScribeDescription": "Utiliser l'IA pour vous aider à rédiger et améliorer vos e-mails. Quand vous l'utilisez, le texte sur lequel vous la faites travailler est envoyé au service d'IA de votre organisation.",
+      "aiPrivacyNotice": "Comment vos données sont traitées",
       "aiScribeToggle": "Activer AI Scribe",
       "groups": {
         "privacy": "Confidentialité",

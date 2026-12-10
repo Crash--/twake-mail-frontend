@@ -892,9 +892,10 @@
       "themeAuto": "Automatisch",
       "errorReportingDescription": "Absturz- und Fehlerberichte senden, damit das Support-Team Probleme diagnostizieren kann, auf die Sie stoßen. Ihre E-Mails, deren Inhalt und deren Empfänger sind niemals enthalten.",
       "errorReportingToggle": "Fehlerberichte senden",
-      "aiLabelCategorizationDescription": "Meine Labels anhand ihrer Beschreibung auf eingehende E-Mails anwenden",
+      "aiLabelCategorizationDescription": "Jede eingehende E-Mail wird mit ihrem Inhalt an den KI-Dienst Ihrer Organisation gesendet, um Ihre Labels anhand ihrer Beschreibung anzuwenden. Zum Beenden deaktivieren.",
       "aiLabelCategorizationToggle": "Kategorisierung mit Labels aktivieren",
-      "aiScribeDescription": "KI zum Schreiben und Verbessern Ihrer E-Mails verwenden",
+      "aiScribeDescription": "KI zum Schreiben und Verbessern Ihrer E-Mails verwenden. Wenn Sie sie nutzen, wird der Text, an dem sie arbeiten soll, an den KI-Dienst Ihrer Organisation gesendet.",
+      "aiPrivacyNotice": "Wie Ihre Daten verarbeitet werden",
       "aiScribeToggle": "AI Scribe aktivieren",
       "groups": {
         "privacy": "Datenschutz",

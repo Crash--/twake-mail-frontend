@@ -438,6 +438,13 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Why: one key for the whole browser let a second account of the browser load, without asking, the remote content of the senders the first one trusted, and left the first user's correspondents readable after sign-out.
 - Scope: `common/src/features/email/trustedSenders.ts`, `remoteContentPolicy.ts`, `EmailMessageBody.tsx`, `forgetUserData` in `common/src/features/auth/localSession.ts`. Moving the list to the account's JMAP settings (#44) remains the long-term fix.
 
+## 2026-12-10, [Product] The AI options say what they send, and link to the privacy notice
+
+- Decision: in Settings > Preferences, the label categorisation and AI Scribe options say that the content of the emails (every incoming email for the categorisation, the text worked on for Scribe) is sent to the AI service of the organisation, in the eight locales. When the deployment sets `PRIVACY_NOTICE_URL` (http or https only; `config.privacyNoticeUrl` in the chart), both options link to it ("How your data is processed", new tab); unset, no link. A setting of the deployment: the privacy notice, and the AI provider it names, differ from one deployment to the next. The provider name and a notice at the first use of Scribe are left for when the `aibot` capability exposes the provider.
+- Decided by: [#1331](https://github.com/Crash--/twake-mail-frontend/issues/1331) (GDPR audit, Art. 12 to 14)
+- Why: the options turned on a processing of the user's and their correspondents' emails by a language model without saying so.
+- Scope: `common/src/features/settings/PreferencesSettings.tsx`, `@/ds/SettingsOption` (`link`), `common/src/config/config.ts`, the locales, `deploy/docker/40-twake-mail-runtime.sh`, the Helm chart, `docs/deployment.md`.
+
 ## 2026-12-10, [Security] OIDC tolerates a 300 s clock drift on the tokens
 
 - Decision: `openid-client` gets a 300 s `clockTolerance`, the leeway on the times of the tokens (`iat`, `exp`, `nbf`), instead of the 300 s `clockSkew` used before, which shifted the local clock rather than tolerating a drift.

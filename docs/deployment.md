@@ -143,7 +143,9 @@ looked for and the credentials form shows when there is none, as in
 tmail-flutter), `SSO_BASE_URL` (the issuer; overrides the WebFinger lookup), `SSO_REDIRECT_URI`,
 `SSO_POST_LOGOUT_REDIRECT`, `DEBUG`, `LANG`, `CALENDAR_SPA_URL`,
 `CHAT_SPA_URL`, `WORKPLACE_FQDN_FALLBACK`, `WORKPLACE_EMBEDDING`,
-`TDRIVE_ENABLED`, `SAVE_TO_DRIVE_ENABLED`, `DRIVE_VIEWER_ENABLED`, `NEW_VERSION_CHECK_ENABLED`, `RELEASE_NOTES_URL`. tmail-flutter takes the calendar and
+`TDRIVE_ENABLED`, `SAVE_TO_DRIVE_ENABLED`, `DRIVE_VIEWER_ENABLED`, `NEW_VERSION_CHECK_ENABLED`, `RELEASE_NOTES_URL`, `PRIVACY_NOTICE_URL` (the
+privacy notice of the deployment, linked next to the AI options of Settings >
+Preferences; no link when unset). tmail-flutter takes the calendar and
 the Workplace host from the `.well-known/linagora-ecosystem` document of the
 server; this app reads that document only for error reporting and the storage
 upgrade (below), not for the calendar nor the Workplace of the user.
@@ -225,7 +227,8 @@ generated `/.env.js` when the `env.file` has no such key, as are
 `TWAKE_SPACE_URL`, `TDRIVE_ENABLED` (the
 [Twake Drive picker](#twake-drive-picker)), `SAVE_TO_DRIVE_ENABLED` and
 `DRIVE_VIEWER_ENABLED` ([Save to my Drive](#save-to-my-drive)), `NEW_VERSION_CHECK_ENABLED` and
-`RELEASE_NOTES_URL` ([New version available](#new-version-available)).
+`RELEASE_NOTES_URL` ([New version available](#new-version-available)) and
+`PRIVACY_NOTICE_URL`.
 
 ### Custom logotype
 

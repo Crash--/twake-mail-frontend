@@ -68,6 +68,8 @@ declare global {
     NEW_VERSION_CHECK_ENABLED?: boolean | string
     /** Where users read every change, linked under the release notes */
     RELEASE_NOTES_URL?: string
+    /** The privacy notice of the deployment, linked next to the AI features */
+    PRIVACY_NOTICE_URL?: string
 
     APP_VERSION?: string
 

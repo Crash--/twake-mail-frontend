@@ -109,9 +109,44 @@ describe('resolveConfig', () => {
       warn
     )
 
-    expect(result).toMatchObject({ ok: true, value: { releaseNotesUrl: null } })
+    expect(result).toMatchObject({
+      ok: true,
+      value: { releaseNotesUrl: null }
+    })
     expect(warn).toHaveBeenCalledWith(
       'RELEASE_NOTES_URL must be an absolute http(s) URL, no link is shown'
+    )
+  })
+
+  it('reads PRIVACY_NOTICE_URL, none by default', () => {
+    expect(resolveConfig(OIDC_SOURCE, ORIGIN)).toMatchObject({
+      value: { privacyNoticeUrl: null }
+    })
+    expect(
+      resolveConfig(
+        { ...OIDC_SOURCE, PRIVACY_NOTICE_URL: ' https://example.com/privacy ' },
+        ORIGIN
+      )
+    ).toMatchObject({
+      value: { privacyNoticeUrl: 'https://example.com/privacy' }
+    })
+  })
+
+  it('drops a PRIVACY_NOTICE_URL that is not http(s), with a warning', () => {
+    const warn = jest.fn()
+
+    const result = resolveConfig(
+      { ...OIDC_SOURCE, PRIVACY_NOTICE_URL: 'javascript:alert(1)' },
+      ORIGIN,
+      warn
+    )
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: { privacyNoticeUrl: null }
+    })
+    expect(warn).toHaveBeenCalledWith(
+      'PRIVACY_NOTICE_URL must be an absolute http(s) URL, no link is shown'
     )
   })
 
@@ -480,7 +515,10 @@ describe('resolveConfig', () => {
       })
 
       expect(result).toMatchObject({
-        value: { sentryDsn: SENTRY.SENTRY_DSN, sentryEnvironment: 'production' }
+        value: {
+          sentryDsn: SENTRY.SENTRY_DSN,
+          sentryEnvironment: 'production'
+        }
       })
       expect(warnings).toEqual([
         'SENTRY_DSN without SENTRY_ENABLED is deprecated, set SENTRY_ENABLED=true'

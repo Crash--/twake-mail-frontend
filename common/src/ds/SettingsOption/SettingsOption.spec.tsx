@@ -113,6 +113,42 @@ describe('SettingsOption', () => {
     expect(status).toBeEmptyDOMElement()
   })
 
+  it('links to a page that tells more, in a new tab', () => {
+    renderDs(
+      <SettingsOption
+        description="Sent to the AI service"
+        toggleLabel="Enable AI"
+        isChecked={false}
+        onChange={jest.fn()}
+        link={{
+          href: 'https://example.com/privacy',
+          label: 'Privacy notice',
+          accessibleName: 'Privacy notice (opens in a new tab)'
+        }}
+      />
+    )
+
+    const link = screen.getByRole('link', {
+      name: 'Privacy notice (opens in a new tab)'
+    })
+    expect(link).toHaveAttribute('href', 'https://example.com/privacy')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveTextContent('Privacy notice')
+  })
+
+  it('has no link by default', () => {
+    renderDs(
+      <SettingsOption
+        description="View related emails together"
+        toggleLabel="Enable thread"
+        isChecked={false}
+        onChange={jest.fn()}
+      />
+    )
+
+    expect(screen.queryByRole('link')).toBe(null)
+  })
+
   it('names the switch of a row by its title', async () => {
     const onChange = jest.fn()
     renderDs(

@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+New setting: `PRIVACY_NOTICE_URL` (`config.privacyNoticeUrl` in the chart).
+Unset, nothing changes but the texts below.
+
+### Changed
+
+- The label categorisation and AI Scribe options of Settings > Preferences
+  say that email content is sent to the AI service of the organisation, and
+  link to the privacy notice of the deployment (`PRIVACY_NOTICE_URL`).
+
 ## [0.20.0] - 2026-12-07
 
 No new setting since 0.19.0. Restricted distribution shows only for an

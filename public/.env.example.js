@@ -137,6 +137,11 @@ var NEW_VERSION_CHECK_ENABLED = false
 // release notes of that dialog. No link when unset.
 // var RELEASE_NOTES_URL = 'https://chat.example.com/rooms/release-notes'
 
+// The privacy notice of your deployment (http or https), linked next to the
+// AI options of Settings > Preferences, which say what they send to the AI
+// service of the organisation. No link when unset.
+// var PRIVACY_NOTICE_URL = 'https://example.com/privacy'
+
 // Keys of tmail-flutter that this app ignores: APP_GRID_AVAILABLE (the apps
 // are those of the platform top bar), FCM_AVAILABLE, IOS_FCM,
 // FIREBASE_* (push notifications of the mobile apps), PLATFORM, WS_ECHO_PING,

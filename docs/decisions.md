@@ -451,3 +451,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
 - Why: another link of the WebFinger document, or a configuration naming another issuer, could send the sign-in anywhere; and taking a misconfigured SSO for no SSO would fall back to the password form without a word.
 - Scope: `common/src/config/issuerDiscovery.ts`.
+
+## 2026-12-10, [Security] nginx masks the whole query string of the login callbacks
+
+- Decision: in its access log, the nginx of the image replaces the whole query string of `/callback*`, `/intents/callback*`, `/login-callback.html` and `/logout-callback.html` with `[Filtered]`, in any case and behind a path prefix too. Other URLs keep the masking of the known sensitive parameters.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: the callbacks only carry what the SSO sends back, and the parameter by parameter masking stops after four of them.
+- Scope: `deploy/docker/nginx.conf`.

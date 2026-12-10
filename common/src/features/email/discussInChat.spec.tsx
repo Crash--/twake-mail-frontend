@@ -29,7 +29,7 @@ jest.mock("cozy-external-bridge", () => ({
 jest.setTimeout(15_000);
 
 const WORKPLACE = "https://alice.twake.example.com";
-const CHAT = "https://alice-chat.twake.example.com";
+const CHAT = "https://alice-chatng.twake.example.com";
 const CHAT_URL = `${CHAT}/#/rooms/!room:example.com?event=$event`;
 
 function makeConfig(): AppConfig {
@@ -66,7 +66,7 @@ let refusesIntent = false;
 
 beforeEach(() => {
   intentBodies = [];
-  apps = ["home", "drive", "chat"];
+  apps = ["home", "drive", "chatng"];
   refusesIntent = false;
   fetchMock.mockReset();
   fetchMock.mockImplementation((input, init) => {
@@ -115,7 +115,7 @@ beforeEach(() => {
             attributes: {
               action: "SHARE",
               type: "io.cozy.mails",
-              services: [{ slug: "chat", href: `${CHAT}/intents?intent=i1` }],
+              services: [{ slug: "chatng", href: `${CHAT}/intents?intent=i1` }],
             },
           },
         }),
@@ -290,8 +290,14 @@ describe("Discuss in Chat", () => {
       ).toBeVisible();
     });
 
-    it("is hidden when Chat is not installed on the Workplace", async () => {
-      apps = ["home", "drive"];
+    it.each([
+      ["has no Chat", ["home", "drive"]],
+      [
+        "has an app of slug chat alone (not Twake Chat, whose slug is chatng)",
+        ["home", "drive", "chat"],
+      ],
+    ])("is hidden when the Workplace %s", async (_name, installed) => {
+      apps = installed;
       renderEmail();
 
       const menu = await openMoreMenu();
@@ -404,11 +410,33 @@ describe("Discuss in Chat", () => {
       });
 
       const toast = await screen.findByTestId("toast");
+      expect(toast).toHaveTextContent("Shared in Chat");
       expect(toast).toHaveAttribute("data-severity", expect.anything());
       await userEvent.click(
         within(toast).getByRole("button", { name: "Open in Chat" }),
       );
       expect(open).toHaveBeenCalledWith(CHAT_URL, "_blank", expect.anything());
+    });
+
+    it("tells it in French, « Partagé dans Chat » and « Ouvrir dans Chat »", async () => {
+      renderEmail({}, { lang: "fr" });
+      const menu = await openMoreMenu();
+      await userEvent.click(
+        await within(menu).findByRole("menuitem", {
+          name: "Discuter dans Chat",
+        }),
+      );
+      const frame = await frameOfChat();
+      send(frame, {
+        type: "intent-i1:done",
+        document: { roomId: "!r:example.com", eventId: "$e", url: CHAT_URL },
+      });
+
+      const toast = await screen.findByTestId("toast");
+      expect(toast).toHaveTextContent("Partagé dans Chat");
+      expect(
+        within(toast).getByRole("button", { name: "Ouvrir dans Chat" }),
+      ).toBeVisible();
     });
 
     it("closes the frame of Chat once it has answered", async () => {
@@ -447,6 +475,23 @@ describe("Discuss in Chat", () => {
         "Could not share the email in Chat",
       );
       expect(screen.queryByRole("button", { name: "Open in Chat" })).toBeNull();
+    });
+
+    it("says it failed in French, « Impossible de partager l'e-mail dans Chat »", async () => {
+      renderEmail({}, { lang: "fr" });
+      const menu = await openMoreMenu();
+      await userEvent.click(
+        await within(menu).findByRole("menuitem", {
+          name: "Discuter dans Chat",
+        }),
+      );
+      const frame = await frameOfChat();
+
+      send(frame, { type: "intent-i1:error", error: { message: "boom" } });
+
+      expect(await screen.findByTestId("toast")).toHaveTextContent(
+        "Impossible de partager l'e-mail dans Chat",
+      );
     });
 
     it("says it failed when no service answers the intent", async () => {

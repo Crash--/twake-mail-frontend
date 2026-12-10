@@ -444,3 +444,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
 - Why: a skew moves every check 300 s in one direction; the library's default tolerance (30 s) would lock out a browser whose clock is a couple of minutes off.
 - Scope: `common/src/features/auth/oidcAuth.ts`.
+
+## 2026-12-10, [Security] SSO discovery trusts only the issuer the server names
+
+- Decision: the WebFinger lookup takes only the link of the issuer relation, with no fallback to the first link (unlike tmail-flutter). A server is its own issuer only when its OpenID configuration names that same URL, compared once parsed (case of the host, default port, trailing slashes aside). A configuration naming another issuer is reported as an unreachable SSO, not as a server without one.
+- Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
+- Why: another link of the WebFinger document, or a configuration naming another issuer, could send the sign-in anywhere; and taking a misconfigured SSO for no SSO would fall back to the password form without a word.
+- Scope: `common/src/config/issuerDiscovery.ts`.

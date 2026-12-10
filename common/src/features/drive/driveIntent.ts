@@ -85,7 +85,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1'])
 
 /** An https URL; http only on a local machine (tmail-flutter's rule) */
-function safeUrl(value: unknown): string | null {
+export function safeUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null
   try {
     const url = new URL(value)

@@ -79,8 +79,9 @@ export function useDiscussInChat(): DiscussInChat {
   const intent = useDriveIntentDialog(sdk, t('email.chat.frameTitle'))
   const { state, open, close } = intent
 
-  // A toast shown while the dialog fades out would be drawn inside it, then
-  // moved: it waits for the dialog to be gone
+  // The toast with "Open in Chat" shown while the dialog fades out would be
+  // drawn inside it, then moved under the pointer: it waits for the dialog
+  // to be gone
   const pendingRef = useRef<Notification | null>(null)
   const handleExited = (): void => {
     if (pendingRef.current !== null) notify(pendingRef.current)
@@ -90,9 +91,9 @@ export function useDiscussInChat(): DiscussInChat {
   // The intent reports its failure in its state: tell it and close the dialog
   useEffect(() => {
     if (state.status !== 'failed') return
-    pendingRef.current = { message: t('email.chat.failed'), severity: 'error' }
     close()
-  }, [state.status, close, t])
+    notify({ message: t('email.chat.failed'), severity: 'error' })
+  }, [state.status, close, notify, t])
 
   const discuss = (email: EmailDetail, mailboxId: string | null): void => {
     const path =

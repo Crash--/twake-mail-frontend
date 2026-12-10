@@ -1,3 +1,5 @@
+import { safeUrl } from '@common/features/drive/driveIntent'
+
 /**
  * "Discuss in Chat": a cozy-stack intent (`SHARE io.cozy.mails`) shown with
  * cozy-interapp by Twake Chat, which asks where to post the email and gives
@@ -38,18 +40,7 @@ export function excerptOf(text: string): string {
  * with: an https URL (http on a local machine), or null
  */
 export function readChatUrl(document: unknown): string | null {
-  const url =
-    typeof document === 'object' && document !== null
-      ? (document as { url?: unknown }).url
-      : null
-  if (typeof url !== 'string') return null
-  try {
-    const { protocol, hostname, href } = new URL(url)
-    const isLocal = hostname === 'localhost' || hostname === '127.0.0.1'
-    return protocol === 'https:' || (protocol === 'http:' && isLocal)
-      ? href
-      : null
-  } catch {
-    return null
-  }
+  return typeof document === 'object' && document !== null
+    ? safeUrl((document as { url?: unknown }).url)
+    : null
 }

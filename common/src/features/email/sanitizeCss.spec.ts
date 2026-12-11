@@ -166,6 +166,68 @@ describe('sanitizeDeclarations', () => {
   })
 })
 
+describe('a string a browser ends at a newline', () => {
+  describe.each([
+    ['LF', '\n'],
+    ['CR', '\r'],
+    ['CRLF', '\r\n'],
+    ['FF', '\f']
+  ])('%s', (_name, newline) => {
+    it.each(['"', "'"])(
+      'drops the declarations a %s string hides after it',
+      quote => {
+        const css = `font-family: ${quote}x${newline}; position: fixed; top: 0; y${quote}; color: red`
+
+        expect(sanitizeDeclarations(css, BLOCKED).css).toBe('')
+      }
+    )
+
+    it('drops the broken value only, as a browser does', () => {
+      const css = `font-family: "x${newline}; position: fixed; color: red`
+
+      expect(sanitizeDeclarations(css, BLOCKED).css).toBe('color: red')
+    })
+
+    it('drops a src hidden in the font-family of a @font-face', () => {
+      const hidden = `font-family: "x${newline}; src: url(/f.woff2)`
+      const src = 'src: url("https://fonts.example.com/a.woff2")'
+
+      expect(
+        sanitizeStyleSheet(`@font-face { ${hidden}; y"; ${src} }`, ALLOWED).css
+      ).toBe('')
+      expect(
+        sanitizeStyleSheet(`@font-face { ${hidden}; ${src} }`, ALLOWED).css
+      ).toBe(`@font-face { ${src} }`)
+    })
+
+    it('drops a rule whose selector holds it, and keeps the next one', () => {
+      const css = `[title="x${newline}] { color: red } p { color: blue }`
+
+      expect(sanitizeStyleSheet(css, BLOCKED).css).toBe('p { color: blue }')
+    })
+
+    it('reads the blocks it would hide', () => {
+      const css = `p { font-family: "x${newline} } q { position: fixed; color: red } r { font-family: "y" }`
+
+      expect(sanitizeStyleSheet(css, BLOCKED).css).toBe(
+        'q { color: red }\nr { font-family: "y" }'
+      )
+    })
+  })
+
+  it('drops a string left open at the end', () => {
+    expect(
+      sanitizeDeclarations('color: red; font-family: "x', BLOCKED).css
+    ).toBe('color: red')
+  })
+
+  it('keeps closed strings, around newlines and holding the other quote', () => {
+    const css = `font-family: "It's",\n 'a "b"; c', serif; color: red`
+
+    expect(sanitizeDeclarations(css, BLOCKED).css).toBe(css)
+  })
+})
+
 describe('removeComments', () => {
   it('removes the comments the original pattern removed', () => {
     for (const css of randomTexts(['/', '*', '/*', '*/', 'a', ' '])) {
@@ -216,6 +278,8 @@ describe('sanitizeCss against ReDoS', () => {
       'width:' + '\t'.repeat(50_000) + 'x!important'
     ],
     ['a line height', 'line-height:' + '\t'.repeat(50_000) + 'o!important'],
+    ['strings never closed', 'font-family: ' + `"'\n`.repeat(20_000)],
+    ['an open string before quotes', 'font-family: "' + "'".repeat(50_001)],
     ['an overflow', 'overflow:' + '\t'.repeat(50_000) + 'x!important']
   ])('filters %s in a linear time', (_, declarations) => {
     expect(

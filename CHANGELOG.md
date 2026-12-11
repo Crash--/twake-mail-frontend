@@ -15,6 +15,11 @@ Unset, nothing changes but the texts below.
   say that email content is sent to the AI service of the organisation, and
   link to the privacy notice of the deployment (`PRIVACY_NOTICE_URL`).
 
+### Security
+
+- The CSS of an email can no longer hide declarations from the sanitizer
+  behind a quoted string that spans a newline (#1339).
+
 ## [0.20.0] - 2026-12-07
 
 No new setting since 0.19.0. Restricted distribution shows only for an

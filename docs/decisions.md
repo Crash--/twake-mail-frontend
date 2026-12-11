@@ -528,3 +528,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, [#1257](https://github.com/Crash--/twake-mail-frontend/pull/1257)
 - Why: the suite signs in with HTTP Basic, whose password James checks on every request: with PBKDF2 each JMAP call costs about 250 ms of CPU, and the main suite went from about 25 to over 45 minutes, past the timeout of its job.
 - Scope: the e2e stack only; a deployment keeps the hashing of its image.
+
+## 2026-12-11, [Infra] On CI, the e2e suite records a trace and a video only on retry
+
+- Decision: on CI, Playwright records the trace and the video of a test only when it is retried (`on-first-retry`); the first failure keeps its screenshot and error context. Locally, without retries, those of a failing test are kept as before. `E2E_TRACE` still overrides the trace.
+- Decided by: Benoit Tellier, [#1257](https://github.com/Crash--/twake-mail-frontend/pull/1257)
+- Why: recording every test and dropping what passed took about a third of the CPU of the main suite (213 s against 138 s for the same 85 tests on 4 CPUs).
+- Scope: `e2e/playwright.config.ts`. Accepted loss: a flaky test that passes on retry has no trace of its failure.

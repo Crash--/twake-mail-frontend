@@ -13,8 +13,15 @@ const TRACE_MODES: readonly TraceMode[] = [
   'on-first-retry'
 ]
 
+/**
+ * On CI, the trace and the video of a test are recorded only when it is
+ * retried: recording every test and dropping what passed took a third of the
+ * time of the suite. Locally (no retry), those of a failing test are kept.
+ */
+const RECORDING: TraceMode = isCI ? 'on-first-retry' : 'retain-on-failure'
+
 function traceMode(raw: string | undefined): TraceMode {
-  return TRACE_MODES.find(mode => mode === raw) ?? 'retain-on-failure'
+  return TRACE_MODES.find(mode => mode === raw) ?? RECORDING
 }
 
 /**
@@ -86,7 +93,7 @@ export default defineConfig({
     locale: 'en-US',
     timezoneId: 'Europe/Paris',
     trace: traceMode(process.env.E2E_TRACE),
-    video: 'retain-on-failure',
+    video: RECORDING,
     screenshot: 'only-on-failure',
     headless: process.env.E2E_HEADLESS !== 'false',
     launchOptions: { slowMo: Number(process.env.E2E_SLOWMO ?? 0) }

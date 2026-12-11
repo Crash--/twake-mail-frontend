@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 
@@ -107,6 +107,11 @@ export async function openComposer(name = 'Compose'): Promise<HTMLElement> {
   const editor = await screen.findByRole('textbox', { name: 'Message body' })
   const composer = editor.closest('[role="dialog"]')
   if (!(composer instanceof HTMLElement)) throw new Error('No composer')
+  // Opening moves the focus into the composer, a moment after it shows; a
+  // click meanwhile would be undone by it (the body folds the recipients)
+  await waitFor(() => {
+    expect(composer.contains(document.activeElement)).toBe(true)
+  })
   return composer
 }
 

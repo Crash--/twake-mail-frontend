@@ -27,6 +27,7 @@ import type {
   InfiniteQueryOptionsFor,
   QueryOptionsFor
 } from '@common/app/queryOptionsTypes'
+import { maxCallsInRequest } from '@common/jmap/maxCallsInRequest'
 import { getInChunks, isRequestTooLarge } from '@common/jmap/maxObjectsInGet'
 import { settle } from '@common/jmap/settle'
 
@@ -338,10 +339,10 @@ interface ListedEmails {
 }
 
 /**
- * The emails `ids`, one request each, after their `Email/get` failed as a
- * whole: tmail-backend fails it with `serverFail` when the message of one of
- * them is lost (linagora/tmail-backend#3285). Those come back with their
- * metadata only, so that the others still list.
+ * tmail-backend fails a whole `Email/get` with `serverFail` when the message
+ * of one email is lost (linagora/tmail-backend#3285), so after that failure
+ * each id gets its own call; the lost ones come back with metadata only, so
+ * the others still list.
  */
 async function fetchEmailsOneByOne(
   client: JmapClient,
@@ -350,27 +351,32 @@ async function fetchEmailsOneByOne(
   signal?: AbortSignal
 ): Promise<ListedEmails> {
   const options = signal ? { signal } : {}
-  const results = await Promise.all(
-    ids.map(async id => ({
-      id,
-      result: await settle(
-        client.request(
-          builder => [
+  const size = maxCallsInRequest((await client.getSession()).capabilities)
+  const chunks = Array.from({ length: Math.ceil(ids.length / size) }, (_, n) =>
+    ids.slice(n * size, (n + 1) * size)
+  )
+  const settled = await Promise.all(
+    chunks.map(async chunk => {
+      const calls = await client.requestSettled(
+        builder =>
+          chunk.map(id =>
             builder.call('Email/get', {
               accountId,
               ids: [id],
               properties: [...EMAIL_LIST_PROPERTIES]
             })
-          ],
-          options
-        )
+          ),
+        options
       )
-    }))
+      return chunk.flatMap((id, index) => {
+        const result = calls[index]
+        if (result === undefined) return []
+        if (!result.ok && !isServerFail(result.error)) throw result.error
+        return [{ id, result }]
+      })
+    })
   )
-  const failure = results.find(
-    ({ result }) => !result.ok && !isServerFail(result.error)
-  )
-  if (failure && !failure.result.ok) throw failure.result.error
+  const results = settled.flat()
   const read = results.flatMap(({ result }) => (result.ok ? result.value : []))
   const unavailable = results.flatMap(({ id, result }) =>
     result.ok ? [] : [id]

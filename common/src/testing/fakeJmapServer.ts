@@ -607,8 +607,7 @@ function resolveReferences(
   return resolved
 }
 
-/** `invalidResultReference` when a back-reference points at an error */
-/** What tmail-backend reads an email's properties from without its blob */
+/** What tmail-backend still reads of an email whose message blob is lost */
 const METADATA_PROPERTIES: ReadonlySet<unknown> = new Set([
   'id',
   'blobId',
@@ -619,6 +618,7 @@ const METADATA_PROPERTIES: ReadonlySet<unknown> = new Set([
   'receivedAt'
 ])
 
+/** `invalidResultReference` when a back-reference points at an error */
 function referenceError(
   args: Record<string, unknown>,
   responses: FakeInvocation[]

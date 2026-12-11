@@ -295,6 +295,24 @@ function isDegenerateLineHeight(value: string): boolean {
   }
 }
 
+/**
+ * Whether `char` ends the string opened by `quote`: the same quote, or a
+ * newline, at which a browser gives the string up (CSS Syntax 3, §4.3.5)
+ */
+function endsString(char: string, quote: string): boolean {
+  return char === quote || char === '\n' || char === '\r' || char === '\f'
+}
+
+const CLOSED_STRING = /"[^"\n\r\f]*"|'[^'\n\r\f]*'/g
+
+/**
+ * Whether a string of the text is never closed, or holds a newline. Kept, it
+ * would shift the strings a browser reads in the rest of the output
+ */
+function hasBrokenString(text: string): boolean {
+  return /["']/.test(text.replace(CLOSED_STRING, ''))
+}
+
 /** Splits on `separator` outside quotes and parentheses */
 function splitTopLevel(text: string, separator: string): string[] {
   const parts: string[] = []
@@ -302,9 +320,9 @@ function splitTopLevel(text: string, separator: string): string[] {
   let quote: string | null = null
   let start = 0
   for (let index = 0; index < text.length; index++) {
-    const char = text[index]
+    const char = text.charAt(index)
     if (quote !== null) {
-      if (char === quote) quote = null
+      if (endsString(char, quote)) quote = null
     } else if (char === '"' || char === "'") {
       quote = char
     } else if (char === '(') {
@@ -340,6 +358,7 @@ export function sanitizeDeclarations(
     if (FORBIDDEN_VALUE.test(value) || value.startsWith('//')) continue
     // A comment left open, or longer than MAX_COMMENT_LENGTH
     if (/[<>{}]|\/\*|\*\//.test(value)) continue
+    if (hasBrokenString(value)) continue
     if (
       OVERFLOW_PROPERTIES.has(property) &&
       !OVERFLOW_VALUES.has(
@@ -374,9 +393,9 @@ function readBlocks(css: string): CssBlock[] | null {
   let preludeStart = 0
   let bodyStart = 0
   for (let index = 0; index < css.length; index++) {
-    const char = css[index]
+    const char = css.charAt(index)
     if (quote !== null) {
-      if (char === quote) quote = null
+      if (endsString(char, quote)) quote = null
       continue
     }
     if (char === '"' || char === "'") {
@@ -426,6 +445,7 @@ function sanitizeRules(
     // A CSS escape (`\3c`) is read back as a raw `<` by whoever parses the
     // sheet and serializes it again (CSSOM): it never survives
     if (selector === '' || /[<{}\\]|-->/.test(selector)) continue
+    if (hasBrokenString(selector)) continue
     // A string, a comment or a url( the browser reads differently from
     // readBlocks could swallow the `{` of the rule and let its `}` close the
     // @scope
@@ -495,6 +515,7 @@ function sanitizeFontFace(body: string): string {
       continue
     }
     if (FORBIDDEN_VALUE.test(value) || /[<>{}]/.test(value)) continue
+    if (hasBrokenString(value)) continue
     if (property === 'src') {
       const urls = readAllUrls(value)?.map(url => url.trim()) ?? []
       if (urls.length === 0 || !urls.every(url => /^https:\/\//i.test(url))) {

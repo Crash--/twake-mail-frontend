@@ -227,6 +227,9 @@ export function FramedDialog({
         }
       }}
       data-testid={testId}
+      // Whether Escape and a click outside close it now: the frame changes
+      // it by a message, which a test must wait for before pressing Escape
+      data-closable={isClosable}
     >
       <h2 id={titleId} className="u-visuallyhidden">
         {title}

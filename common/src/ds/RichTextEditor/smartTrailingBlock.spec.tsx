@@ -11,8 +11,6 @@ import {
   ensureEditableBlock,
   findTrailingBlock,
   isInEditableBlock,
-  isMouseClickOnEditable,
-  paragraphAfterLastBlock,
   SmartTrailingBlock
 } from './smartTrailingBlock'
 
@@ -120,73 +118,5 @@ describe('isInEditableBlock', () => {
     expect(isInEditableBlock(doc, 7, isFooter)).toBe(false)
     expect(isInEditableBlock(doc, 8, isFooter)).toBe(false)
     editor.destroy()
-  })
-})
-
-describe('isMouseClickOnEditable', () => {
-  const endsWithQuote = makeQuoteEditor(`<p>Hello</p>${QUOTE}`).state.doc
-  const endsWithSignature = makeEditor(`<p>Hello</p>${SIGNATURE}`).state.doc
-
-  it('is true for a mouse click on a block, or below a last block that is not a footer', () => {
-    const onBlock = { inside: 7 }
-    expect(
-      isMouseClickOnEditable('mouse', onBlock, endsWithSignature, isFooter)
-    ).toBe(true)
-    expect(
-      isMouseClickOnEditable(
-        'mouse',
-        { inside: 0 },
-        endsWithSignature,
-        isFooter
-      )
-    ).toBe(true)
-    expect(
-      isMouseClickOnEditable('mouse', { inside: -1 }, endsWithQuote, isFooter)
-    ).toBe(true)
-    expect(isMouseClickOnEditable('mouse', null, endsWithQuote, isFooter)).toBe(
-      true
-    )
-  })
-
-  it('is false below a last footer block, or with touch', () => {
-    expect(
-      isMouseClickOnEditable(
-        'mouse',
-        { inside: -1 },
-        endsWithSignature,
-        isFooter
-      )
-    ).toBe(false)
-    expect(
-      isMouseClickOnEditable('mouse', null, endsWithSignature, isFooter)
-    ).toBe(false)
-    expect(
-      isMouseClickOnEditable('touch', { inside: 7 }, endsWithQuote, isFooter)
-    ).toBe(false)
-  })
-})
-
-describe('paragraphAfterLastBlock', () => {
-  // jsdom lays nothing out: every block ends at 0
-  it('adds a paragraph holding the caret after a last quote, for a click below it', () => {
-    const editor = makeQuoteEditor(`<p>Hello</p>${SIGNATURE}${QUOTE}`)
-    const end = editor.state.doc.content.size
-
-    const tr = paragraphAfterLastBlock(editor.view, 10, isFooter)
-
-    expect(tr?.doc.lastChild?.type.name).toBe('paragraph')
-    expect(tr?.selection.from).toBe(end + 1)
-    editor.destroy()
-  })
-
-  it('leaves the click alone on the last block, below a footer or a text block', () => {
-    const quote = makeQuoteEditor(`<p>Hello</p>${QUOTE}`)
-    const signature = makeQuoteEditor(`<p>Hello</p>${SIGNATURE}`)
-    const text = makeQuoteEditor(`${QUOTE}<p>Answer</p>`)
-
-    expect(paragraphAfterLastBlock(quote.view, 0, isFooter)).toBe(null)
-    expect(paragraphAfterLastBlock(signature.view, 10, isFooter)).toBe(null)
-    expect(paragraphAfterLastBlock(text.view, 10, isFooter)).toBe(null)
-    for (const editor of [quote, signature, text]) editor.destroy()
   })
 })

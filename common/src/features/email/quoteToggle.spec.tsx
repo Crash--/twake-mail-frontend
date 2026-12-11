@@ -102,9 +102,20 @@ describe('foldQuotedHistory', () => {
   })
 
   it('folds nothing when the parser of the frame would move the fold', () => {
+    // An Outlook header in a paragraph: every parser closes the <p> before
+    // the <details> put in its place
+    const html =
+      '<p>Answer</p><p>Hi <span id="divRplyFwdMsg">From: Bob</span> original</p>'
+    expect(foldQuotedHistory(html, LABEL)).toBe(html)
+  })
+
+  it('folds misnested formatting elements that the parser leaves around the fold', () => {
+    // Chromium keeps the fold where it was put; jsdom 26 moved it
     const { html } = sanitizeEmailHtml(MISNESTED_BODY)
     expect(html).toContain('id="divRplyFwdMsg"')
-    expect(foldQuotedHistory(html, LABEL)).toBe(html)
+    expect(foldQuotedHistory(html, LABEL)).toContain(
+      '<details class="tmail-quoted-history">'
+    )
   })
 
   it('works on the sanitized HTML, which keeps the marks of the clients', () => {

@@ -238,7 +238,8 @@ describe('MessageThread', () => {
   it('stops a message scrolled to below the sticky bar, unless the bar is out of the scrolling area', () => {
     const { unmount } = renderDs(<Thread />)
     expect(screen.getByRole('button', { name: 'Message a' })).toHaveStyle({
-      scrollMarginTop: '4rem'
+      // 4rem
+      scrollMarginTop: '64px'
     })
     unmount()
 

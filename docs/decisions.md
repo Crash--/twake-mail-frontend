@@ -556,3 +556,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), Paseo, 2026-12-11, from a design review; the floating button: agent (session of #1354), to be confirmed by Crash-- (CTO)
 - Why: the bar with its cross above the viewer duplicated the back button of Drive, but Drive does not offer a way out in every state.
 - Scope: `FramedDialog` (`fullScreen`: no bar, the close button floating), the viewer of `AttachmentList`. The picker and the move dialog do not change.
+
+## 2026-12-11, [Tech] The unit tests run on jsdom 30
+
+- Decision: Jest runs the DOM tests on jsdom 30, a dependency of the project, through an environment built on `@jest/environment-jsdom-abstract`; `jest-environment-jsdom` is gone, as it pins jsdom 26. A spec that loads jsdom itself is a `.spec.ts`, run by Node (`indexHtmlBoot.spec.ts`).
+- Decided by: Crash-- (CTO), 2026-12-11
+- Why: on one worker the suite drops from 370 s to 266 s and `ComposerForm.spec.tsx` from 93 s to 39 s: jsdom 26 matched selectors slowly, and the role queries of Testing Library spent most of their time there.
+- Scope: unit tests. jsdom 30 reads the CSS as a browser does: lengths in px (`0px`, `2rem` as `32px`), quoted font names, the actions shown on hover or focus hidden at rest. The words of an accessible name are kept apart in the markup, as Testing Library trims the text of each element. jsdom 31 is left for a later change: it breaks about a hundred tests that need their own look.

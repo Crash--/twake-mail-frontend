@@ -563,3 +563,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), 2026-12-11
 - Why: on one worker the suite drops from 370 s to 266 s and `ComposerForm.spec.tsx` from 93 s to 39 s: jsdom 26 matched selectors slowly, and the role queries of Testing Library spent most of their time there.
 - Scope: unit tests. jsdom 30 reads the CSS as a browser does: lengths in px (`0px`, `2rem` as `32px`), quoted font names, the actions shown on hover or focus hidden at rest. The words of an accessible name are kept apart in the markup, as Testing Library trims the text of each element. jsdom 31 is left for a later change: it breaks about a hundred tests that need their own look.
+
+## 2026-12-11, [Design] While a row is selected, every compact row shows its checkbox
+
+- Decision: on the compact rows (phones, tablets, the split view), once a row is selected every other row shows an empty box in place of its avatar (a circle with the round check of phones and touch tablets, a square with the checked box elsewhere), until the selection is empty again. This follows tmail-flutter, whose tiles all show their selection icon in selection mode.
+- Decided by: Crash-- (CTO), [#1355](https://github.com/Crash--/twake-mail-frontend/issues/1355)
+- Why: a single checked avatar did not tell that the other rows can be selected too, nor that Shift+click selects a range.
+- Scope: mobile, tablet and the desktop split view, the email lists.

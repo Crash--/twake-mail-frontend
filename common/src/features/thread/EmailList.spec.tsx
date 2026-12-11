@@ -1296,6 +1296,26 @@ describe('EmailList', () => {
       ).toBeInTheDocument()
     })
 
+    it('turns every avatar into a checkbox while a row is selected, and back once none is', async () => {
+      mockViewport({ width: 820, touch: false })
+      renderTwoRows()
+      const [first, second] = await screen.findAllByTestId('email-list-item')
+      if (first === undefined || second === undefined) throw new Error('rows')
+      const avatarIn = (row: HTMLElement): HTMLElement | null =>
+        within(avatarOf(row)).queryByTestId('email-list-item-avatar')
+      expect(avatarIn(second)).not.toBe(null)
+
+      await userEvent.click(avatarOf(first))
+
+      expect(avatarOf(second)).toHaveAttribute('aria-checked', 'false')
+      expect(avatarIn(second)).toBe(null)
+
+      await userEvent.click(avatarOf(first))
+
+      expect(avatarIn(first)).not.toBe(null)
+      expect(avatarIn(second)).not.toBe(null)
+    })
+
     it('with a mouse, keeps the checked box, the menu of a row and its links', async () => {
       mockViewport({ width: 820, touch: false })
       renderTwoRows()

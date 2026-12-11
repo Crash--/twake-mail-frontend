@@ -5,6 +5,7 @@ import { renderDs } from '@/ds/testing/renderDs'
 
 import {
   AttachmentCard,
+  AttachmentDownloadAll,
   AttachmentHeader,
   AttachmentTextButton,
   visibleAttachmentCount
@@ -39,6 +40,46 @@ describe('AttachmentCard', () => {
     expect(onDownload).toHaveBeenCalledTimes(1)
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
+
+  it('draws its download button grey, as the size, not blue', () => {
+    renderDs(
+      <AttachmentCard
+        name="report.pdf"
+        size="12 KB"
+        thumbnail={<svg />}
+        openLabel="Preview"
+        downloadLabel="Download"
+        onOpen={jest.fn()}
+        onDownload={jest.fn()}
+        data-testid="chip"
+      />
+    )
+
+    expect(getComputedStyle(screen.getByTestId('chip-download')).color).toBe(
+      getComputedStyle(screen.getByText('12 KB')).color
+    )
+  })
+
+  it.each(['download', 'save'] as const)(
+    'draws the %s icon of the list action in the grey of its label',
+    icon => {
+      renderDs(
+        <AttachmentDownloadAll
+          label="Download all"
+          icon={icon}
+          onClick={jest.fn()}
+          data-testid="all"
+        />
+      )
+      const button = screen.getByTestId('all')
+      const iconBox = button.querySelector('.AttachmentCard-icon')
+      if (iconBox === null) throw new Error('no icon')
+
+      expect(getComputedStyle(iconBox).color).toBe(
+        getComputedStyle(button).color
+      )
+    }
+  )
 
   it('keeps the extension of a long name apart, so that it stays in view', () => {
     renderDs(

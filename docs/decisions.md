@@ -500,3 +500,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: agent (session of #1337), to be confirmed by Crash-- (CTO)
 - Why: [#1337](https://github.com/Crash--/twake-mail-frontend/issues/1337), reproduced in Safari 27 and fixed by removing the rule; the rule only pays off on drafts of several MB.
 - Scope: `common/src/ds/RichTextEditor/caretBlock.ts` (`offscreenBlocksSx`), every editor of the app. Not measured: typing in a draft of several MB in Safari.
+
+## 2026-12-11, [UX] The quoted history stays unfolded when its fold would not survive the parser
+
+- Decision: the reader parses the folded body again, as its frame does; when the parser moves the `<details>` or puts something before its `<summary>`, the body is shown unfolded.
+- Decided by: [#1341](https://github.com/Crash--/twake-mail-frontend/issues/1341)
+- Why: with misnested formatting elements around the quote, the browser drew its own "Details" button, untranslated and without the name and focus of "•••". Folding from outside these elements instead could fold more than the quote.
+- Scope: `common/src/features/email/quoteToggle.ts`.

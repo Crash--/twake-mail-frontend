@@ -15,6 +15,11 @@ Unset, nothing changes but the texts below.
   say that email content is sent to the AI service of the organisation, and
   link to the privacy notice of the deployment (`PRIVACY_NOTICE_URL`).
 
+### Fixed
+
+- The quoted history of an email with misnested formatting is shown unfolded
+  instead of behind an unnamed "Details" button.
+
 ### Security
 
 - The CSS of an email can no longer hide declarations from the sanitizer

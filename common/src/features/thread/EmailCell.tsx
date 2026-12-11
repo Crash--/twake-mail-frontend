@@ -646,7 +646,9 @@ export function EmailCell({
           current={email.id === openEmailId}
         >
           {context.length > 0 ? (
-            <span className="u-visuallyhidden">{`${context.join(', ')}, `}</span>
+            <>
+              <span className="u-visuallyhidden">{`${context.join(', ')},`}</span>{' '}
+            </>
           ) : null}
           <RowLine
             isStrong={isUnread}
@@ -749,7 +751,9 @@ export function EmailCell({
           onLongPress={handleLongPress}
         >
           {states.length > 0 ? (
-            <span className="u-visuallyhidden">{`${states.join(', ')}, `}</span>
+            <>
+              <span className="u-visuallyhidden">{`${states.join(', ')},`}</span>{' '}
+            </>
           ) : null}
           <CompactRowLines
             isStrong={isUnread}
@@ -763,10 +767,10 @@ export function EmailCell({
             }
             sender={correspondentsOf()}
             senderEnd={
+              // Words apart in the name of the link, which the flex row of
+              // the marks does not draw
               <>
-                {threadCount}
-                {answeredState}
-                {attachmentMark(16)}
+                {threadCount} {answeredState} {attachmentMark(16)}{' '}
                 {wideDateOf()}
               </>
             }

@@ -589,6 +589,7 @@ export function EmailCell({
         <SelectableAvatar
           avatar={avatarOf()}
           checked={isSelected}
+          isSelecting={isSelecting}
           onClick={handleSelect}
           label={t('thread.selection.select', { subject: email.subject ?? '' })}
           checkedLook={isHandheld ? 'round' : 'square'}

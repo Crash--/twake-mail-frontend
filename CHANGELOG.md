@@ -17,6 +17,8 @@ Unset, nothing changes but the texts below.
 
 ### Fixed
 
+- Removing an attachment while a draft is being saved, or an upload ending
+  meanwhile, no longer gives an attachment the content of another one.
 - The quoted history of an email with misnested formatting is shown unfolded
   instead of behind an unnamed "Details" button.
 - The CSS of an email with a `[` or a `(` left open is cut where the browser

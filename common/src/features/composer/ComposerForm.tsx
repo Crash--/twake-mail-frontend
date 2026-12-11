@@ -691,7 +691,7 @@ function LoadedComposerForm({
         if (draftIdRef.current === null) createdHereRef.current = true
         leftoversRef.current = result.leftovers
         setDraftId(result.emailId)
-        files.rebase(result.attachments)
+        files.rebase(files.attachments, result.attachments)
         savedRef.current = current
         setSaveState('saved')
         if (kind === 'auto') setSaveAnnouncement(t('composer.draft.autosaved'))
@@ -1166,7 +1166,7 @@ function LoadedComposerForm({
         )
         createdTemplatesRef.current.set(targetKey, result.mailboxId)
         templateIdRef.current = result.emailId
-        files.rebase(result.attachments)
+        files.rebase(files.attachments, result.attachments)
         savedRef.current = fingerprintOf(editor)
         setSaveState('idle')
         onChange?.()

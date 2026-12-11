@@ -542,3 +542,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, [#1257](https://github.com/Crash--/twake-mail-frontend/pull/1257)
 - Why: once the trace and the video are recorded only on retry, a third worker brings the main suite from about 21 to 17 minutes on 4 CPUs; before that, the CPU was the limit and a third worker gained nothing.
 - Scope: `e2e/playwright.config.ts`, every e2e job. To watch: `KBD-01` failed once at 3 and 4 workers in the local runs, never at 2.
+
+## 2026-12-11, [Config] The wait for another tab's Basic session is set by BASIC_SESSION_SHARING_TIMEOUT_MS
+
+- Decision: in Basic mode, how long a new tab waits for a signed-in tab to share its session before showing the login form is read from `BASIC_SESSION_SHARING_TIMEOUT_MS` in `.env.js` (whole milliseconds, 0 to 10000), 400 ms when unset or invalid, as before. Not offered by the Docker image nor the Helm chart. The e2e suite sets it to 250 ms on the first attempt of a test and to 500 ms on its retry.
+- Decided by: Benoit Tellier, [#1257](https://github.com/Crash--/twake-mail-frontend/pull/1257)
+- Why: every e2e test signs in, and waited the 400 ms each time; a retry, maybe on a busier runner, gets more room for a tab to answer.
+- Scope: `common/src/config/config.ts`, `basicAuth.ts`, `e2e/support/fixtures.ts`. Nothing changes for the users.

@@ -68,6 +68,8 @@ declare global {
     NEW_VERSION_CHECK_ENABLED?: boolean | string
     /** Where users read every change, linked under the release notes */
     RELEASE_NOTES_URL?: string
+    /** Basic mode: how long a new tab waits for another tab's session, in ms */
+    BASIC_SESSION_SHARING_TIMEOUT_MS?: number | string
     /** The privacy notice of the deployment, linked next to the AI features */
     PRIVACY_NOTICE_URL?: string
 

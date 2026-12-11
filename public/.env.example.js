@@ -133,6 +133,11 @@ var DRIVE_VIEWER_ENABLED = false
 // build than the one running. Off when unset.
 var NEW_VERSION_CHECK_ENABLED = false
 
+// With AUTH_MODE = 'basic', how long a new tab waits for a signed-in tab of
+// the same browser to share its session before showing the login form, in
+// milliseconds (0 to 10000). 400 when unset.
+// var BASIC_SESSION_SHARING_TIMEOUT_MS = 400
+
 // The page where users read every change (http or https), linked under the
 // release notes of that dialog. No link when unset.
 // var RELEASE_NOTES_URL = 'https://chat.example.com/rooms/release-notes'

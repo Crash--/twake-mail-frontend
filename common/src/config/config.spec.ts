@@ -69,6 +69,7 @@ describe('resolveConfig', () => {
         driveViewerEnabled: false,
         appGridAvailable: false,
         newVersionCheckEnabled: false,
+        basicSessionSharingTimeoutMs: 400,
         appVersion: 'dev'
       })
     })
@@ -131,6 +132,41 @@ describe('resolveConfig', () => {
       value: { privacyNoticeUrl: 'https://example.com/privacy' }
     })
   })
+
+  it('reads BASIC_SESSION_SHARING_TIMEOUT_MS, as a number or a string', () => {
+    expect(
+      resolveConfig(
+        { ...OIDC_SOURCE, BASIC_SESSION_SHARING_TIMEOUT_MS: 250 },
+        ORIGIN
+      )
+    ).toMatchObject({ value: { basicSessionSharingTimeoutMs: 250 } })
+    expect(
+      resolveConfig(
+        { ...OIDC_SOURCE, BASIC_SESSION_SHARING_TIMEOUT_MS: ' 500 ' },
+        ORIGIN
+      )
+    ).toMatchObject({ value: { basicSessionSharingTimeoutMs: 500 } })
+  })
+
+  it.each(['-1', 'soon', 1.5, 60_000, true])(
+    'keeps the default BASIC_SESSION_SHARING_TIMEOUT_MS for %p, with a warning',
+    raw => {
+      const warn = jest.fn()
+
+      const result = resolveConfig(
+        { ...OIDC_SOURCE, BASIC_SESSION_SHARING_TIMEOUT_MS: raw },
+        ORIGIN,
+        warn
+      )
+
+      expect(result).toMatchObject({
+        value: { basicSessionSharingTimeoutMs: 400 }
+      })
+      expect(warn).toHaveBeenCalledWith(
+        'BASIC_SESSION_SHARING_TIMEOUT_MS must be a whole number of milliseconds from 0 to 10000, 400 is used'
+      )
+    }
+  )
 
   it('drops a PRIVACY_NOTICE_URL that is not http(s), with a warning', () => {
     const warn = jest.fn()

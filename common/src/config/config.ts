@@ -1,3 +1,4 @@
+import { SESSION_REQUEST_TIMEOUT_MS } from '@common/features/auth/basicSessionSharing'
 import {
   parseAllowedLanguages,
   type SupportedLanguage
@@ -118,6 +119,11 @@ export interface AppConfig {
    * when null
    */
   privacyNoticeUrl: string | null
+  /**
+   * In Basic mode, how long a new tab waits for a signed-in tab to share its
+   * session before showing the login form (`BASIC_SESSION_SHARING_TIMEOUT_MS`)
+   */
+  basicSessionSharingTimeoutMs: number
   appVersion: string
 }
 
@@ -162,6 +168,7 @@ export type RuntimeConfigKey =
   | 'NEW_VERSION_CHECK_ENABLED'
   | 'RELEASE_NOTES_URL'
   | 'PRIVACY_NOTICE_URL'
+  | 'BASIC_SESSION_SHARING_TIMEOUT_MS'
   | 'APP_VERSION'
 
 /**
@@ -216,6 +223,33 @@ function resolveLinkUrl(
   if (url === null || isAbsoluteHttpUrl(url)) return url
   warn(`${key} must be an absolute http(s) URL, no link is shown`)
   return null
+}
+
+/** The longest wait that still makes sense before the login form */
+const MAX_SESSION_SHARING_TIMEOUT_MS = 10_000
+
+/** A whole number of milliseconds, else the default with a warning */
+function resolveSessionSharingTimeout(
+  source: RuntimeConfigSource,
+  warn: DeprecationWarner
+): number {
+  const raw = source.BASIC_SESSION_SHARING_TIMEOUT_MS
+  if (raw === undefined || raw === null || raw === '') {
+    return SESSION_REQUEST_TIMEOUT_MS
+  }
+  const value = typeof raw === 'string' ? Number(raw.trim()) : raw
+  if (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_SESSION_SHARING_TIMEOUT_MS
+  ) {
+    return value
+  }
+  warn(
+    `BASIC_SESSION_SHARING_TIMEOUT_MS must be a whole number of milliseconds from 0 to ${MAX_SESSION_SHARING_TIMEOUT_MS}, ${SESSION_REQUEST_TIMEOUT_MS} is used`
+  )
+  return SESSION_REQUEST_TIMEOUT_MS
 }
 
 function toAuthMode(value: unknown): AuthMode | null {
@@ -470,6 +504,7 @@ export function resolveConfig(
       newVersionCheckEnabled: toBoolean(source.NEW_VERSION_CHECK_ENABLED),
       releaseNotesUrl: resolveLinkUrl(source, 'RELEASE_NOTES_URL', warn),
       privacyNoticeUrl: resolveLinkUrl(source, 'PRIVACY_NOTICE_URL', warn),
+      basicSessionSharingTimeoutMs: resolveSessionSharingTimeout(source, warn),
       appVersion: normalizeString(source.APP_VERSION) ?? 'dev'
     }
   }

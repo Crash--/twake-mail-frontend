@@ -151,6 +151,70 @@ describe('sanitizeStyleSheet', () => {
   })
 })
 
+describe('unclosed brackets', () => {
+  const options = { allowRemoteContent: true }
+
+  it.each([
+    ['font-family: [x; color: red', 'color: red'],
+    ['color: red; font-family: (x; margin: 0', 'color: red'],
+    ['font-family: ([x); color: red', 'color: red'],
+    ['background: curl(https://[x); color: red', 'color: red']
+  ])('drops the value left open in "%s"', (css, expected) => {
+    expect(sanitizeDeclarations(css, options).css).toBe(expected)
+  })
+
+  it.each([
+    'font-family: "[x"',
+    'width: calc((100% - 10px) / 2)',
+    'background: url(https://example.com/[a.png)',
+    'background: url( "https://example.com/[a.png" )'
+  ])('keeps "%s"', css => {
+    expect(sanitizeDeclarations(css, options).css).toBe(css)
+  })
+
+  it.each(['a[x', 'a:not(.x', 'a:not([x)', '@media (min-width: 1px'])(
+    'reads nothing in a sheet with the prelude "%s"',
+    prelude => {
+      const css = `${prelude} { color: red } p { color: blue }`
+      expect(sanitizeStyleSheet(css, options).css).toBe('')
+    }
+  )
+
+  it('sees a bracket left open after a string a newline ends', () => {
+    const css = 'a"\n[x { color: red } p { color: blue }'
+    expect(sanitizeStyleSheet(css, options).css).toBe('')
+  })
+
+  it('keeps the rules around a @media block it cannot read', () => {
+    const css = '@media print { a[x { color: red } } p { color: blue }'
+    expect(sanitizeStyleSheet(css, options).css).toBe('p { color: blue }')
+  })
+
+  it.each([
+    'a[href="["] { color: red }',
+    'a:not([x]) { color: red }',
+    '@media (min-width: 1px) { q { color: red } }'
+  ])('keeps the balanced rule "%s" and the next one', rule => {
+    const css = `${rule}\np { color: blue }`
+    expect(sanitizeStyleSheet(css, options).css).toBe(css)
+  })
+
+  it('drops only its own rule for an escaped bracket in a selector', () => {
+    const css = '.a\\[ { color: red } p { color: blue }'
+    expect(sanitizeStyleSheet(css, options).css).toBe('p { color: blue }')
+  })
+
+  it('drops the value of a @font-face, and the block when it is its src', () => {
+    const src = 'src: url("https://fonts.example.com/a.woff2")'
+    const family = `@font-face { font-family: [x; ${src} }`
+    expect(sanitizeStyleSheet(family, options).css).toBe(
+      `@font-face { ${src} }`
+    )
+    const format = `@font-face { font-family: x; ${src} format([x) }`
+    expect(sanitizeStyleSheet(format, options).css).toBe('')
+  })
+})
+
 describe('sanitizeDeclarations', () => {
   it('keeps the border of each side, which a newsletter button sets to 0 under a border-style', () => {
     // Without them, the 3 px default border widens the button out of its
@@ -272,6 +336,7 @@ describe('sanitizeCss against ReDoS', () => {
     ['comments longer than the limit', '/*x'.repeat(20_000) + '*/'],
     ['url( without closing', 'background: ' + 'url('.repeat(20_000)],
     ['url( followed by spaces', 'background: url(' + ' '.repeat(50_000)],
+    ['brackets never closed', 'font-family: ' + '[('.repeat(50_000)],
     ['quoted url( never closed', "background: url('" + 'a'.repeat(50_000)],
     [
       'an important without value',

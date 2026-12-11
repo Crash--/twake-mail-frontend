@@ -15,6 +15,12 @@ Unset, nothing changes but the texts below.
   say that email content is sent to the AI service of the organisation, and
   link to the privacy notice of the deployment (`PRIVACY_NOTICE_URL`).
 
+### Fixed
+
+- The CSS of an email with a `[` or a `(` left open is cut where the browser
+  cuts it: the value is dropped, and a style sheet with such a selector is
+  ignored.
+
 ### Security
 
 - The CSS of an email can no longer hide declarations from the sanitizer

@@ -149,6 +149,12 @@ export interface FakeJmapServer {
    */
   lostThreads: Set<string>
   /**
+   * Emails whose message blob the store lost: `Email/get` of one of them
+   * fails with `serverFail` (the whole call) unless it asks only for
+   * metadata, as tmail-backend does
+   */
+  lostContents: Set<string>
+  /**
    * Holds the API requests calling `method` (all of them without it) until
    * the returned function is called, to observe the screen while a request
    * is in flight.
@@ -602,6 +608,17 @@ function resolveReferences(
 }
 
 /** `invalidResultReference` when a back-reference points at an error */
+/** What tmail-backend reads an email's properties from without its blob */
+const METADATA_PROPERTIES: ReadonlySet<unknown> = new Set([
+  'id',
+  'blobId',
+  'threadId',
+  'mailboxIds',
+  'keywords',
+  'size',
+  'receivedAt'
+])
+
 function referenceError(
   args: Record<string, unknown>,
   responses: FakeInvocation[]
@@ -688,6 +705,7 @@ export function makeFakeJmapServer(
     setErrors: new Map(),
     setErrorProperties: new Map(),
     lostThreads: new Set(),
+    lostContents: new Set(),
     holdRequests,
     loseNextResponse: method => {
       losing = method
@@ -887,6 +905,12 @@ export function makeFakeJmapServer(
   function getEmails(args: Record<string, unknown>): unknown {
     const ids = Array.isArray(args.ids) ? args.ids : []
     if (ids.length > maxObjectsInGet) return { error: 'requestTooLarge' }
+    const readsContent =
+      !Array.isArray(args.properties) ||
+      args.properties.some(property => !METADATA_PROPERTIES.has(property))
+    if (readsContent && ids.some(id => server.lostContents.has(String(id)))) {
+      return { error: 'serverFail' }
+    }
     const list = ids.flatMap(id => {
       const email = server.emails.find(candidate => candidate.id === id)
       if (!email) return []

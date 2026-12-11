@@ -277,7 +277,8 @@
       "openInNewTab": "Mở trong tab mới",
       "noRecipient": "Không có người nhận",
       "noSender": "Không có người gửi"
-    }
+    },
+    "unavailable": "Thư này không khả dụng"
   },
   "push": {
     "newMessages": "Bạn có tin nhắn mới"

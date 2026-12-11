@@ -3,15 +3,16 @@ import {
   queryOptions,
   type InfiniteData
 } from '@tanstack/react-query'
-import type {
-  Email,
-  EmailComparator,
-  EmailFilterCondition,
-  Filter,
-  JmapClient,
-  QueryResponse,
-  SearchSnippet,
-  Thread
+import {
+  JmapMethodError,
+  type Email,
+  type EmailComparator,
+  type EmailFilterCondition,
+  type Filter,
+  type JmapClient,
+  type QueryResponse,
+  type SearchSnippet,
+  type Thread
 } from '@linagora/jmap-client-ts'
 
 import {
@@ -121,6 +122,11 @@ export interface EmailListPage {
    * first, by thread id (`Thread/get`, then `Email/get` of their ids)
    */
   threads?: Readonly<Record<string, readonly ThreadMember[]>>
+  /**
+   * Emails the server could not read (their message is lost): listed with
+   * their metadata only
+   */
+  unavailable?: readonly string[]
 }
 
 /** The highlighted subject and preview of a search result */
@@ -312,6 +318,93 @@ function toSnippets(
   )
 }
 
+/** What tmail-backend still reads of an email whose message blob is lost */
+const UNAVAILABLE_EMAIL_PROPERTIES = [
+  'id',
+  'threadId',
+  'mailboxIds',
+  'keywords',
+  'receivedAt'
+] as const
+
+function isServerFail(error: unknown): boolean {
+  return error instanceof JmapMethodError && error.type === 'serverFail'
+}
+
+interface ListedEmails {
+  state: string
+  list: EmailListItemData[]
+  unavailable: string[]
+}
+
+/**
+ * The emails `ids`, one request each, after their `Email/get` failed as a
+ * whole: tmail-backend fails it with `serverFail` when the message of one of
+ * them is lost (linagora/tmail-backend#3285). Those come back with their
+ * metadata only, so that the others still list.
+ */
+async function fetchEmailsOneByOne(
+  client: JmapClient,
+  accountId: string,
+  ids: readonly string[],
+  signal?: AbortSignal
+): Promise<ListedEmails> {
+  const options = signal ? { signal } : {}
+  const results = await Promise.all(
+    ids.map(async id => ({
+      id,
+      result: await settle(
+        client.request(
+          builder => [
+            builder.call('Email/get', {
+              accountId,
+              ids: [id],
+              properties: [...EMAIL_LIST_PROPERTIES]
+            })
+          ],
+          options
+        )
+      )
+    }))
+  )
+  const failure = results.find(
+    ({ result }) => !result.ok && !isServerFail(result.error)
+  )
+  if (failure && !failure.result.ok) throw failure.result.error
+  const read = results.flatMap(({ result }) => (result.ok ? result.value : []))
+  const unavailable = results.flatMap(({ id, result }) =>
+    result.ok ? [] : [id]
+  )
+  const [lost] =
+    unavailable.length > 0
+      ? await client.request(
+          builder => [
+            builder.call('Email/get', {
+              accountId,
+              ids: unavailable,
+              properties: [...UNAVAILABLE_EMAIL_PROPERTIES]
+            })
+          ],
+          options
+        )
+      : [null]
+  return {
+    state: read[0]?.state ?? lost?.state ?? '',
+    list: [
+      ...read.flatMap(response => response.list),
+      ...(lost?.list ?? []).map(email => ({
+        ...email,
+        subject: null,
+        from: null,
+        to: null,
+        preview: '',
+        hasAttachment: false
+      }))
+    ],
+    unavailable
+  }
+}
+
 interface ListCalls {
   query: PromiseLike<QueryResponse>
   emails: PromiseLike<{ state: string; list: EmailListItemData[] }>
@@ -423,11 +516,16 @@ export async function fetchListPage(
         )
       : inlineResult
   if (!queryResult.ok) throw queryResult.error
-  if (!emailsResult.ok) throw emailsResult.error
   const { ids } = queryResult.value
+  if (!emailsResult.ok && !isServerFail(emailsResult.error)) {
+    throw emailsResult.error
+  }
+  const loaded: ListedEmails = emailsResult.ok
+    ? { ...emailsResult.value, unavailable: [] }
+    : await fetchEmailsOneByOne(client, accountId, ids, signal)
   const total = queryResult.value.total ?? null
   const next = queryResult.value.position + ids.length
-  const fetched = orderByIds(emailsResult.value.list, ids)
+  const fetched = orderByIds(loaded.list, ids)
   const members = membersResult?.ok
     ? groupThreadMembers(fetched, membersResult.value.list)
     : null
@@ -443,7 +541,10 @@ export async function fetchListPage(
     count: ids.length,
     total,
     isLast: ids.length < limit || (total !== null && next >= total),
-    state: emailsResult.value.state,
+    state: loaded.state,
+    ...(loaded.unavailable.length > 0
+      ? { unavailable: loaded.unavailable }
+      : {}),
     ...(snippetsResult?.ok
       ? { snippets: toSnippets(snippetsResult.value.list) }
       : {}),

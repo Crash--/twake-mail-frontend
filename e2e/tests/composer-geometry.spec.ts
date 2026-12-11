@@ -282,4 +282,29 @@ test.describe('CMP: geometry of the composer (Figma "Composer_open_dialog_defaul
       )
     }
   )
+
+  test('CMP-118 a drag that selects text and ends in the empty part of the body keeps the selection', async ({
+    page,
+    user
+  }) => {
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const composer = await mailbox.compose()
+    await composer.editor.click()
+    await page.keyboard.type('Hello world')
+    const before = await composer.editorHtml()
+
+    const text = await boxOf(composer.editor.locator('p').first())
+    const area = await bodyAreaOf(composer.editor)
+    await page.mouse.move(text.x + 1, text.y + text.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(area.x + area.width / 2, area.y + area.height - 8, {
+      steps: 5
+    })
+    await page.mouse.up()
+
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+      'Hello world'
+    )
+    expect(await composer.editorHtml()).toBe(before)
+  })
 })

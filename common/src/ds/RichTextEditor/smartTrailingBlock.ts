@@ -15,7 +15,6 @@ import {
   TextSelection,
   type Transaction
 } from '@tiptap/pm/state'
-import type { EditorView } from '@tiptap/pm/view'
 
 export interface SmartTrailingBlockOptions {
   /** Whether a top-level block belongs to the footer (signature, quote…) */
@@ -60,74 +59,6 @@ export function isInEditableBlock(
 ): boolean {
   const resolved = doc.resolve(position)
   return resolved.depth > 0 && !isFooter(resolved.node(1))
-}
-
-/**
- * Whether a mouse click is left to ProseMirror: on a block itself, or below
- * a last block that is not a footer (a quote the user writes after). Below
- * a footer (`inside` is -1 there), the caret goes above it instead
- */
-export function isMouseClickOnEditable(
-  pointerType: string,
-  position: { inside: number } | null,
-  doc: ProseMirrorNode,
-  isFooter: (node: ProseMirrorNode) => boolean
-): boolean {
-  const onBlock = (position?.inside ?? -1) >= 0
-  const endsWithFooter = doc.lastChild !== null && isFooter(doc.lastChild)
-  return pointerType === 'mouse' && (onBlock || !endsWithFooter)
-}
-
-/** Whether a click is on the controls of a block (its edit button), which do their own thing */
-function isOnBlockControl(target: EventTarget | null): boolean {
-  // Not `instanceof`: the editor may be in another document
-  const element = target as Element | null
-  return (
-    element?.nodeType === Node.ELEMENT_NODE &&
-    element.closest('button, a, input') !== null
-  )
-}
-
-/** The last block when it is neither a footer nor a text block (a quote) */
-function lastBlockToWriteAfter(
-  doc: ProseMirrorNode,
-  isFooter: (node: ProseMirrorNode) => boolean
-): ProseMirrorNode | null {
-  const { lastChild } = doc
-  if (lastChild === null || lastChild.isTextblock) return null
-  return isFooter(lastChild) ? null : lastChild
-}
-
-/** Whether `clientY` is below the last block of the editor */
-function isBelowLastBlock(
-  view: EditorView,
-  lastBlock: ProseMirrorNode,
-  clientY: number
-): boolean {
-  const end = view.state.doc.content.size
-  const dom = view.nodeDOM(end - lastBlock.nodeSize) as Element | null
-  if (dom?.nodeType !== Node.ELEMENT_NODE) return false
-  return clientY > dom.getBoundingClientRect().bottom
-}
-
-/**
- * After a click below a last block that is neither a footer nor a text
- * block (a quote), an empty paragraph after it holding the caret, as mail
- * clients write after the quote. Null for any other click
- */
-export function paragraphAfterLastBlock(
-  view: EditorView,
-  clientY: number,
-  isFooter: (node: ProseMirrorNode) => boolean
-): Transaction | null {
-  const { doc, tr, schema } = view.state
-  const lastBlock = lastBlockToWriteAfter(doc, isFooter)
-  const paragraph = schema.nodes.paragraph
-  if (!lastBlock || !paragraph) return null
-  if (!isBelowLastBlock(view, lastBlock, clientY)) return null
-  const end = doc.content.size
-  tr.insert(end, paragraph.create())
-  return tr.setSelection(TextSelection.create(tr.doc, end + 1))
 }
 
 /**
@@ -195,42 +126,54 @@ export const SmartTrailingBlock = Extension.create<SmartTrailingBlockOptions>({
         props: {
           handleDOMEvents: {
             click: (view, event) => {
-              if (isOnBlockControl(event.target)) return false
-              const afterLast = paragraphAfterLastBlock(
-                view,
-                event.clientY,
-                isFooter
-              )
-              if (afterLast) {
-                view.dispatch(afterLast.scrollIntoView())
-                view.focus()
-                return true
+              // The controls of a block (its edit button) do their own thing
+              // Not `instanceof`: the editor may be in another document
+              const target = event.target as Element | null
+              if (
+                target?.nodeType === Node.ELEMENT_NODE &&
+                target.closest('button, a, input') !== null
+              ) {
+                return false
               }
-              const info = findTrailingBlock(view.state.doc, isFooter)
+              // The end of a drag that selected text
+              if (
+                view.state.selection instanceof TextSelection &&
+                !view.state.selection.empty
+              ) {
+                return false
+              }
+              const { doc } = view.state
               const position = view.posAtCoords({
                 left: event.clientX,
                 top: event.clientY
               })
+              const isBelowAll =
+                position?.inside === -1 && position.pos === doc.content.size
+              // Below a last block the user writes in (a quote): after it
+              const info =
+                isBelowAll && doc.lastChild && !isFooter(doc.lastChild)
+                  ? {
+                      editableEnd: doc.content.size,
+                      needsParagraph: !doc.lastChild.isTextblock
+                    }
+                  : findTrailingBlock(doc, isFooter)
               // A click in the editable content, or in a block after the
               // footer that is not one (a quote the user edits):
               // ProseMirror's business
               if (position && position.pos < info.editableEnd) return false
               if (
+                !isBelowAll &&
                 position &&
-                isInEditableBlock(view.state.doc, position.pos, isFooter)
+                isInEditableBlock(doc, position.pos, isFooter)
               ) {
                 return false
               }
               // A click on a footer when the content ends with a text
               // block: the mouse selects that block (Delete removes it)
               if (
+                !isBelowAll &&
                 !info.needsParagraph &&
-                isMouseClickOnEditable(
-                  lastPointerType,
-                  position,
-                  view.state.doc,
-                  isFooter
-                )
+                lastPointerType === 'mouse'
               ) {
                 return false
               }

@@ -67,6 +67,9 @@ export const test = base.extend<E2EFixtures & E2EOptions>({
       if (isAppCspViolation(message.text())) cspViolations.push(message.text())
     })
     await use(page)
+    // A request of the app still in a route handler as the test ends would fail the run
+    // outside any test
+    if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' })
     expect(cspViolations, 'Content-Security-Policy violations').toEqual([])
   },
 

@@ -493,3 +493,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: [#1327](https://github.com/Crash--/twake-mail-frontend/issues/1327)
 - Why: an email id in the URL could show a personal email in the facade. The server stays the authoritative check.
 - Scope: `common/src/features/teamMailboxEmbed/RequireTeamMailboxEmail.tsx`, the email pages of `apps/private`. Not done, left for their own change: refusing an email id of the URL that is not in the folder of the URL (the view already goes back once the email leaves its folder; refusing a link outright changes what a shared or stale link opens), checking the search `in=` against the folders (the server scopes the query by itself), and the other messages of a conversation ([#1334](https://github.com/Crash--/twake-mail-frontend/issues/1334)).
+
+## 2026-12-11, [Tech] The composer skips no block out of view in Safari
+
+- Decision: the top level blocks of the editor out of view keep `content-visibility: auto` in Chromium and Firefox, and lose it in WebKit (Safari on macOS and iOS, told by `GestureEvent`): Safari leaves blocks in view blank while the user clicks and types in a long text.
+- Decided by: agent (session of #1337), to be confirmed by Crash-- (CTO)
+- Why: [#1337](https://github.com/Crash--/twake-mail-frontend/issues/1337), reproduced in Safari 27 and fixed by removing the rule; the rule only pays off on drafts of several MB.
+- Scope: `common/src/ds/RichTextEditor/caretBlock.ts` (`offscreenBlocksSx`), every editor of the app. Not measured: typing in a draft of several MB in Safari.

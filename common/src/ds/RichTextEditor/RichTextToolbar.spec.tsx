@@ -162,7 +162,9 @@ describe('RichTextToolbar controls', () => {
     await choose('Text size 14', '24')
     expect(editor.getHTML()).toContain('font-size: 24px')
     await choose('Font Sans Serif', 'Times New Roman')
-    expect(editor.getHTML()).toContain('font-family: Times New Roman')
+    expect(editor.getHTML()).toContain(
+      'font-family: &quot;Times New Roman&quot;'
+    )
     await waitFor(() => {
       expect(
         screen.getByRole('button', { name: 'Font Times New Roman' })

@@ -1,5 +1,5 @@
 /**
- * @jest-environment jsdom
+ * @jest-environment <rootDir>/common/src/testing/jsdomEnvironment.ts
  */
 import {
   FIT_SCALED_CLASS,
@@ -308,7 +308,7 @@ describe('fitEmailLayout', () => {
 
     fit(content)
 
-    expect(element('#w').style.minWidth).toBe('0')
+    expect(element('#w').style.minWidth).toBe('0px')
     expect(zoomOf(element('#w'))).toBe('')
   })
 

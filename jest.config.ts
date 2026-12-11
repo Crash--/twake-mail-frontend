@@ -20,7 +20,18 @@ const ESM_PACKAGES = [
   'oauth4webapi',
   'jose',
   '@linagora/jmap-client-ts',
-  '@formatjs'
+  '@formatjs',
+  // Under jsdom, which apps/private/src/indexHtmlBoot.spec.ts loads
+  '@exodus/bytes',
+  'parse5',
+  'entities',
+  '@asamuzakjp/css-color',
+  '@csstools/css-color-parser',
+  '@csstools/css-tokenizer',
+  '@csstools/color-helpers',
+  '@csstools/css-parser-algorithms',
+  '@csstools/css-calc',
+  '@asamuzakjp/dom-selector'
 ]
 
 const swc = (parser: object): [string, object] => [

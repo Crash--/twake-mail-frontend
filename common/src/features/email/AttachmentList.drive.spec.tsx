@@ -268,12 +268,22 @@ function downloadUrl(blobId: string): string {
   return `https://jmap.example.com/unauthenticatedDownload/${FAKE_ACCOUNT_ID}/${blobId}?token=tok-${blobId}`
 }
 
+/**
+ * At rest a chip shows its save action only to the pointer or the focus
+ * (jsdom cannot hover): focus the chip's open button first, as Tab does
+ */
+async function findSaveButton(file: string): Promise<HTMLElement> {
+  const open = await screen.findByTitle(file)
+  act(() => {
+    open.focus()
+  })
+  return screen.getByRole('button', { name: `Save to my Drive ${file}` })
+}
+
 describe('AttachmentList, save to Drive', () => {
   it('saves a file from a download token, then organizes it in Drive', async () => {
     const { tokens } = renderList([REPORT])
-    const save = await screen.findByRole('button', {
-      name: 'Save to my Drive report.pdf'
-    })
+    const save = await findSaveButton('report.pdf')
 
     await userEvent.click(save)
 
@@ -346,11 +356,7 @@ describe('AttachmentList, save to Drive', () => {
 
   it('leaves the only close button to Drive while organizing, and closes only when Drive allows it', async () => {
     renderList([REPORT])
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
     const upload = await frameOf('i1')
     ready(upload, 'i1')
     send(upload, {
@@ -390,11 +396,7 @@ describe('AttachmentList, save to Drive', () => {
 
   it('does not take a file of another size as saved', async () => {
     renderList([REPORT])
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
     const upload = await frameOf('i1')
     ready(upload, 'i1')
 
@@ -464,9 +466,9 @@ describe('AttachmentList, save to Drive', () => {
     await act(async () => {
       await new Promise(resolve => setTimeout(resolve, 50))
     })
-    expect(screen.queryByRole('button', { name: /Save to my Drive/ })).toBe(
-      null
-    )
+    expect(
+      screen.queryByRole('button', { name: /Save to my Drive/, hidden: true })
+    ).toBe(null)
     // Nothing to show: Drive is not asked either
     expect(lookups).toEqual([])
   })
@@ -481,9 +483,9 @@ describe('AttachmentList, save to Drive', () => {
         `${WORKPLACE}/apps/`
       )
     })
-    expect(screen.queryByRole('button', { name: /Save to my Drive/ })).toBe(
-      null
-    )
+    expect(
+      screen.queryByRole('button', { name: /Save to my Drive/, hidden: true })
+    ).toBe(null)
     expect(screen.queryByRole('button', { name: 'Save all to Drive' })).toBe(
       null
     )
@@ -493,11 +495,7 @@ describe('AttachmentList, save to Drive', () => {
   it('opens a saved file in Drive', async () => {
     const open = jest.spyOn(window, 'open').mockReturnValue(null)
     renderList([REPORT])
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
     const upload = await frameOf('i1')
     ready(upload, 'i1')
     send(upload, {
@@ -521,11 +519,7 @@ describe('AttachmentList, save to Drive', () => {
   it('tells the file was not saved when the mail server refuses a token', async () => {
     renderList([REPORT], true, true)
 
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
 
     await expectToast(
       'Could not confirm that the file was saved. Check your Drive before trying again.'
@@ -538,11 +532,7 @@ describe('AttachmentList, save to Drive', () => {
 
   it('tells the file was not saved when Drive answers an error', async () => {
     renderList([REPORT])
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
     const upload = await frameOf('i1')
     ready(upload, 'i1')
 
@@ -563,11 +553,7 @@ describe('AttachmentList, save to Drive', () => {
     jest.useFakeTimers({ advanceTimers: true })
     hangsIntents = true
     renderList([REPORT])
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
     await waitFor(() => {
       expect(intentActions).toEqual(['UPLOAD'])
     })
@@ -712,9 +698,7 @@ describe('AttachmentList, save to Drive', () => {
         'noopener,noreferrer'
       )
     })
-    expect(
-      screen.getByRole('button', { name: 'Save to my Drive photo.png' })
-    ).toBeVisible()
+    expect(await findSaveButton('photo.png')).toBeVisible()
     expect(lookups).toEqual(['l1'])
     expect(intentActions).toEqual([])
   })
@@ -725,11 +709,7 @@ describe('AttachmentList, save to Drive', () => {
     ready(lookup, 'l1')
     send(lookup, { type: 'intent-l1:error', error: { message: 'Oops' } })
 
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
     const upload = await frameOf('i1')
     ready(upload, 'i1')
     send(upload, {
@@ -746,11 +726,7 @@ describe('AttachmentList, save to Drive', () => {
     renderSavedList([REPORT])
     const lookup = await frameOf('l1')
 
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
     const upload = await frameOf('i1')
     ready(upload, 'i1')
     send(upload, {
@@ -783,11 +759,7 @@ describe('AttachmentList, save to Drive', () => {
     renderSavedList([REPORT, PHOTO])
     await frameOf('l1')
 
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
     const upload = await frameOf('i1')
     ready(upload, 'i1')
     send(upload, {
@@ -819,7 +791,7 @@ describe('AttachmentList, save to Drive', () => {
   it('asks Drive nothing for an email without the savedtodrive keyword', async () => {
     renderList([REPORT, PHOTO])
 
-    await screen.findByRole('button', { name: 'Save to my Drive report.pdf' })
+    await findSaveButton('report.pdf')
     await act(async () => {
       await new Promise(resolve => setTimeout(resolve, 0))
     })
@@ -832,11 +804,7 @@ describe('AttachmentList, save to Drive', () => {
 
   it('puts the savedtodrive keyword on the email once a file is saved', async () => {
     const { server } = renderList([REPORT])
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
     const upload = await frameOf('i1')
     ready(upload, 'i1')
     send(upload, {
@@ -857,11 +825,7 @@ describe('AttachmentList, save to Drive', () => {
 
   it('does not mark the email when no file was saved', async () => {
     const { server } = renderList([REPORT])
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
     const upload = await frameOf('i1')
     ready(upload, 'i1')
     send(upload, { type: 'intent-i1:error', error: { message: 'Oops' } })
@@ -873,11 +837,7 @@ describe('AttachmentList, save to Drive', () => {
   it('saves the attachment of no email without a reference', async () => {
     renderList([REPORT], true, false, null)
 
-    await userEvent.click(
-      await screen.findByRole('button', {
-        name: 'Save to my Drive report.pdf'
-      })
-    )
+    await userEvent.click(await findSaveButton('report.pdf'))
     const upload = await frameOf('i1')
 
     expect(ready(upload, 'i1')).toHaveBeenCalledWith(

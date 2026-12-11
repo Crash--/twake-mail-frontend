@@ -549,3 +549,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, [#1257](https://github.com/Crash--/twake-mail-frontend/pull/1257)
 - Why: every e2e test signs in, and waited the 400 ms each time; a retry, maybe on a busier runner, gets more room for a tab to answer.
 - Scope: `common/src/config/config.ts`, `basicAuth.ts`, `e2e/support/fixtures.ts`. Nothing changes for the users.
+
+## 2026-12-11, [UI] The Drive viewer fills the window, Mail's close button floating over it
+
+- Decision: "See in Drive" opens the Drive viewer over the whole window without the bar of Mail above it. Drive's back button closes it (it ends the intent, and Mail closes the view). Mail keeps a small round close button floating at the top centre of the frame, always: Drive shows states with no way out (its error page for a file gone or forbidden, its Office editor), and Escape does not reach Mail from inside the frame of Drive. Replaces, for the viewer, the bar of the [entry of 2026-12-09](#2026-12-09-ux-a-drive-dialog-closes-only-when-drive-allows-it); the viewer keeps the own close button of the [entry of 2026-12-01](#2026-12-01-infra-see-in-drive-opens-the-drive-viewer-behind-drive_viewer_enabled), smaller.
+- Decided by: Crash-- (CTO), Paseo, 2026-12-11, from a design review; the floating button: agent (session of #1354), to be confirmed by Crash-- (CTO)
+- Why: the bar with its cross above the viewer duplicated the back button of Drive, but Drive does not offer a way out in every state.
+- Scope: `FramedDialog` (`fullScreen`: no bar, the close button floating), the viewer of `AttachmentList`. The picker and the move dialog do not change.

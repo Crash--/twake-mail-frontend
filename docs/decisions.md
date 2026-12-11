@@ -556,3 +556,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), Paseo, 2026-12-11, from a design review; the floating button: agent (session of #1354), to be confirmed by Crash-- (CTO)
 - Why: the bar with its cross above the viewer duplicated the back button of Drive, but Drive does not offer a way out in every state.
 - Scope: `FramedDialog` (`fullScreen`: no bar, the close button floating), the viewer of `AttachmentList`. The picker and the move dialog do not change.
+
+## 2026-12-11, [Design] While a row is selected, every compact row shows its checkbox
+
+- Decision: on the compact rows (phones, tablets, the split view), once a row is selected every other row shows an empty box in place of its avatar (a circle with the round check of phones and touch tablets, a square with the checked box elsewhere), until the selection is empty again. This follows tmail-flutter, whose tiles all show their selection icon in selection mode.
+- Decided by: Crash-- (CTO), [#1355](https://github.com/Crash--/twake-mail-frontend/issues/1355)
+- Why: a single checked avatar did not tell that the other rows can be selected too, nor that Shift+click selects a range.
+- Scope: mobile, tablet and the desktop split view, the email lists.

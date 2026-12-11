@@ -171,12 +171,13 @@ origin of Dex (`docker/app-env-oidc.js`).
 | `E2E_OIDC_ISSUER` | `https://<host of E2E_BASE_URL>:$E2E_SSO_PORT/dex` | `support/oidc.ts` |
 | `E2E_WORKERS` | CPU based (2 on CI) | Playwright workers |
 | `E2E_HEADLESS=false` / `E2E_SLOWMO=300` | | watch the browser |
-| `E2E_TRACE` | `retain-on-failure` | `on` to record a trace for every test |
+| `E2E_TRACE` | `retain-on-failure` (`on-first-retry` on CI) | `on` to record a trace for every test |
 | `E2E_CHART_IMAGE` | | `start-chart.sh`: the image started as the chart of tmail-frontend does (`docker/docker-compose.chart.yaml`) |
 | `E2E_CHART_SERVER_URL` | `http://localhost:$E2E_APP_PORT` | `start-chart.sh`: `SERVER_URL` of the `env.file`, another origin than the app |
 | `E2E_CHART_WEBFINGER` | `on` with `E2E_OIDC=1`, else `off` | `start-chart.sh`: whether the stack answers WebFinger with Dex |
 
-A failing test keeps a trace, a video and a screenshot under `test-results/artifacts/`;
+A failing test keeps a trace, a video and a screenshot under `test-results/artifacts/`
+(on CI, a screenshot of the first attempt, and the trace and the video of its retry);
 reports are written to `playwright-report/` (HTML) and `test-results/junit.xml`. The
 `globalSetup` refuses to start when the stack does not answer, with the command to run.
 

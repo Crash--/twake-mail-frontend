@@ -1006,7 +1006,10 @@ function LoadedComposerForm({
   }
 
   const focus = (): void => {
-    editorRef.current?.commands.focus()
+    // Asked a frame after showing the composer again: it may be unmounted by then
+    const editor = editorRef.current
+    if (editor === null || editor.isDestroyed) return
+    editor.commands.focus()
   }
 
   // The window reads the latest closures: they change with every field

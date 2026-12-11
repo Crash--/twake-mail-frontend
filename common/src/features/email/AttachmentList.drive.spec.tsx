@@ -606,12 +606,73 @@ describe('AttachmentList, save to Drive', () => {
     const viewer = await frameOf('i1')
     expect(intentActions).toEqual(['OPEN'])
     expect(ready(viewer, 'i1')).toHaveBeenCalledWith({ id: 'file-9' }, DRIVE)
-    expect(screen.getByTestId('drive-viewer-dialog')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Close' })).toBeVisible()
+    const dialog = screen.getByTestId('drive-viewer-dialog')
+    expect(dialog).toBeVisible()
+    // Until Drive is ready, the only way out
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible()
     expect(open).not.toHaveBeenCalled()
+
+    // Then Drive's back button, and Mail's close button floating over the
+    // frame: Drive's error page and its Office editor have no way out
+    send(viewer, { type: 'intent-i1:readyToUse' })
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible()
 
     // Drive ends the intent when its viewer closes
     send(viewer, { type: 'intent-i1:done' })
+    await waitFor(() => {
+      expect(screen.queryByTestId('drive-viewer-dialog')).toBe(null)
+    })
+  })
+
+  it('closes the Drive viewer from Mail when Drive shows an error once ready', async () => {
+    renderList([REPORT], true, false, 'e1', true, true, true)
+    const lookup = await frameOf('l1')
+    ready(lookup, 'l1')
+    send(lookup, {
+      type: 'intent-l1:done',
+      document: {
+        files: { [`${FAKE_ACCOUNT_ID}:e1:b1`]: { fileId: 'file-9' } }
+      }
+    })
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'See in Drive report.pdf' })
+    )
+    const viewer = await frameOf('i1')
+    ready(viewer, 'i1')
+
+    // A file gone from Drive: ready, then its error page, with no button
+    send(viewer, { type: 'intent-i1:readyToUse' })
+    const dialog = screen.getByTestId('drive-viewer-dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('drive-viewer-dialog')).toBe(null)
+    })
+  })
+
+  it('keeps a close button when the Drive viewer fails', async () => {
+    renderList([REPORT], true, false, 'e1', true, true, true)
+    const lookup = await frameOf('l1')
+    ready(lookup, 'l1')
+    send(lookup, {
+      type: 'intent-l1:done',
+      document: {
+        files: { [`${FAKE_ACCOUNT_ID}:e1:b1`]: { fileId: 'file-9' } }
+      }
+    })
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'See in Drive report.pdf' })
+    )
+    const viewer = await frameOf('i1')
+    ready(viewer, 'i1')
+
+    send(viewer, { type: 'intent-i1:error', error: { message: 'Not found' } })
+
+    const dialog = await screen.findByTestId('drive-viewer-dialog')
+    expect(
+      await within(dialog).findByText('Twake Drive could not be opened.')
+    ).toBeVisible()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
     await waitFor(() => {
       expect(screen.queryByTestId('drive-viewer-dialog')).toBe(null)
     })

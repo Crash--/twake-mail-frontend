@@ -7,7 +7,7 @@ import { formatSize } from '@common/features/email/formatSize'
 import { useI18n } from '@common/i18n/useI18n'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
-import type { AttachedFile } from './composeEmail'
+import type { AttachedFile, SaveResult } from './composeEmail'
 import type { ComposerAttachment } from './composerContent'
 import { fileCharset } from './textCharset'
 import { uploadBlob, uploadUrlFor } from './uploadBlob'
@@ -76,12 +76,38 @@ export interface ComposerAttachments {
   isUploading: boolean
   /**
    * After a save: the files now live in the parts of the saved version
-   * (the old ones go with the previous version), in the order they were
-   * sent
+   * (the old ones go with the previous version). `sent` is the list the
+   * save was built from: the current one may have changed since
    */
   rebase: (
-    parts: { blobId: string | null; disposition: string | null }[]
+    sent: readonly ComposerAttachment[],
+    parts: readonly SavedPart[]
   ) => void
+}
+
+type SavedPart = Pick<
+  SaveResult['attachments'][number],
+  'blobId' | 'disposition'
+>
+
+/**
+ * The blob each file sent now lives in, by local id of the file: the server
+ * keeps the parts in the order they were sent. By id and not by blob id, as
+ * a save that waited for another one is built from blobs already replaced.
+ */
+function savedBlobIds(
+  sent: readonly ComposerAttachment[],
+  parts: readonly SavedPart[]
+): ReadonlyMap<string, string> {
+  const fileParts = parts.filter(part => part.disposition !== 'inline')
+  return new Map(
+    sent
+      .filter(item => item.status === 'done')
+      .flatMap((item, index): [string, string][] => {
+        const blobId = fileParts[index]?.blobId ?? null
+        return blobId === null ? [] : [[item.id, blobId]]
+      })
+  )
 }
 
 /**
@@ -278,20 +304,16 @@ export function useComposerAttachments(
   }
 
   const rebase = (
-    parts: { blobId: string | null; disposition: string | null }[]
+    sent: readonly ComposerAttachment[],
+    parts: readonly SavedPart[]
   ): void => {
-    const blobIds = parts
-      .filter(part => part.disposition !== 'inline' && part.blobId !== null)
-      .map(part => part.blobId ?? '')
-    setAttachments(current => {
-      let index = 0
-      return current.map(item => {
-        if (item.status !== 'done') return item
-        const blobId = blobIds[index]
-        index += 1
-        return blobId === undefined ? item : { ...item, blobId }
-      })
-    })
+    const blobIds = savedBlobIds(sent, parts)
+    setAttachments(current =>
+      current.map(item => ({
+        ...item,
+        blobId: blobIds.get(item.id) ?? item.blobId
+      }))
+    )
   }
 
   return {

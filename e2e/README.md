@@ -169,7 +169,7 @@ origin of Dex (`docker/app-env-oidc.js`).
 | `E2E_WEBADMIN_URL` | `http://127.0.0.1:18301` | user fixtures |
 | `E2E_DOMAIN` | `example.com` | user fixtures |
 | `E2E_OIDC_ISSUER` | `https://<host of E2E_BASE_URL>:$E2E_SSO_PORT/dex` | `support/oidc.ts` |
-| `E2E_WORKERS` | CPU based (2 on CI) | Playwright workers |
+| `E2E_WORKERS` | CPU based (3 on CI) | Playwright workers |
 | `E2E_HEADLESS=false` / `E2E_SLOWMO=300` | | watch the browser |
 | `E2E_TRACE` | `retain-on-failure` (`on-first-retry` on CI) | `on` to record a trace for every test |
 | `E2E_CHART_IMAGE` | | `start-chart.sh`: the image started as the chart of tmail-frontend does (`docker/docker-compose.chart.yaml`) |
@@ -470,8 +470,8 @@ backend logs (on failure), and a JUnit summary, all named after the suite.
     with an attachment: the app then shows the results without highlights;
   - under many parallel workers (16), uploads are sometimes lost
     ("Attachment not found") and concurrent `Email/set` moves fail with a
-    `ConcurrentModificationException`; the suite is stable with the 2
-    workers of CI (`E2E_WORKERS=2`).
+    `ConcurrentModificationException`; the suite is stable with the 3
+    workers of CI (`E2E_WORKERS=3`).
 - **Creating emails** (`tests/backend.spec.ts`, `INFRA-13` to `INFRA-17`, what the composer
   relies on): `bodyStructure` is refused on creation (`invalidProperties`, tmail-backend#2685,
   1.0.22), so the composer sends `htmlBody` + `textBody` + `attachments`; one `Email/set`

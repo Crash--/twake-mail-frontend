@@ -535,3 +535,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, [#1257](https://github.com/Crash--/twake-mail-frontend/pull/1257)
 - Why: recording every test and dropping what passed took about a third of the CPU of the main suite (213 s against 138 s for the same 85 tests on 4 CPUs).
 - Scope: `e2e/playwright.config.ts`. Accepted loss: a flaky test that passes on retry has no trace of its failure.
+
+## 2026-12-11, [Infra] The e2e suite runs with 3 workers on CI
+
+- Decision: Playwright runs the e2e suites with 3 workers on CI instead of 2 (`E2E_WORKERS` still overrides it).
+- Decided by: Benoit Tellier, [#1257](https://github.com/Crash--/twake-mail-frontend/pull/1257)
+- Why: once the trace and the video are recorded only on retry, a third worker brings the main suite from about 21 to 17 minutes on 4 CPUs; before that, the CPU was the limit and a third worker gained nothing.
+- Scope: `e2e/playwright.config.ts`, every e2e job. To watch: `KBD-01` failed once at 3 and 4 workers in the local runs, never at 2.

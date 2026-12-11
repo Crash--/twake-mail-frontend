@@ -54,12 +54,17 @@ const NOT_ON_PHONE = /@desktop-only|@tablet-only/
 const TABLET_SPECS = /@tablet-only|@touch-only/
 const NOT_ON_TABLET = /@desktop-only|@phone-only/
 
+/**
+ * 3 on CI: the runner has 4 CPUs for the browsers and tmail-backend. A third
+ * worker brings the suite from about 21 to 17 minutes once the trace and the
+ * video are recorded only on retry; before that, the CPU was the limit.
+ */
 function workers(raw: string | undefined): number | undefined {
   const parsed = Number(raw)
   if (raw !== undefined && Number.isInteger(parsed) && parsed > 0) {
     return parsed
   }
-  return isCI ? 2 : undefined
+  return isCI ? 3 : undefined
 }
 
 /**

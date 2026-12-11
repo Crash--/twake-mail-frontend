@@ -82,10 +82,15 @@ jest.mock('@common/features/email/printDocument', () => ({
   printHtmlDocument: jest.fn().mockResolvedValue(undefined)
 }))
 
-// The saves are tested with the real delay in draftPolicy.spec.tsx
+// The saves are tested with the real delay in draftPolicy.spec.tsx. Short
+// here, unless a test types, or must act before the automatic save, for
+// longer than the idle delay
+let mockDraftIdleMs = 150
 jest.mock('./draftPolicy', () => ({
-  LOCAL_SAVE_DELAY_MS: 800,
-  DRAFT_IDLE_MS: 1500
+  LOCAL_SAVE_DELAY_MS: 80,
+  get DRAFT_IDLE_MS(): number {
+    return mockDraftIdleMs
+  }
 }))
 
 // The composer renders the whole editor and talks to the fake JMAP server
@@ -97,6 +102,7 @@ describe('ComposerForm', () => {
   afterEach(() => {
     void clearComposerStorage()
     window.sessionStorage.clear()
+    mockDraftIdleMs = 150
   })
 
   /** A composer the browser kept, as a reload leaves it */
@@ -679,6 +685,7 @@ describe('ComposerForm', () => {
       })
 
       it('saves the draft in the Drafts of the team mailbox', async () => {
+        mockDraftIdleMs = 1500
         const { jmapServer } = renderComposer(makeTeamServer())
         const composer = await openComposer()
         await chooseTeam(composer)
@@ -1404,6 +1411,7 @@ describe('ComposerForm', () => {
     })
 
     it('says "Draft saved" once when the user saves, in the toast and not in the window', async () => {
+      mockDraftIdleMs = 1500
       const { jmapServer } = renderComposer()
       const composer = await openComposer()
       await fill(composer, { to: 'bob@example.com', subject: 'By hand' })
@@ -1551,6 +1559,7 @@ describe('ComposerForm', () => {
     })
 
     it('comes back after a reload, until closed', async () => {
+      mockDraftIdleMs = 1500
       const snapshot: ComposerSnapshot = {
         identityId: 'identity-alice',
         recipients: {

@@ -268,6 +268,67 @@ describe('ComposerForm', () => {
       })
     })
 
+    it('saves again with the file of the version just saved, when asked while saving', async () => {
+      const jmapServer = makeFakeJmapServer()
+      uploads = installFakeUploads(jmapServer)
+      renderComposer(jmapServer)
+      const composer = await openComposer()
+      await userEvent.upload(
+        within(composer).getByTestId('composer-file-input'),
+        new File(['report'], 'report.pdf', { type: 'application/pdf' })
+      )
+      await waitFor(() => {
+        expect(
+          within(composer).getByTestId('composer-attachment-item')
+        ).toHaveAttribute('data-status', 'done')
+      })
+      const subject = within(composer).getByTestId('composer-subject-input')
+      const saveButton = within(composer).getByRole('button', {
+        name: 'Save as draft'
+      })
+      /** The blobs of the files of each version sent, by its subject */
+      const sentBlobs = (): unknown[] =>
+        jmapServer.requests
+          .flatMap(request => request.methodCalls)
+          .flatMap(([name, args]) => {
+            const { create } = args as {
+              create?: {
+                draft?: { subject: string; attachments: { blobId: string }[] }
+              }
+            }
+            return name === 'Email/set' && create?.draft
+              ? [
+                  [
+                    create.draft.subject,
+                    create.draft.attachments.map(file => file.blobId)
+                  ]
+                ]
+              : []
+          })
+
+      const release = jmapServer.holdRequests('Email/set')
+      await userEvent.type(subject, 'First')
+      await userEvent.click(saveButton)
+      await waitFor(() => {
+        expect(sentBlobs()).toHaveLength(1)
+      })
+      await userEvent.type(subject, ' again')
+      await userEvent.click(saveButton)
+      release()
+
+      await waitFor(() => {
+        expect(draftsOf(jmapServer).map(draft => draft.subject)).toEqual([
+          'First again'
+        ])
+      })
+      // The upload, then the part of the first version: the blobs of a
+      // version go with it
+      expect(sentBlobs()).toEqual([
+        ['First', [expect.not.stringContaining('email-created')]],
+        ['First again', ['email-created-1_3']]
+      ])
+    })
+
     it('previews an uploaded file from its chip, and downloads one it cannot preview', async () => {
       const click = jest
         .spyOn(HTMLAnchorElement.prototype, 'click')
@@ -345,7 +406,10 @@ describe('ComposerForm', () => {
       await waitFor(() => {
         expect(draftsOf(jmapServer)[0]?.attachments).toEqual([
           expect.objectContaining({ name: 'utf8.txt', charset: 'UTF-8' }),
-          expect.objectContaining({ name: 'latin1.txt', charset: 'ISO-8859-1' })
+          expect.objectContaining({
+            name: 'latin1.txt',
+            charset: 'ISO-8859-1'
+          })
         ])
       })
     })
@@ -613,7 +677,9 @@ describe('ComposerForm', () => {
         Array.from(
           { length: 10 },
           (_, index) =>
-            new File(['x'], `file-${String(index)}.txt`, { type: 'text/plain' })
+            new File(['x'], `file-${String(index)}.txt`, {
+              type: 'text/plain'
+            })
         )
       )
 

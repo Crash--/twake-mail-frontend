@@ -47,7 +47,14 @@ export function useUploadLimits(): UploadLimits {
 }
 
 export interface ComposerAttachments {
+  /** The files as rendered */
   attachments: ComposerAttachment[]
+  /**
+   * The files as they are now. For what runs after a wait (a save queued
+   * behind another one, a sending): `attachments` is the list of the render
+   * it was asked in, whose blobs may be gone with the version replaced since
+   */
+  currentAttachments: () => ComposerAttachment[]
   /**
    * Whether files of these sizes fit in the limits, with the files and the
    * inline images already there; says why when they do not
@@ -133,9 +140,13 @@ export function useComposerAttachments(
   const [previews, setPreviews] = useState<Record<string, string>>({})
   const previewUrls = useRef(new Map<string, string>())
   const attachmentsRef = useRef(attachments)
-  useEffect(() => {
-    attachmentsRef.current = attachments
-  })
+  /** Changes the files, known at once to `currentAttachments` */
+  const changeAttachments = (
+    change: (current: ComposerAttachment[]) => ComposerAttachment[]
+  ): void => {
+    attachmentsRef.current = change(attachmentsRef.current)
+    setAttachments(attachmentsRef.current)
+  }
 
   useEffect(() => {
     const running = controllers.current
@@ -151,7 +162,7 @@ export function useComposerAttachments(
   }, [])
 
   const update = (id: string, patch: Partial<ComposerAttachment>): void => {
-    setAttachments(current =>
+    changeAttachments(current =>
       current.map(item => (item.id === id ? { ...item, ...patch } : item))
     )
   }
@@ -210,7 +221,7 @@ export function useComposerAttachments(
       previewUrls.current.set(id, url)
       setPreviews(current => ({ ...current, [id]: url }))
     }
-    setAttachments(current => [
+    changeAttachments(current => [
       ...current,
       {
         id,
@@ -269,7 +280,7 @@ export function useComposerAttachments(
 
   const addUploaded = (file: AttachedFile): void => {
     if (!fits([file.size])) return
-    setAttachments(current => [
+    changeAttachments(current => [
       ...current,
       { ...file, id: crypto.randomUUID(), status: 'done', progress: 100 }
     ])
@@ -296,7 +307,7 @@ export function useComposerAttachments(
       )
     }
     const removed = attachmentsRef.current.find(item => item.id === id)
-    setAttachments(current => current.filter(item => item.id !== id))
+    changeAttachments(current => current.filter(item => item.id !== id))
     if (removed) {
       setStatus(t('composer.attachments.removed', { name: removed.name }))
       if (removed.status === 'done') onChange()
@@ -308,7 +319,7 @@ export function useComposerAttachments(
     parts: readonly SavedPart[]
   ): void => {
     const blobIds = savedBlobIds(sent, parts)
-    setAttachments(current =>
+    changeAttachments(current =>
       current.map(item => ({
         ...item,
         blobId: blobIds.get(item.id) ?? item.blobId
@@ -318,6 +329,7 @@ export function useComposerAttachments(
 
   return {
     attachments,
+    currentAttachments: () => attachmentsRef.current,
     fits,
     exceededLimit,
     addFiles,

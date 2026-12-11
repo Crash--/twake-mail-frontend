@@ -95,7 +95,14 @@ const SECONDARY_ICON_COLOR = 'var(--twake-palette-text-secondary)'
  * on a narrow one (phone, tablet)
  */
 export type EmailColumnId =
-  'lead' | 'select' | 'sender' | 'subject' | 'trailing' | 'message'
+  | 'lead'
+  | 'select'
+  | 'sender'
+  | 'subject'
+  | 'trailing'
+  | 'message'
+  | 'check'
+  | 'avatar'
 
 /**
  * A row of the table: an email, its snippet in search results, and in a
@@ -285,7 +292,11 @@ export function EmailCell({
   const avatarOf = (): ReactElement => (
     <GradientAvatar
       {...addressAvatar(avatarAddress)}
-      size={column.id === 'select' ? COMPACT_AVATAR_SIZE : ROW_AVATAR_SIZE}
+      size={
+        column.id === 'select' || column.id === 'avatar'
+          ? COMPACT_AVATAR_SIZE
+          : ROW_AVATAR_SIZE
+      }
       data-testid="email-list-item-avatar"
     />
   )
@@ -595,6 +606,12 @@ export function EmailCell({
           data-testid="email-list-item-checkbox"
         />
       )
+    // A compact row in a list wide enough for the checkbox of the wide rows:
+    // the checkbox selects, the avatar is only an avatar
+    case 'check':
+      return checkbox
+    case 'avatar':
+      return <span className="u-flex u-flex-justify-center">{avatarOf()}</span>
     case 'lead':
       return (
         <span className="u-flex u-flex-items-center">

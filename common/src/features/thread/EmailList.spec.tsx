@@ -1320,6 +1320,35 @@ describe('EmailList', () => {
     })
   })
 
+  it('lists an email the server cannot read as unavailable, with the others', async () => {
+    const server = makeFakeJmapServer({ emails: makeEmails(3) })
+    server.lostContents.add('e1')
+    renderList(server)
+
+    expect(await screen.findByText('Email 0')).toBeInTheDocument()
+    expect(screen.getByText('Email 2')).toBeInTheDocument()
+    const rows = screen.getAllByTestId('email-list-item')
+    expect(rows).toHaveLength(3)
+    expect(
+      screen
+        .getByText('This message is unavailable')
+        .closest('[data-testid="email-list-item"]')
+    ).toBe(rows[1])
+    expect(screen.queryByTestId('email-list-error')).toBe(null)
+  })
+
+  it('lists a conversation the server cannot read as unavailable, with the others', async () => {
+    window.localStorage.setItem('twake-mail.preferences.thread', 'true')
+    const server = makeFakeJmapServer({ emails: makeEmails(2) })
+    server.lostContents.add('e0')
+    renderList(server)
+
+    expect(await screen.findByText('Email 1')).toBeInTheDocument()
+    expect(screen.getAllByTestId('email-list-item')).toHaveLength(2)
+    expect(screen.getByText('This message is unavailable')).toBeInTheDocument()
+    window.localStorage.clear()
+  })
+
   it('shows one row per conversation with its size when threads are on', async () => {
     window.localStorage.setItem('twake-mail.preferences.thread', 'true')
     const server = makeFakeJmapServer({

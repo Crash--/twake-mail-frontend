@@ -385,7 +385,7 @@ describe('sanitizeEmailHtml', () => {
 
     it('drops a scoped selector holding a string, a comment or a url(, which could close the @scope', () => {
       const result = sanitizeEmailHtml(
-        '<style>p" " { color: red } b /* { color: red } a[x=\'y\'] { color: red } i\\"x" { color: red } s URL( { color: rgb(1, 2, 3) } u { color: blue }</style><p>x</p>',
+        '<style>p" " { color: red } b /* { color: red } a[x=\'y\'] { color: red } i\\"x" { color: red } s URL(x) { color: rgb(1, 2, 3) } u { color: blue }</style><p>x</p>',
         { styleScope: '.content' }
       )
 
@@ -398,6 +398,15 @@ describe('sanitizeEmailHtml', () => {
       // The browser reads `" { font-family: x"` as a string: the `}` is alone
       const result = sanitizeEmailHtml(
         '<style>p"\n" { font-family: x"\n"\ny } u { color: blue }</style><p>x</p>',
+        { styleScope: '.content' }
+      )
+
+      expect(result.html).toBe('<style></style><p>x</p>')
+    })
+
+    it('reads nothing in a scoped sheet whose selector leaves a url( open', () => {
+      const result = sanitizeEmailHtml(
+        '<style>s URL( { color: rgb(1, 2, 3) } u { color: blue }</style><p>x</p>',
         { styleScope: '.content' }
       )
 

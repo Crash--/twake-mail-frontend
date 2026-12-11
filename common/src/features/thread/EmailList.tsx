@@ -165,7 +165,8 @@ function flattenPages(
         {
           ...email,
           snippet: page.snippets?.[email.id] ?? null,
-          thread: members === undefined ? null : summarize(members, email.id)
+          thread: members === undefined ? null : summarize(members, email.id),
+          isUnavailable: page.unavailable?.includes(email.id) ?? false
         }
       ]
     })

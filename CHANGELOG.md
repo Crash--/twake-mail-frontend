@@ -19,6 +19,9 @@ Unset, nothing changes but the texts below.
 
 - The quoted history of an email with misnested formatting is shown unfolded
   instead of behind an unnamed "Details" button.
+- The CSS of an email with a `[` or a `(` left open is cut where the browser
+  cuts it: the value is dropped, and a style sheet with such a selector is
+  ignored.
 
 ### Security
 

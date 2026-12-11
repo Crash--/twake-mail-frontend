@@ -104,6 +104,8 @@ export type EmailColumnId =
 export type EmailRowData = EmailListItemData & {
   snippet: EmailSnippet | null
   thread: ThreadSummary | null
+  /** The server could not read the email: only its metadata is known */
+  isUnavailable: boolean
 }
 
 /** The rows of the table are the emails themselves */
@@ -497,9 +499,12 @@ export function EmailCell({
       snippet={email.snippet?.subject ?? null}
     />
   )
+  const previewText = email.isUnavailable
+    ? t('thread.unavailable')
+    : email.preview
   const preview = (
     <HighlightedText
-      text={email.preview}
+      text={previewText}
       snippet={email.snippet?.preview ?? null}
     />
   )
@@ -666,7 +671,7 @@ export function EmailCell({
               <span data-testid="email-list-item-subject">{subject}</span>
             }
             secondary={
-              email.preview.trim() === '' ? null : (
+              previewText.trim() === '' ? null : (
                 <span data-testid="email-list-item-preview">{preview}</span>
               )
             }

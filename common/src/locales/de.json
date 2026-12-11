@@ -277,7 +277,8 @@
       "openInNewTab": "In neuem Tab öffnen",
       "noRecipient": "Kein Empfänger",
       "noSender": "Kein Absender"
-    }
+    },
+    "unavailable": "Diese Nachricht ist nicht verfügbar"
   },
   "push": {
     "newMessages": "Sie haben neue Nachrichten"

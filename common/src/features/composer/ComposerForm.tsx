@@ -681,7 +681,7 @@ function LoadedComposerForm({
       editorHtml: getEditorHtml(editor),
       inReplyTo: content.inReplyTo,
       references: content.references,
-      attachments: uploadedFiles(files.attachments),
+      attachments: uploadedFiles(files.currentAttachments()),
       answering: content.answering,
       draftSession: content.draftSession,
       readReceiptTo: options.requestReadReceipt
@@ -761,6 +761,8 @@ function LoadedComposerForm({
       setSaveAnnouncement('')
       await collectStrays()
       try {
+        // The files as they are now: what the save sends, and rebases
+        const sent = files.currentAttachments()
         const email = await buildEmail(composed(editor), images, mailboxIds)
         const result = await saveDraft(
           client,
@@ -772,7 +774,7 @@ function LoadedComposerForm({
         if (draftIdRef.current === null) createdHereRef.current = true
         leftoversRef.current = result.leftovers
         setDraftId(result.emailId)
-        files.rebase(files.attachments, result.attachments)
+        files.rebase(sent, result.attachments)
         savedRef.current = current
         setSaveState('saved')
         if (kind === 'auto') setSaveAnnouncement(t('composer.draft.autosaved'))
@@ -969,7 +971,7 @@ function LoadedComposerForm({
       subject,
       html: getEditorStorageHtml(editor),
       images: images.toJSON(),
-      attachments: uploadedFiles(files.attachments),
+      attachments: uploadedFiles(files.currentAttachments()),
       draftId: draftIdRef.current,
       leftovers: leftoversRef.current,
       savedFingerprint: savedRef.current,
@@ -1223,6 +1225,7 @@ function LoadedComposerForm({
         const draftFate = await askAboutDraft()
         if (draftFate === 'cancel') return
         setIsSavingTemplate(true)
+        const sent = files.currentAttachments()
         const email = await buildEmail(
           composed(editor),
           images,
@@ -1247,7 +1250,7 @@ function LoadedComposerForm({
         )
         createdTemplatesRef.current.set(targetKey, result.mailboxId)
         templateIdRef.current = result.emailId
-        files.rebase(files.attachments, result.attachments)
+        files.rebase(sent, result.attachments)
         savedRef.current = fingerprintOf(editor)
         setSaveState('idle')
         onChange?.()

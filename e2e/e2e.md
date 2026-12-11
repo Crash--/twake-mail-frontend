@@ -1085,6 +1085,12 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
   - Spec: `tests/composer-templates.spec.ts`.
 - [x] `CMP-114` In dark mode, the composer casts the shadow of the dark scheme, edged with a light line, not the one of the light scheme, and the same shadow as the open search filters panel (issue #1043, decision of 2026-11-23). — web app only, no Patrol test
   - Spec: `tests/composer-format.spec.ts`.
+- [x] `CMP-115` A click in the empty part of the body, below a short message (no signature), puts the caret in the editor: the editing area fills the body. — web app only, no Patrol test
+  - Spec: `tests/composer-geometry.spec.ts`.
+- [x] `CMP-116` A mouse click in the empty part of the body, below a short signature, puts the caret above the signature: the text typed goes before it. — web app only, no Patrol test
+  - Spec: `tests/composer-geometry.spec.ts`.
+- [x] `CMP-117` In a reply, a mouse click in the empty part of the body, below a short quote, puts the caret on a new line after the quote, out of it, with or without a signature. — web app only, no Patrol test
+  - Spec: `tests/composer-reply.spec.ts`.
 - [x] `ATT-12` A password-protected PDF (RC4 128 bits, built by the spec) asks its password in the viewer, the field focused; a wrong one keeps the form ("Incorrect password", `aria-invalid`, focused again); the right one draws the page and leaves the focus on the Close button of the viewer, not the body (axe); one Escape closes the viewer only, gives the focus back to the card and keeps the email open (issue #667). — tmail-flutter `PDFViewer` (no Patrol test)
   - Spec: `tests/attachments.spec.ts`.
 - [x] `DLG-01` Settings → Delegation opens on "My delegates", empty ("No one has access yet", axe); "+ Add" opens "Delegate access", "Add" disabled; a contact of the domain picked by its name (the suggestions whole, below the field, not cut by the dialog) becomes a chip (axe), "Add", in one step, says "<name> has been added", lists the delegate, and the account is in the JMAP session of the delegate. — tmail-flutter#4977

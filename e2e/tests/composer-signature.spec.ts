@@ -136,7 +136,7 @@ test.describe('CMP: signatures and images', () => {
     await dropPng(composer.subjectInput, png, 'ignored.png')
     await expect(composer.attachments).toHaveCount(0)
 
-    // The same image dropped on the body out of the text is attached
+    // The same image dropped on the composer out of the editor is attached
     await dropPng(
       composer.root.getByTestId('composer-drop-zone'),
       png,

@@ -1,7 +1,7 @@
 // Cases adapted from Messages (suitenumerique/messages,
 // smart-trailing-block.test.ts), MIT License, Copyright (c) 2025 Direction
 // Interministérielle du Numérique - Gouvernement Français.
-import { Editor } from '@tiptap/core'
+import { Editor, type Extensions } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 
@@ -11,6 +11,8 @@ import {
   ensureEditableBlock,
   findTrailingBlock,
   isInEditableBlock,
+  isMouseClickOnEditable,
+  paragraphAfterLastBlock,
   SmartTrailingBlock
 } from './smartTrailingBlock'
 
@@ -21,15 +23,22 @@ function isFooter(node: ProseMirrorNode): boolean {
 const SIGNATURE = '<div data-html-block="signature">-- Me</div>'
 const QUOTE = '<div data-html-block="quote"><blockquote>Hi</blockquote></div>'
 
-function makeEditor(content: string): Editor {
+function makeEditor(content: string, extensions: Extensions = []): Editor {
   return new Editor({
     extensions: [
       StarterKit.configure({ trailingNode: false }),
       HtmlBlock,
+      ...extensions,
       SmartTrailingBlock.configure({ isFooter })
     ],
+    element: document.createElement('div'),
     content
   })
+}
+
+/** An editor where the quote is a quote block the user edits, not a footer */
+function makeQuoteEditor(content: string): Editor {
+  return makeEditor(content, [QuoteBlock])
 }
 
 describe('findTrailingBlock', () => {
@@ -100,15 +109,7 @@ describe('SmartTrailingBlock', () => {
 
 describe('isInEditableBlock', () => {
   it('tells the editable quote after the signature from the gaps around the signature', () => {
-    const editor = new Editor({
-      extensions: [
-        StarterKit.configure({ trailingNode: false }),
-        HtmlBlock,
-        QuoteBlock,
-        SmartTrailingBlock.configure({ isFooter })
-      ],
-      content: `<p>Hello</p>${SIGNATURE}${QUOTE}`
-    })
+    const editor = makeQuoteEditor(`<p>Hello</p>${SIGNATURE}${QUOTE}`)
     const { doc } = editor.state
     // <p>Hello</p> is 7 long, the signature (an atom) 1
     const inQuote = 7 + 1 + 3
@@ -119,5 +120,73 @@ describe('isInEditableBlock', () => {
     expect(isInEditableBlock(doc, 7, isFooter)).toBe(false)
     expect(isInEditableBlock(doc, 8, isFooter)).toBe(false)
     editor.destroy()
+  })
+})
+
+describe('isMouseClickOnEditable', () => {
+  const endsWithQuote = makeQuoteEditor(`<p>Hello</p>${QUOTE}`).state.doc
+  const endsWithSignature = makeEditor(`<p>Hello</p>${SIGNATURE}`).state.doc
+
+  it('is true for a mouse click on a block, or below a last block that is not a footer', () => {
+    const onBlock = { inside: 7 }
+    expect(
+      isMouseClickOnEditable('mouse', onBlock, endsWithSignature, isFooter)
+    ).toBe(true)
+    expect(
+      isMouseClickOnEditable(
+        'mouse',
+        { inside: 0 },
+        endsWithSignature,
+        isFooter
+      )
+    ).toBe(true)
+    expect(
+      isMouseClickOnEditable('mouse', { inside: -1 }, endsWithQuote, isFooter)
+    ).toBe(true)
+    expect(isMouseClickOnEditable('mouse', null, endsWithQuote, isFooter)).toBe(
+      true
+    )
+  })
+
+  it('is false below a last footer block, or with touch', () => {
+    expect(
+      isMouseClickOnEditable(
+        'mouse',
+        { inside: -1 },
+        endsWithSignature,
+        isFooter
+      )
+    ).toBe(false)
+    expect(
+      isMouseClickOnEditable('mouse', null, endsWithSignature, isFooter)
+    ).toBe(false)
+    expect(
+      isMouseClickOnEditable('touch', { inside: 7 }, endsWithQuote, isFooter)
+    ).toBe(false)
+  })
+})
+
+describe('paragraphAfterLastBlock', () => {
+  // jsdom lays nothing out: every block ends at 0
+  it('adds a paragraph holding the caret after a last quote, for a click below it', () => {
+    const editor = makeQuoteEditor(`<p>Hello</p>${SIGNATURE}${QUOTE}`)
+    const end = editor.state.doc.content.size
+
+    const tr = paragraphAfterLastBlock(editor.view, 10, isFooter)
+
+    expect(tr?.doc.lastChild?.type.name).toBe('paragraph')
+    expect(tr?.selection.from).toBe(end + 1)
+    editor.destroy()
+  })
+
+  it('leaves the click alone on the last block, below a footer or a text block', () => {
+    const quote = makeQuoteEditor(`<p>Hello</p>${QUOTE}`)
+    const signature = makeQuoteEditor(`<p>Hello</p>${SIGNATURE}`)
+    const text = makeQuoteEditor(`${QUOTE}<p>Answer</p>`)
+
+    expect(paragraphAfterLastBlock(quote.view, 0, isFooter)).toBe(null)
+    expect(paragraphAfterLastBlock(signature.view, 10, isFooter)).toBe(null)
+    expect(paragraphAfterLastBlock(text.view, 10, isFooter)).toBe(null)
+    for (const editor of [quote, signature, text]) editor.destroy()
   })
 })

@@ -313,6 +313,50 @@ function hasBrokenString(text: string): boolean {
   return /["']/.test(text.replace(CLOSED_STRING, ''))
 }
 
+/** The `url` before a `(`, not the end of a longer name (`curl`) */
+const URL_NAME = /(?<![-\w\u0080-\uffff])url$/i
+
+/** Whether the `(` at `index` opens an unquoted `url()`: one single token */
+function opensUnquotedUrl(text: string, index: number): boolean {
+  if (!URL_NAME.test(text.slice(Math.max(0, index - 4), index))) return false
+  const argument = text.charAt(endOfRun(text, SPACES, index + 1))
+  return argument !== '"' && argument !== "'"
+}
+
+/**
+ * Whether a `[` or a `(` outside quotes is left open: the browser reads what
+ * follows the text (`;`, `{` and `}` included) as part of it, up to the
+ * matching bracket or the end of the sheet (CSS Syntax 3, §5.4.8). A closing
+ * bracket that matches nothing swallows nothing
+ */
+function hasUnclosedBracket(text: string): boolean {
+  const closings: string[] = []
+  let quote: string | null = null
+  for (let index = 0; index < text.length; index++) {
+    const char = text.charAt(index)
+    if (char === '\\') {
+      index += 1
+    } else if (quote !== null) {
+      if (endsString(char, quote)) quote = null
+    } else if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '[') {
+      closings.push(']')
+    } else if (char === '(') {
+      if (opensUnquotedUrl(text, index)) {
+        // The brackets of an unquoted URL are plain characters
+        index = text.indexOf(')', index)
+        if (index === -1) return true
+      } else {
+        closings.push(')')
+      }
+    } else if (char === closings.at(-1)) {
+      closings.pop()
+    }
+  }
+  return closings.length > 0
+}
+
 /** Splits on `separator` outside quotes and parentheses */
 function splitTopLevel(text: string, separator: string): string[] {
   const parts: string[] = []
@@ -359,6 +403,7 @@ export function sanitizeDeclarations(
     // A comment left open, or longer than MAX_COMMENT_LENGTH
     if (/[<>{}]|\/\*|\*\//.test(value)) continue
     if (hasBrokenString(value)) continue
+    if (hasUnclosedBracket(value)) continue
     if (
       OVERFLOW_PROPERTIES.has(property) &&
       !OVERFLOW_VALUES.has(
@@ -385,7 +430,10 @@ interface CssBlock {
   body: string
 }
 
-/** Splits a stylesheet in its top-level blocks, null when unbalanced */
+/**
+ * Splits a stylesheet in its top-level blocks, null when unbalanced: braces,
+ * or a prelude whose open bracket swallows its own `{` in a browser
+ */
 function readBlocks(css: string): CssBlock[] | null {
   const blocks: CssBlock[] = []
   let depth = 0
@@ -401,7 +449,10 @@ function readBlocks(css: string): CssBlock[] | null {
     if (char === '"' || char === "'") {
       quote = char
     } else if (char === '{') {
-      if (depth === 0) bodyStart = index + 1
+      if (depth === 0) {
+        if (hasUnclosedBracket(css.slice(preludeStart, index))) return null
+        bodyStart = index + 1
+      }
       depth += 1
     } else if (char === '}') {
       depth -= 1
@@ -516,6 +567,7 @@ function sanitizeFontFace(body: string): string {
     }
     if (FORBIDDEN_VALUE.test(value) || /[<>{}]/.test(value)) continue
     if (hasBrokenString(value)) continue
+    if (hasUnclosedBracket(value)) continue
     if (property === 'src') {
       const urls = readAllUrls(value)?.map(url => url.trim()) ?? []
       if (urls.length === 0 || !urls.every(url => /^https:\/\//i.test(url))) {

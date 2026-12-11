@@ -521,3 +521,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier (tmail-backend maintainer), 2026-12-04
 - Why: as Exchange's "Send As" / "Send on Behalf"; the backend adds a missing `Sender` itself (JMAP and SMTP), so other clients keep working; the frontend shows it beforehand.
 - Scope: desktop and mobile, delegation settings, composer, reading view.
+
+## 2026-12-11, [Infra] The e2e stack hashes passwords with SHA-512
+
+- Decision: the tmail-backend of the e2e stack hashes passwords with SHA-512 (`e2e/docker/james/usersrepository.xml`), not the `PBKDF2-SHA512-210000-512` of its 1.0.24 image.
+- Decided by: Benoit Tellier, [#1257](https://github.com/Crash--/twake-mail-frontend/pull/1257)
+- Why: the suite signs in with HTTP Basic, whose password James checks on every request: with PBKDF2 each JMAP call costs about 250 ms of CPU, and the main suite went from about 25 to over 45 minutes, past the timeout of its job.
+- Scope: the e2e stack only; a deployment keeps the hashing of its image.

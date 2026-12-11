@@ -455,6 +455,10 @@ backend logs (on failure), and a JUnit summary, all named after the suite.
     messages in two mailboxes. A spec acting on more than 3 emails at once must give its user a
     message in another mailbox (an email sent to oneself also lands in Sent), with a comment
     pointing to #2684; never work around it in the app.
+- **Password hashing** (tmail-backend 1.0.24): the image hashes passwords with
+  `PBKDF2-SHA512-210000-512`, and James checks the password of HTTP Basic on every request
+  (about 250 ms of CPU each): the suite took twice as long. `docker/james/usersrepository.xml`
+  puts SHA-512 back, for the e2e stack only.
 - **Search on the memory image** (Lucene in memory):
   - a `text` (or `subject`) condition of more than three or four words, or
     whose words follow a `<`, finds nothing: the search specs type shorter,

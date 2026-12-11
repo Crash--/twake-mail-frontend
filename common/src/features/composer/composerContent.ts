@@ -148,6 +148,15 @@ export function identityBcc(
   return toRecipients(identity?.bcc)
 }
 
+const EMPTY_LINE = '<p></p>'
+
+/** Empty lines at the end are no change: a click below the quote adds one */
+function withoutTrailingEmptyLines(html: string): string {
+  let end = html.length
+  while (html.endsWith(EMPTY_LINE, end)) end -= EMPTY_LINE.length
+  return html.slice(0, end)
+}
+
 /** What makes two states of a message different */
 export function fingerprint(
   identityId: string | null,
@@ -161,7 +170,7 @@ export function fingerprint(
     identityId,
     recipients,
     subject,
-    storageHtml,
+    withoutTrailingEmptyLines(storageHtml),
     options.requestReadReceipt,
     options.isImportant,
     options.isRestricted,

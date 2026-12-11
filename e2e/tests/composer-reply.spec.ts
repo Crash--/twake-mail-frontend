@@ -10,6 +10,7 @@ import {
 import { expectNoA11yViolations } from '../support/a11y'
 import { makePng } from '../support/clipboard'
 import { expect, test } from '../support/fixtures'
+import { recordJmapTraffic } from '../support/jmapTraffic'
 import type { JmapClient, MailboxRole } from '../support/jmap'
 import { blockRemoteContent } from '../support/remoteContent'
 
@@ -739,6 +740,40 @@ test.describe('CMP: the quote', () => {
       }
     )
   }
+
+  test('CMP-119 a click below the quote, without typing, saves no draft', async ({
+    page,
+    user,
+    users,
+    jmapFor
+  }) => {
+    await page.clock.install()
+    const bob = await users.create({ prefix: 'bob' })
+    await jmapFor(bob).sendEmail({
+      to: user.email,
+      subject: 'Short quote',
+      html: '<p>QUOTED_LINE</p>'
+    })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const composer = await (await openReceived(mailbox, 'Short quote')).reply()
+    await expect(composer.quote).toContainText('QUOTED_LINE')
+    const traffic = recordJmapTraffic(page)
+
+    const editorBox = await composer.editor.boundingBox()
+    if (editorBox === null) throw new Error('No editor box')
+    await page.mouse.click(
+      editorBox.x + editorBox.width / 2,
+      editorBox.y + editorBox.height - 8
+    )
+    await expect(composer.editor).toBeFocused()
+    // The empty line the click adds after the quote
+    await expect
+      .poll(() => composer.editorHtml())
+      .toMatch(/<p>(<br[^>]*>)?<\/p>$/)
+    await composer.idle()
+
+    expect(traffic.writes().total).toBe(0)
+  })
 
   test('CMP-40 a reply saved as a draft reopens with its quote, and is sent in the thread, the original answered', async ({
     page,

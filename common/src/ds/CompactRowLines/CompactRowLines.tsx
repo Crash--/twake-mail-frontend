@@ -48,8 +48,8 @@ export interface CompactRowLinesProps {
   /** Room left free at the end of the preview line, in px (`CompactRowAside`) */
   previewEndRoom?: number
   /**
-   * Unread: the sender, the subject and the preview Semi Bold and black,
-   * not grey
+   * Unread: the sender and the subject Semi Bold and black, the preview
+   * black but Regular, not grey
    */
   isStrong?: boolean
   testIds?: { sender?: string; subject?: string; preview?: string }
@@ -102,7 +102,11 @@ export function CompactRowLines({
       <Box component="span" sx={{ ...LINE_SX, pr: `${previewEndRoom}px` }}>
         <Box
           component="span"
-          sx={{ ...rowTextSx(isStrong), ...CUT_SX }}
+          sx={{
+            ...rowTextSx(false),
+            color: rowTextSx(isStrong).color,
+            ...CUT_SX
+          }}
           data-testid={testIds.preview}
         >
           {preview}

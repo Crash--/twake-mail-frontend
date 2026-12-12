@@ -605,13 +605,18 @@ export function RichTextEditor({
                 flex: '1 1 auto',
                 minHeight: 0,
                 overflowY: 'auto',
-                '& > div, & .ProseMirror': { minHeight: '100%' }
+                // Flex, not a % min-height (unresolved under an auto height), so a click anywhere in the body lands in the editable
+                '& > div': {
+                  minHeight: '100%',
+                  display: 'flex',
+                  flexDirection: 'column'
+                }
               }
             : {}),
           '& .ProseMirror': {
             // Filling a window, the outline of the focus is drawn inside
             ...(fill ? FOCUS_RING_INSET : { '--focus-ring-offset': '1px' }),
-            minHeight: fill ? undefined : 240,
+            ...(fill ? { flex: '1 0 auto' } : { minHeight: 240 }),
             // The body of a window (Figma): 24 px above, 16 px at the sides
             padding: fill ? '24px 16px' : 1.5,
             border: fill ? 'none' : '1px solid',

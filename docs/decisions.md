@@ -556,3 +556,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), Paseo, 2026-12-11, from a design review; the floating button: agent (session of #1354), to be confirmed by Crash-- (CTO)
 - Why: the bar with its cross above the viewer duplicated the back button of Drive, but Drive does not offer a way out in every state.
 - Scope: `FramedDialog` (`fullScreen`: no bar, the close button floating), the viewer of `AttachmentList`. The picker and the move dialog do not change.
+
+## 2026-12-11, [Design] A list beside an open email shows the checkbox from 480 px
+
+- Decision: on a desktop, the email list beside an open email keeps its compact rows below 600 px wide, as before, and from 480 px puts the checkbox of the wide rows before the avatar, which then no longer selects. Below 480 px the avatar selects the row, as on tablets and phones, whose lists never take this checkbox. The checkbox column (56 px) and the avatar column (56 px) take 40 px more than the avatar column that selects (72 px), out of the message; from 480 px the sender and the date keep their line. The width is the one of the scroller of the list, as for the wide rows: with classic scroll bars the checkbox shows once the separator is about 15 px further (some 495 px). The wide rows still start at 600 px, the tablet breakpoint.
+- Decided by: Crash-- (CTO), [#1356](https://github.com/Crash--/twake-mail-frontend/issues/1356)
+- Why: a list resized wide enough for the subject and the sender had room for a visible checkbox, the way to select it on a computer.
+- Scope: desktop, the split view.

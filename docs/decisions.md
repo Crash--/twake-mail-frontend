@@ -556,3 +556,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), Paseo, 2026-12-11, from a design review; the floating button: agent (session of #1354), to be confirmed by Crash-- (CTO)
 - Why: the bar with its cross above the viewer duplicated the back button of Drive, but Drive does not offer a way out in every state.
 - Scope: `FramedDialog` (`fullScreen`: no bar, the close button floating), the viewer of `AttachmentList`. The picker and the move dialog do not change.
+
+## 2026-12-05, [Design] The neutral icons of a mail row are in text.secondary
+
+- Decision: in the email list, every neutral icon of a row (star, answered or forwarded, attachment, the hover actions, the chevron of the compact rows) is in `text.secondary`; only the unticked checkbox keeps a fainter grey. The hover actions no longer take the darker icon colour of tmail-flutter.
+- Decided by: Swann Maillard (design), [#816](https://github.com/Crash--/twake-mail-frontend/issues/816)
+- Why: one colour for the quiet icons of a row; the checkbox stays the faintest.
+- Scope: desktop and mobile, the email lists.

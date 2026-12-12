@@ -237,6 +237,23 @@ describe('isLength', () => {
       )
     ).toEqual([false, false, false, false, false, false, false])
   })
+
+  it('refuses a malformed number', () => {
+    expect(['1.px', '1..5px', '.px', 'px', '1.5.5px'].map(isLength)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false
+    ])
+  })
+
+  it('answers at once on a long run of digits that ends in a percentage', () => {
+    const start = performance.now()
+
+    expect(isLength(`${'1'.repeat(50_000)}%`)).toBe(false)
+    expect(performance.now() - start).toBeLessThan(100)
+  })
 })
 
 describe('fitScale', () => {

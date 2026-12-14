@@ -837,7 +837,18 @@ function LoadedComposerForm({
       return
     }
     markChanged()
-  }, [identityId, recipients, subject, options, isRestrictedSent])
+  }, [identityId, recipients, options, isRestrictedSent])
+
+  /**
+   * The subject, the change and the title of the window in one update: set
+   * from effects, each key started more renders, and keys the page delivers
+   * one after the other added them up to React's limit (#1367)
+   */
+  const changeSubject = (value: string): void => {
+    setSubject(value)
+    markChanged()
+    onTitleChange(value)
+  }
 
   // Kept in the browser at once (the window debounces it), on the server
   // once the user stopped changing the message for `DRAFT_IDLE_MS`
@@ -1014,9 +1025,11 @@ function LoadedComposerForm({
     onReady({ requestClose, snapshot, isPristine, saveIfUnsaved, focus })
   })
 
+  // The title of the window when it shows; `changeSubject` keeps it
   useEffect(() => {
-    onTitleChange(subject)
-  }, [subject, onTitleChange])
+    onTitleChange(content.subject)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const recipientNames = [...recipients.to, ...recipients.cc, ...recipients.bcc]
     .map(recipient => recipient.name ?? recipient.email)
@@ -1345,9 +1358,9 @@ function LoadedComposerForm({
           candidate => candidate.id === identityId
         )
         replaceSignature(editor, current ? signatureHtml(current) : null)
-        setSubject(loaded.subject)
+        changeSubject(loaded.subject)
       } else {
-        if (subject.trim() === '') setSubject(loaded.subject)
+        if (subject.trim() === '') changeSubject(loaded.subject)
         editor.chain().focus().insertContent(body).run()
       }
       if (loaded.hasBlockedImages) setHasBlockedImages(true)
@@ -2294,7 +2307,7 @@ function LoadedComposerForm({
               value={subject}
               placeholder={t('composer.fields.subject')}
               onChange={event => {
-                setSubject(event.target.value)
+                changeSubject(event.target.value)
               }}
               onFocus={collapseRecipients}
               autoFocus={autoFocus && opensOnSubject}

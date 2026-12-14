@@ -556,3 +556,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), Paseo, 2026-12-11, from a design review; the floating button: agent (session of #1354), to be confirmed by Crash-- (CTO)
 - Why: the bar with its cross above the viewer duplicated the back button of Drive, but Drive does not offer a way out in every state.
 - Scope: `FramedDialog` (`fullScreen`: no bar, the close button floating), the viewer of `AttachmentList`. The picker and the move dialog do not change.
+
+## 2026-12-05, [Design] A team mailbox is one row of the sidebar, with its avatar and its unread emails
+
+- Decision: in the "Team mailboxes" category of the sidebar (no longer "Team-mailboxes"), the root of a team mailbox sits at the level of the category, its folders one level in. Its row shows the 16 px avatar of the team mailbox (the first letter of its name, the colour of its address, as in the mailbox switcher), the name in the text colour, the address under it in `text.secondary`, both cut with an ellipsis, and at the end the unread emails of the whole team mailbox (its folders that show an unread count). The row keeps the arrow of the other rows, right after the name; a click on the row, or Right and Left, opens and closes it too. The arrow departs from the mockup of #1243, which has none, decided by Crash-- (CTO): each team mailbox now has its folders under it, which was not the case when the mockup was drawn, so its root behaves like any other folder and the sidebar stays consistent.
+- Decided by: Swann Maillard (design), [#1243](https://github.com/Crash--/twake-mail-frontend/issues/1243); the arrow, Crash-- (CTO), [#1272](https://github.com/Crash--/twake-mail-frontend/pull/1272)
+- Why: the name and the address had the same weight and nothing told a team mailbox from a folder; the list was hard to scan.
+- Scope: desktop and mobile, the sidebar and the folder drawer.

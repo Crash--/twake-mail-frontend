@@ -354,6 +354,8 @@ seeded through JMAP. Everything else needs actions, the composer, search or sett
   - Spec: `tests/thread-scroll.spec.ts`, on `chromium` and `mobile`.
 - [x] `THR-15` The scroll is instant, never smooth (a smooth one would fight the view transition, issue #108); `THR-16` instant with `prefers-reduced-motion`; `THR-17` expanding, collapsing a message or a reply arriving by push does not move the view. — web app (issue #95)
   - Spec: `tests/thread-scroll.spec.ts` (`THR-17` also on `mobile`).
+- [x] `THR-23` The pane of an open conversation, alone or beside the list, places its absolute content (the level of a warning kept for screen readers) itself: the main content does not stretch, and scrolling never goes past the reply row. — web app (issue #1371)
+  - Spec: `tests/reading-pane-scroll.spec.ts`.
 
 ## SRCH — Search (14)
 

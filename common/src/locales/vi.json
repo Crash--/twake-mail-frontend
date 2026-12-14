@@ -909,7 +909,12 @@
         "teamMailboxes": "Hộp thư nhóm"
       },
       "anonymousTeamToggle": "Luôn gửi ẩn danh khi gửi từ hộp thư nhóm",
-      "anonymousTeamDescription": "Thư gửi từ hộp thư nhóm không có tiêu đề Sender: người nhận thấy địa chỉ của nhóm, không phải của bạn. Bạn vẫn có thể thay đổi cho từng thư trong trình soạn thư."
+      "anonymousTeamDescription": "Thư gửi từ hộp thư nhóm không có tiêu đề Sender: người nhận thấy địa chỉ của nhóm, không phải của bạn. Bạn vẫn có thể thay đổi cho từng thư trong trình soạn thư.",
+      "newMailNotificationsDescription": "Hiển thị thông báo khi có email đến Hộp thư đến trong lúc Twake Mail chạy nền.",
+      "newMailNotificationsToggle": "Hiển thị thông báo",
+      "newMailNotificationsBlocked": "Thông báo đã bị chặn: hãy cho phép Twake Mail thông báo trong cài đặt của trình duyệt",
+      "newMailSoundDescription": "Phát âm thanh khi có email đến Hộp thư đến.",
+      "newMailSoundToggle": "Phát âm thanh"
     },
     "backToMail": "Quay lại hộp thư",
     "language": {
@@ -1668,5 +1673,10 @@
     "required": "Bắt buộc theo thư gốc",
     "chipRequired": "Phân phối hạn chế, bắt buộc theo thư gốc",
     "bannerDescription": "Thư này không thể chuyển tiếp hay in. Thư trả lời cũng được gửi ở chế độ phân phối hạn chế, chỉ tới những người tham gia cuộc hội thoại."
+  },
+  "newMail": {
+    "unknownSender": "Người gửi không xác định",
+    "pushTitle": "Thư mới",
+    "pushBody": "Mở Twake Mail để đọc."
   }
 }

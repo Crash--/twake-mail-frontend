@@ -909,7 +909,12 @@
         "teamMailboxes": "Boîtes d'équipe"
       },
       "anonymousTeamToggle": "Toujours envoyer anonymement au nom d'une boîte d'équipe",
-      "anonymousTeamDescription": "Les messages envoyés depuis une boîte d'équipe n'incluent pas l'en-tête Sender : les destinataires voient l'adresse de l'équipe, pas la vôtre. Vous pouvez toujours changer ce choix message par message dans le composer."
+      "anonymousTeamDescription": "Les messages envoyés depuis une boîte d'équipe n'incluent pas l'en-tête Sender : les destinataires voient l'adresse de l'équipe, pas la vôtre. Vous pouvez toujours changer ce choix message par message dans le composer.",
+      "newMailNotificationsDescription": "Affiche une notification quand un mail arrive dans la boîte de réception pendant que Twake Mail est en arrière-plan.",
+      "newMailNotificationsToggle": "Afficher les notifications",
+      "newMailNotificationsBlocked": "Les notifications sont bloquées : autorisez-les pour Twake Mail dans les réglages du navigateur",
+      "newMailSoundDescription": "Joue un son quand un mail arrive dans la boîte de réception.",
+      "newMailSoundToggle": "Jouer un son"
     },
     "backToMail": "Retour aux e-mails",
     "language": {
@@ -1668,5 +1673,10 @@
     "required": "Imposée par le message d'origine",
     "chipRequired": "Diffusion restreinte, imposée par le message d'origine",
     "bannerDescription": "Ce message ne peut être ni transféré ni imprimé. Une réponse est elle aussi envoyée en diffusion restreinte, aux seuls participants de la conversation."
+  },
+  "newMail": {
+    "unknownSender": "Expéditeur inconnu",
+    "pushTitle": "Nouveau mail",
+    "pushBody": "Ouvrez Twake Mail pour le lire."
   }
 }

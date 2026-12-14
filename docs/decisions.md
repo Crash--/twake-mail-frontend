@@ -556,3 +556,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), Paseo, 2026-12-11, from a design review; the floating button: agent (session of #1354), to be confirmed by Crash-- (CTO)
 - Why: the bar with its cross above the viewer duplicated the back button of Drive, but Drive does not offer a way out in every state.
 - Scope: `FramedDialog` (`fullScreen`: no bar, the close button floating), the viewer of `AttachmentList`. The picker and the move dialog do not change.
+
+## 2026-12-14, [Product] New email alerts are about the user's own mailbox only
+
+- Decision: while a tab shows a mailbox delegated to the user, it alerts about no email and reads none for an alert. The web push subscription, which belongs to the user and not to a JMAP account, stays and is still renewed: a delivery to their own Inbox then shows "New email" without details, unless another tab shows their own mailbox. A click on a notification brings the tab back to the user's own mailbox. While the push channel is closed, the states read every 5 minutes (entry of 2026-11-28) alert too, from the first state read on; what arrived before the channel opens or reopens never does.
+- Decided by: agent (session of [#336](https://github.com/Crash--/twake-mail-frontend/pull/336)), to be confirmed by Crash-- (CTO)
+- Why: the mailbox switcher and the poll without push came to main after the alerts were written; removing the subscription at each switch would silence the user's own mailbox once the tabs are closed.
+- Scope: `PushProvider`, `useNewMailAlert`, `newMailWatcher`.

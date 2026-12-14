@@ -11,6 +11,9 @@ import {
   LINAGORA_METHOD_CAPABILITIES
 } from '@linagora/jmap-client-ts/linagora'
 
+// Declares `PushSubscription/set`
+import './pushSubscription'
+
 /** James delegation extension: `Delegate/*` and `DelegatedAccount/*` */
 export const DELEGATION_CAPABILITY = LINAGORA_CAPABILITIES.jamesDelegation
 
@@ -98,5 +101,6 @@ export const METHOD_CAPABILITIES = {
   'DelegatedAccount/get': DELEGATION_CAPABILITY,
   'DelegatedAccount/set': DELEGATION_CAPABILITY,
   // tmail-backend wants the mail capability too
-  'TeamMailbox/revokeAccess': [TEAM_MAILBOXES_CAPABILITY, MAIL_CAPABILITY]
+  'TeamMailbox/revokeAccess': [TEAM_MAILBOXES_CAPABILITY, MAIL_CAPABILITY],
+  'PushSubscription/set': CAPABILITIES.core
 } as const

@@ -64,7 +64,7 @@ export function appRouteElements(): ReactElement {
         <Route
           element={
             <JmapSessionProvider>
-              <PushProvider>
+              <PushProvider alertsNewEmails>
                 <EmailSelectionMemoryProvider>
                   <AppLayout />
                 </EmailSelectionMemoryProvider>

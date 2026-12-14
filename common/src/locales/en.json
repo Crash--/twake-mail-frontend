@@ -909,7 +909,12 @@
         "teamMailboxes": "Team mailboxes"
       },
       "anonymousTeamToggle": "Always send anonymously as a team mailbox",
-      "anonymousTeamDescription": "Messages sent from a team mailbox do not include the Sender header: recipients see the address of the team, not yours. You can still change this for each message in the composer."
+      "anonymousTeamDescription": "Messages sent from a team mailbox do not include the Sender header: recipients see the address of the team, not yours. You can still change this for each message in the composer.",
+      "newMailNotificationsDescription": "Shows a notification when an email reaches the Inbox while Twake Mail is in the background.",
+      "newMailNotificationsToggle": "Show notifications",
+      "newMailNotificationsBlocked": "Notifications are blocked: allow them for Twake Mail in the settings of the browser",
+      "newMailSoundDescription": "Plays a sound when an email reaches the Inbox.",
+      "newMailSoundToggle": "Play a sound"
     },
     "backToMail": "Back to mail",
     "language": {
@@ -1668,5 +1673,10 @@
     "required": "Required by the original message",
     "chipRequired": "Restricted distribution, required by the original message",
     "bannerDescription": "This message can be neither forwarded nor printed. An answer is sent in restricted distribution as well, to the participants of the conversation only."
+  },
+  "newMail": {
+    "unknownSender": "Unknown sender",
+    "pushTitle": "New email",
+    "pushBody": "Open Twake Mail to read it."
   }
 }

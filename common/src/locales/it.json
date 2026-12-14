@@ -909,7 +909,12 @@
         "teamMailboxes": "Caselle del team"
       },
       "anonymousTeamToggle": "Invia sempre in modo anonimo come casella del team",
-      "anonymousTeamDescription": "I messaggi inviati da una casella del team non includono l'intestazione Sender: i destinatari vedono l'indirizzo del team, non il tuo. Puoi comunque cambiarlo per ogni messaggio nell'editor."
+      "anonymousTeamDescription": "I messaggi inviati da una casella del team non includono l'intestazione Sender: i destinatari vedono l'indirizzo del team, non il tuo. Puoi comunque cambiarlo per ogni messaggio nell'editor.",
+      "newMailNotificationsDescription": "Mostra una notifica quando un'e-mail arriva nella posta in arrivo mentre Twake Mail è in secondo piano.",
+      "newMailNotificationsToggle": "Mostra le notifiche",
+      "newMailNotificationsBlocked": "Le notifiche sono bloccate: consentile per Twake Mail nelle impostazioni del browser",
+      "newMailSoundDescription": "Riproduce un suono quando un'e-mail arriva nella posta in arrivo.",
+      "newMailSoundToggle": "Riproduci un suono"
     },
     "backToMail": "Torna alla posta",
     "language": {
@@ -1668,5 +1673,10 @@
     "required": "Richiesta dal messaggio originale",
     "chipRequired": "Diffusione limitata, richiesta dal messaggio originale",
     "bannerDescription": "Questo messaggio non può essere né inoltrato né stampato. Anche una risposta viene inviata in diffusione limitata, ai soli partecipanti della conversazione."
+  },
+  "newMail": {
+    "unknownSender": "Mittente sconosciuto",
+    "pushTitle": "Nuova e-mail",
+    "pushBody": "Apri Twake Mail per leggerla."
   }
 }

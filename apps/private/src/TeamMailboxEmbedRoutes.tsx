@@ -45,7 +45,7 @@ export function teamMailboxEmbedRouteElements(
               loading={<TeamMailboxLoadingScreen />}
               renderError={renderInPane}
             >
-              <PushProvider>
+              <PushProvider spaceBridge={spaceBridge}>
                 {spaceBridge === null ? null : (
                   <TeamMailboxBadges reportBadges={spaceBridge.reportBadges} />
                 )}

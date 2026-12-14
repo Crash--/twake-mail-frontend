@@ -909,7 +909,12 @@
         "teamMailboxes": "Buzones de equipo"
       },
       "anonymousTeamToggle": "Enviar siempre de forma anónima como buzón de equipo",
-      "anonymousTeamDescription": "Los mensajes enviados desde un buzón de equipo no incluyen el encabezado Sender: los destinatarios ven la dirección del equipo, no la suya. Puede cambiarlo para cada mensaje en el editor."
+      "anonymousTeamDescription": "Los mensajes enviados desde un buzón de equipo no incluyen el encabezado Sender: los destinatarios ven la dirección del equipo, no la suya. Puede cambiarlo para cada mensaje en el editor.",
+      "newMailNotificationsDescription": "Muestra una notificación cuando llega un correo a la bandeja de entrada mientras Twake Mail está en segundo plano.",
+      "newMailNotificationsToggle": "Mostrar las notificaciones",
+      "newMailNotificationsBlocked": "Las notificaciones están bloqueadas: permítalas para Twake Mail en los ajustes del navegador",
+      "newMailSoundDescription": "Reproduce un sonido cuando llega un correo a la bandeja de entrada.",
+      "newMailSoundToggle": "Reproducir un sonido"
     },
     "backToMail": "Volver al correo",
     "language": {
@@ -1668,5 +1673,10 @@
     "required": "Exigida por el mensaje original",
     "chipRequired": "Difusión restringida, exigida por el mensaje original",
     "bannerDescription": "Este mensaje no se puede reenviar ni imprimir. Una respuesta también se envía en difusión restringida, solo a los participantes de la conversación."
+  },
+  "newMail": {
+    "unknownSender": "Remitente desconocido",
+    "pushTitle": "Nuevo correo",
+    "pushBody": "Abra Twake Mail para leerlo."
   }
 }

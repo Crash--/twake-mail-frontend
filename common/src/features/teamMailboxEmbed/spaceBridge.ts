@@ -50,6 +50,17 @@ export interface SpaceBridge {
    * stops, and reports the content back at its top.
    */
   watchScroll: (scroller: Element) => () => void
+  /**
+   * A system notification TwakeSpace shows for the facade, whose frame may
+   * not: `resourceId`, the team mailbox it is about, whose space a click
+   * opens
+   */
+  notify: (notice: {
+    tag: string
+    title: string
+    body: string
+    resourceId: string
+  }) => void
 }
 
 function isTeamMailboxId(id: string): boolean {
@@ -101,7 +112,10 @@ export function connectToSpace(
     reportBadges: badges => {
       connection.reportBadges(badges)
     },
-    watchScroll: scroller => connection.watchScroll(scroller)
+    watchScroll: scroller => connection.watchScroll(scroller),
+    notify: notice => {
+      connection.notify(notice)
+    }
   }
 }
 

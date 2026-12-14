@@ -4,14 +4,29 @@ import {
   type WebSocketConstructor
 } from '@linagora/jmap-client-ts'
 import { LINAGORA_CAPABILITIES } from '@linagora/jmap-client-ts/linagora'
-import { useEffect, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 
 import { DEFAULT_STALE_TIME } from '@common/app/queryClient'
 import { emailKeys } from '@common/features/email/queries'
 import { syncLabels } from '@common/features/labels/queries'
 import { quotaKeys } from '@common/features/quota/quota'
-import { mailboxKeys } from '@common/features/mailbox/queries'
+import {
+  mailboxKeys,
+  type MailboxListData,
+  type MailboxSummary
+} from '@common/features/mailbox/queries'
+import { createNewMailWatcher } from '@common/features/newMail/newMailWatcher'
+import {
+  describeNewEmail,
+  useNewMailAlert
+} from '@common/features/newMail/useNewMailAlert'
+import type { SpaceBridge } from '@common/features/teamMailboxEmbed/spaceBridge'
+import {
+  findTeamInboxIds,
+  findTeamRootOf
+} from '@common/features/teamMailboxEmbed/teamMailbox'
 import { threadKeys } from '@common/features/thread/queries'
+import { useI18n } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 import { reloadSession } from '@common/jmap/queries'
@@ -44,6 +59,16 @@ export interface PushProviderProps {
   children: ReactNode
   /** WebSocket implementation, the browser's by default (tests) */
   WebSocket?: WebSocketConstructor
+  /**
+   * Plays the sound and shows the notifications of the emails reaching the
+   * Inbox, as the user chose (`useNewMailAlert`)
+   */
+  alertsNewEmails?: boolean
+  /**
+   * In a frame of TwakeSpace: the new emails of the user's team mailboxes go
+   * to TwakeSpace, which shows them and opens the space of the mailbox
+   */
+  spaceBridge?: SpaceBridge | null
 }
 
 /**
@@ -59,15 +84,34 @@ export interface PushProviderProps {
  * back to the front, and the cache catches up from them as from a push. The
  * channel closes when the session ends, as this provider unmounts with the
  * signed-in screens.
+ *
+ * The same states tell about the new emails (`createNewMailWatcher`), of the
+ * user's own account only: never those of a mailbox delegated to them.
  */
 export function PushProvider({
   children,
-  WebSocket
+  WebSocket,
+  alertsNewEmails = false,
+  spaceBridge = null
 }: PushProviderProps): ReactElement {
+  const { t } = useI18n()
   const client = useJmapClient()
   const { accountId, ownAccountId } = useJmapSession()
   const queryClient = useQueryClient()
   const isDelegated = accountId !== ownAccountId
+  const pollNewMail = useRef<(() => Promise<boolean>) | null>(null)
+  const alert = useNewMailAlert(
+    alertsNewEmails || spaceBridge !== null,
+    spaceBridge === null ? 'page' : 'space',
+    pollNewMail
+  )
+  // Read by the push channel, which must not reopen when they change
+  const alertRef = useRef(alert)
+  const tRef = useRef(t)
+  useEffect(() => {
+    alertRef.current = alert
+    tRef.current = t
+  })
 
   // In every view: tmail-backend keeps the same session state when its
   // accounts change, so a delegation granted or taken back shows only once
@@ -118,6 +162,47 @@ export function PushProvider({
   useEffect(() => {
     if (isDelegated) return
     const sync = createPushSync(queryClient, client, accountId)
+    const mailboxes = (): readonly MailboxSummary[] =>
+      queryClient.getQueryData<MailboxListData>(mailboxKeys.list(accountId))
+        ?.list ?? []
+    const newMail =
+      spaceBridge !== null
+        ? createNewMailWatcher(
+            client,
+            accountId,
+            () => findTeamInboxIds(mailboxes()),
+            emails => {
+              const list = mailboxes()
+              for (const email of emails) {
+                const root = findTeamRootOf(list, email.inboxId)
+                if (root === null) continue
+                spaceBridge.notify({
+                  tag: `mail:${email.id}`,
+                  ...describeNewEmail(email, tRef.current),
+                  resourceId: root
+                })
+              }
+            },
+            // One frame of the account asks, and only with team mailboxes
+            () =>
+              alertRef.current.isLeader() &&
+              findTeamInboxIds(mailboxes()).length > 0
+          )
+        : alertsNewEmails
+          ? createNewMailWatcher(
+              client,
+              accountId,
+              () =>
+                mailboxes()
+                  .filter(mailbox => mailbox.role === 'inbox')
+                  .map(mailbox => mailbox.id),
+              emails => alertRef.current.alert(emails),
+              () => alertRef.current.isWanted()
+            )
+          : null
+    // A web push reached the worker: this page reads the new emails
+    pollNewMail.current =
+      newMail !== null && alertsNewEmails ? () => newMail.poll() : null
     const hasLabels = client.hasCapability(LINAGORA_CAPABILITIES.labels)
     const push = client.connectWebSocket({
       dataTypes: hasLabels ? [...SYNCED_TYPES, 'Label'] : [...SYNCED_TYPES],
@@ -161,9 +246,10 @@ export function PushProvider({
         queryKey: quotaKeys.all(accountId)
       })
     }
-    const readStates = (): void => {
+    const readStates = (tellNewMail: (emailState: string) => void): void => {
       fetchCurrentStates(client, accountId)
         .then(states => {
+          tellNewMail(states.Email)
           sync.stateChanged({ ...states })
           if (emailState !== null && states.Email !== emailState) {
             invalidateQuota()
@@ -174,6 +260,9 @@ export function PushProvider({
           console.warn('[push] Cannot read the current states', error)
         })
     }
+    const startNewMail = (state: string): void => {
+      newMail?.reset(state)
+    }
     const unsubscribers = [
       push.on('stateChange', change => {
         const states = change.changed[accountId]
@@ -181,6 +270,7 @@ export function PushProvider({
         if (states?.Email !== undefined) {
           emailState = states.Email
           invalidateQuota()
+          newMail?.pushed(states.Email)
         }
         const labelState = states?.Label
         if (labelState !== undefined) {
@@ -190,11 +280,23 @@ export function PushProvider({
       push.on('status', status => {
         isOpen = status === 'open'
         if (status !== 'open') return
+        // What arrived before the channel (re)opened is not new: the
+        // watcher starts from the current state
+        newMail?.reset(null)
         if (hasBeenOpen) {
           sync.catchUp()
+          if (newMail !== null) {
+            fetchCurrentStates(client, accountId)
+              .then(states => {
+                startNewMail(states.Email)
+              })
+              .catch((error: unknown) => {
+                console.warn('[push] Cannot read the current states', error)
+              })
+          }
           if (hasLabels) void syncLabels(client, queryClient, accountId, null)
         } else {
-          readStates()
+          readStates(startNewMail)
         }
         hasBeenOpen = true
       }),
@@ -208,7 +310,11 @@ export function PushProvider({
     ]
     // Without an open channel nothing tells the client the server moved on
     const pollStates = (): void => {
-      if (!isOpen) readStates()
+      if (isOpen) return
+      readStates(state => {
+        // Opened meanwhile: the watcher starts from a newer state
+        if (!isOpen) newMail?.polled(state)
+      })
     }
     const handleVisibility = (): void => {
       if (document.visibilityState === 'visible') pollStates()
@@ -219,11 +325,13 @@ export function PushProvider({
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', handleVisibility)
       window.removeEventListener('online', handleOnline)
+      pollNewMail.current = null
       unsubscribers.forEach(unsubscribe => {
         unsubscribe()
       })
       push.close()
       sync.close()
+      newMail?.close()
       for (const queryKey of syncedKeys) {
         queryClient.setQueryDefaults(queryKey, {
           staleTime: DEFAULT_STALE_TIME,
@@ -231,7 +339,15 @@ export function PushProvider({
         })
       }
     }
-  }, [isDelegated, client, accountId, queryClient, WebSocket])
+  }, [
+    isDelegated,
+    client,
+    accountId,
+    queryClient,
+    WebSocket,
+    alertsNewEmails,
+    spaceBridge
+  ])
 
   return <>{children}</>
 }

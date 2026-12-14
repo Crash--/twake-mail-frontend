@@ -63,6 +63,7 @@ function makeSpaceBridge(): SpaceBridge & {
     syncHistory: jest.fn((_apply: SpaceNavigation) => () => undefined),
     notifyLoginRequired: jest.fn(),
     reportBadges: jest.fn(),
+    notify: jest.fn(),
     watchScroll: jest.fn((_scroller: Element) => () => undefined)
   }
 }

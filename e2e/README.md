@@ -169,6 +169,7 @@ origin of Dex (`docker/app-env-oidc.js`).
 | `E2E_WEBADMIN_URL` | `http://127.0.0.1:18301` | user fixtures |
 | `E2E_DOMAIN` | `example.com` | user fixtures |
 | `E2E_OIDC_ISSUER` | `https://<host of E2E_BASE_URL>:$E2E_SSO_PORT/dex` | `support/oidc.ts` |
+| `E2E_PUSH_HOST` | `host.docker.internal` | `support/webPush.ts`: the name James reaches the test runner by, for the web push specs |
 | `E2E_WORKERS` | CPU based (3 on CI) | Playwright workers |
 | `E2E_HEADLESS=false` / `E2E_SLOWMO=300` | | watch the browser |
 | `E2E_TRACE` | `retain-on-failure` (`on-first-retry` on CI) | `on` to record a trace for every test |
@@ -402,6 +403,7 @@ e2e/
 │   ├── users.ts              per-test accounts and team mailboxes
 │   ├── webadmin.ts           WebAdmin client
 │   ├── oidc.ts               Dex tokens without a browser
+│   ├── webPush.ts            the push service of the browser, played by the test (WPUSH)
 │   ├── suites.ts             E2E_SUITE: the specs of each stack
 │   ├── chart.ts              what the stack of start-chart.sh answers
 │   ├── env.ts                environment variables

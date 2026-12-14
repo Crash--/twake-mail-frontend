@@ -12,14 +12,21 @@ export interface AuthUser {
 
 /**
  * `restoring`: a new tab of the basic mode asks the other tabs for their
- * session before showing the login form (`basicSessionSharing.ts`)
+ * session before showing the login form (`basicSessionSharing.ts`).
+ * `signedOut`: the user signed out, in this tab or another one, rather than
+ * the session being lost: the next sign-in, maybe someone else's, starts
+ * afresh.
  */
 export type AuthState =
-  | { status: 'anonymous' }
+  | { status: 'anonymous'; signedOut?: boolean }
   | { status: 'restoring' }
   | { status: 'authenticated'; user: AuthUser }
 
 export const ANONYMOUS: AuthState = { status: 'anonymous' }
+export const SIGNED_OUT: AuthState = { status: 'anonymous', signedOut: true }
+
+/** Why a tab drops its session: `signed-out` when the user signed out */
+export type SessionEndReason = 'signed-out' | 'lost'
 
 /**
  * What every authentication mode offers. The JMAP client consumes
@@ -37,8 +44,11 @@ export interface AuthServiceBase {
    * credentials were renewed and the request can be retried once.
    */
   onUnauthorized: () => Promise<boolean>
-  /** Drops the credentials held by this tab, without telling the other tabs */
-  clearLocalSession: () => void
+  /**
+   * Drops the credentials held by this tab, without telling the other tabs
+   * (`lost` by default)
+   */
+  clearLocalSession: (reason?: SessionEndReason) => void
   /**
    * Ends the session in every tab of the application, then leaves for the
    * SSO logout endpoint in OIDC mode. Resolves once that navigation is
@@ -61,10 +71,10 @@ export type LoginCallbackResult =
 
 export interface OidcAuthService extends AuthServiceBase {
   readonly mode: 'oidc'
-  /** Leaves for the SSO; `returnTo` is the in-app path to land on afterwards */
-  startLogin: (returnTo: string) => Promise<StartLoginResult>
-  /** Exchanges the authorization code of the `/callback` URL for tokens */
-  handleCallback: (callbackUrl: URL) => Promise<LoginCallbackResult>
+  /** Leaves for the SSO, which comes back to the current page afterwards */
+  startLogin: () => Promise<StartLoginResult>
+  /** Exchanges the authorization code of the callback page for tokens */
+  handleCallback: () => Promise<LoginCallbackResult>
   /**
    * Renews the tokens with the refresh token. Concurrent calls share the
    * same request. Resolves false when there is no refresh token or the SSO
@@ -88,6 +98,12 @@ export interface BasicAuthService extends AuthServiceBase {
   readonly mode: 'basic'
   /** Checks the credentials against the JMAP session endpoint, keeps them if valid */
   login: (username: string, password: string) => Promise<BasicLoginResult>
+  /**
+   * Body of the JMAP session resource read when the credentials were
+   * checked, null without one (restored from another tab, signed out): the
+   * JMAP client starts from it instead of fetching the session again
+   */
+  getValidatedSession: () => string | null
 }
 
 export type AuthService = OidcAuthService | BasicAuthService

@@ -1,3 +1,5 @@
+import { SUPPORTED_LANGUAGES } from '@common/i18n/languages'
+
 import { DEFAULT_SSO_SCOPE, resolveConfig } from './config'
 
 const ORIGIN = 'https://mail.example.com'
@@ -62,11 +64,126 @@ describe('resolveConfig', () => {
         sentryFeedbackEnabled: false,
         forwardWarningMessage: null,
         workplaceEmbedding: false,
-        tdriveIntentUrl: null,
-        cozyStackUrl: 'https://{workplaceFqdn}',
+        tdriveEnabled: false,
+        saveToDriveEnabled: false,
+        driveViewerEnabled: false,
+        appGridAvailable: false,
+        newVersionCheckEnabled: false,
+        basicSessionSharingTimeoutMs: 400,
         appVersion: 'dev'
       })
     })
+  })
+
+  it('turns the new version check on with NEW_VERSION_CHECK_ENABLED', () => {
+    expect(
+      resolveConfig(
+        { ...OIDC_SOURCE, NEW_VERSION_CHECK_ENABLED: 'true' },
+        ORIGIN
+      )
+    ).toMatchObject({ value: { newVersionCheckEnabled: true } })
+  })
+
+  it('reads RELEASE_NOTES_URL, none by default', () => {
+    expect(resolveConfig(OIDC_SOURCE, ORIGIN)).toMatchObject({
+      value: { releaseNotesUrl: null }
+    })
+    expect(
+      resolveConfig(
+        {
+          ...OIDC_SOURCE,
+          RELEASE_NOTES_URL: ' https://chat.example.com/rooms/r '
+        },
+        ORIGIN
+      )
+    ).toMatchObject({
+      value: { releaseNotesUrl: 'https://chat.example.com/rooms/r' }
+    })
+  })
+
+  it('drops a RELEASE_NOTES_URL that is not http(s), with a warning', () => {
+    const warn = jest.fn()
+
+    const result = resolveConfig(
+      { ...OIDC_SOURCE, RELEASE_NOTES_URL: 'javascript:alert(1)' },
+      ORIGIN,
+      warn
+    )
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: { releaseNotesUrl: null }
+    })
+    expect(warn).toHaveBeenCalledWith(
+      'RELEASE_NOTES_URL must be an absolute http(s) URL, no link is shown'
+    )
+  })
+
+  it('reads PRIVACY_NOTICE_URL, none by default', () => {
+    expect(resolveConfig(OIDC_SOURCE, ORIGIN)).toMatchObject({
+      value: { privacyNoticeUrl: null }
+    })
+    expect(
+      resolveConfig(
+        { ...OIDC_SOURCE, PRIVACY_NOTICE_URL: ' https://example.com/privacy ' },
+        ORIGIN
+      )
+    ).toMatchObject({
+      value: { privacyNoticeUrl: 'https://example.com/privacy' }
+    })
+  })
+
+  it('reads BASIC_SESSION_SHARING_TIMEOUT_MS, as a number or a string', () => {
+    expect(
+      resolveConfig(
+        { ...OIDC_SOURCE, BASIC_SESSION_SHARING_TIMEOUT_MS: 250 },
+        ORIGIN
+      )
+    ).toMatchObject({ value: { basicSessionSharingTimeoutMs: 250 } })
+    expect(
+      resolveConfig(
+        { ...OIDC_SOURCE, BASIC_SESSION_SHARING_TIMEOUT_MS: ' 500 ' },
+        ORIGIN
+      )
+    ).toMatchObject({ value: { basicSessionSharingTimeoutMs: 500 } })
+  })
+
+  it.each(['-1', 'soon', 1.5, 60_000, true])(
+    'keeps the default BASIC_SESSION_SHARING_TIMEOUT_MS for %p, with a warning',
+    raw => {
+      const warn = jest.fn()
+
+      const result = resolveConfig(
+        { ...OIDC_SOURCE, BASIC_SESSION_SHARING_TIMEOUT_MS: raw },
+        ORIGIN,
+        warn
+      )
+
+      expect(result).toMatchObject({
+        value: { basicSessionSharingTimeoutMs: 400 }
+      })
+      expect(warn).toHaveBeenCalledWith(
+        'BASIC_SESSION_SHARING_TIMEOUT_MS must be a whole number of milliseconds from 0 to 10000, 400 is used'
+      )
+    }
+  )
+
+  it('drops a PRIVACY_NOTICE_URL that is not http(s), with a warning', () => {
+    const warn = jest.fn()
+
+    const result = resolveConfig(
+      { ...OIDC_SOURCE, PRIVACY_NOTICE_URL: 'javascript:alert(1)' },
+      ORIGIN,
+      warn
+    )
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: { privacyNoticeUrl: null }
+    })
+    expect(warn).toHaveBeenCalledWith(
+      'PRIVACY_NOTICE_URL must be an absolute http(s) URL, no link is shown'
+    )
   })
 
   it('reads the forwarding warning, without its surrounding spaces', () => {
@@ -80,31 +197,43 @@ describe('resolveConfig', () => {
     )
   })
 
-  it('reads the Drive picker only when TDRIVE_ENABLED is on', () => {
-    const drive = { TDRIVE_INTENT_URL: 'https://{localpart}.twake.example.com' }
-
-    expect(resolveConfig({ ...OIDC_SOURCE, ...drive }, ORIGIN)).toMatchObject({
-      value: { tdriveIntentUrl: null }
-    })
+  it('turns the apps of app_dashboard.json on with APP_GRID_AVAILABLE, as tmail-flutter web', () => {
     expect(
-      resolveConfig({ ...OIDC_SOURCE, ...drive, TDRIVE_ENABLED: true }, ORIGIN)
-    ).toMatchObject({
-      value: { tdriveIntentUrl: 'https://{localpart}.twake.example.com' }
+      resolveConfig(
+        { ...FLUTTER_ENV_FILE, SSO_BASE_URL: 'https://sso' },
+        ORIGIN
+      )
+    ).toMatchObject({ value: { appGridAvailable: true } })
+    expect(resolveConfig(OIDC_SOURCE, ORIGIN)).toMatchObject({
+      value: { appGridAvailable: false }
     })
   })
 
-  it('reads the cozy-stack of the intents even when TDRIVE_ENABLED is off', () => {
+  it('reads the languages offered from ALLOWED_LANGUAGES', () => {
     expect(
-      resolveConfig(
-        {
-          ...OIDC_SOURCE,
-          TDRIVE_INTENT_URL: 'https://{localpart}.example.com'
-        },
-        ORIGIN
-      )
-    ).toMatchObject({
-      value: { cozyStackUrl: 'https://{localpart}.example.com' }
-    })
+      resolveConfig({ ...OIDC_SOURCE, ALLOWED_LANGUAGES: 'mn,en' }, ORIGIN)
+    ).toMatchObject({ value: { allowedLanguages: ['mn', 'en'] } })
+    expect(
+      resolveConfig({ ...FLUTTER_ENV_FILE, ALLOWED_LANGUAGES: '' }, ORIGIN)
+    ).toMatchObject({ value: { allowedLanguages: SUPPORTED_LANGUAGES } })
+  })
+
+  it('turns the Drive picker on with TDRIVE_ENABLED', () => {
+    expect(
+      resolveConfig({ ...OIDC_SOURCE, TDRIVE_ENABLED: 'true' }, ORIGIN)
+    ).toMatchObject({ value: { tdriveEnabled: true } })
+  })
+
+  it('turns "Save to my Drive" on with SAVE_TO_DRIVE_ENABLED', () => {
+    expect(
+      resolveConfig({ ...OIDC_SOURCE, SAVE_TO_DRIVE_ENABLED: 'true' }, ORIGIN)
+    ).toMatchObject({ value: { saveToDriveEnabled: true } })
+  })
+
+  it('opens saved files in the Drive viewer with DRIVE_VIEWER_ENABLED', () => {
+    expect(
+      resolveConfig({ ...OIDC_SOURCE, DRIVE_VIEWER_ENABLED: 'true' }, ORIGIN)
+    ).toMatchObject({ value: { driveViewerEnabled: true } })
   })
 
   it('accepts the basic mode without any SSO setting', () => {
@@ -422,7 +551,10 @@ describe('resolveConfig', () => {
       })
 
       expect(result).toMatchObject({
-        value: { sentryDsn: SENTRY.SENTRY_DSN, sentryEnvironment: 'production' }
+        value: {
+          sentryDsn: SENTRY.SENTRY_DSN,
+          sentryEnvironment: 'production'
+        }
       })
       expect(warnings).toEqual([
         'SENTRY_DSN without SENTRY_ENABLED is deprecated, set SENTRY_ENABLED=true'

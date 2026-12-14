@@ -6,7 +6,9 @@ import {
   parseTwpWarnings,
   twpDismissKeyword,
   twpWarningCodeText,
-  TWP_TEXT_MAX_LENGTH
+  twpWarningMessage,
+  TWP_TEXT_MAX_LENGTH,
+  withSuspiciousSender
 } from './twpWarnings'
 
 describe('parseTwpWarning', () => {
@@ -92,6 +94,13 @@ describe('parseTwpWarning', () => {
     expect(text.endsWith('…')).toBe(true)
   })
 
+  it('never cuts an emoji or an accent at the end of a capped text', () => {
+    const before = 'x'.repeat(TWP_TEXT_MAX_LENGTH - 2)
+    expect(parseTwpWarning(`level:warn ${before}é👍🏽 and more`, 0).text).toBe(
+      `${before}é👍🏽…`
+    )
+  })
+
   it('keeps markup as characters', () => {
     expect(parseTwpWarning('<a href="https://x.test">go</a>', 0).text).toBe(
       '<a href="https://x.test">go</a>'
@@ -140,6 +149,57 @@ describe('parseTwpWarnings', () => {
   })
 })
 
+describe('withSuspiciousSender', () => {
+  const suspiciousSender = {
+    level: 'warn',
+    code: 'suspicious-sender',
+    text: '',
+    index: 0
+  }
+
+  it('adds nothing without flag, or with a flag that is not true', () => {
+    expect(withSuspiciousSender([], [null, undefined])).toEqual([])
+    expect(withSuspiciousSender([], ['false', ''])).toEqual([])
+  })
+
+  it('adds a suspicious-sender warning for X-Suspicious-DisplayName', () => {
+    expect(withSuspiciousSender([], ['true', null])).toEqual([suspiciousSender])
+  })
+
+  it('adds a suspicious-sender warning for X-Suspicious-Domain', () => {
+    expect(withSuspiciousSender([], [null, ' TRUE '])).toEqual([
+      suspiciousSender
+    ])
+  })
+
+  it('adds a single warning when both flags are set', () => {
+    expect(withSuspiciousSender([], ['true', 'true'])).toEqual([
+      suspiciousSender
+    ])
+  })
+
+  it('puts it after the X-TWP-Message headers, at their count', () => {
+    const warnings = withSuspiciousSender(
+      parseTwpWarnings(['level:warn code:virus', 'level:info Other']),
+      ['true', null]
+    )
+
+    expect(warnings.map(({ index, code }) => [index, code])).toEqual([
+      [0, 'virus'],
+      [1, null],
+      [2, 'suspicious-sender']
+    ])
+  })
+
+  it('adds nothing when an X-TWP-Message already says suspicious-sender', () => {
+    const headers = parseTwpWarnings([
+      'level:info code:Suspicious-Sender Text of the server'
+    ])
+
+    expect(withSuspiciousSender(headers, ['true', 'true'])).toEqual(headers)
+  })
+})
+
 describe('dismissal', () => {
   it('names the keyword after the position', () => {
     expect(twpDismissKeyword(3)).toBe('twp-warning-dismissed-3')
@@ -168,6 +228,49 @@ describe('twpWarningCodeText', () => {
     expect(twpWarningCodeText('phishing')).toBeNull()
     expect(twpWarningCodeText('constructor')).toBeNull()
     expect(twpWarningCodeText(null)).toBeNull()
+  })
+})
+
+describe('twpWarningMessage', () => {
+  const mismatch = {
+    organizer: 'boss@example.com',
+    sender: 'intruder@example.org'
+  }
+
+  it('names the organizer and the sender of calendar-sender-mismatch', () => {
+    expect(twpWarningMessage('Calendar-Sender-Mismatch', mismatch)).toEqual({
+      key: 'email.twpWarning.codes.calendarSenderMismatch',
+      options: mismatch
+    })
+  })
+
+  it('names the sender alone when the organizer is missing', () => {
+    expect(
+      twpWarningMessage('calendar-sender-mismatch', {
+        organizer: null,
+        sender: 'intruder@example.org'
+      })
+    ).toEqual({
+      key: 'email.twpWarning.codes.calendarSenderMismatchNoOrganizer',
+      options: { sender: 'intruder@example.org' }
+    })
+  })
+
+  it('names no address when the sender is unknown', () => {
+    expect(
+      twpWarningMessage('calendar-sender-mismatch', {
+        organizer: 'boss@example.com',
+        sender: null
+      })
+    ).toEqual({ key: 'email.twpWarning.codes.calendarSenderMismatchUnknown' })
+  })
+
+  it('keeps the other codes, and null for an unknown one', () => {
+    expect(twpWarningMessage('virus', mismatch)).toEqual({
+      key: 'email.twpWarning.codes.virus'
+    })
+    expect(twpWarningMessage('phishing', mismatch)).toBeNull()
+    expect(twpWarningMessage(null, mismatch)).toBeNull()
   })
 })
 

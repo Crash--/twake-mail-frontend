@@ -1,25 +1,23 @@
-import { Box, Empty } from '@linagora/twake-mui'
+import { Box } from '@linagora/twake-mui'
+import type { EmailAddress } from '@linagora/jmap-client-ts'
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
-import { EmailOpen } from '@/ds/FlutterIcons/FlutterIcons'
 import { EmailSubject } from '@/ds/EmailSubject/EmailSubject'
 import { EmailSubjectBar } from '@/ds/EmailSubject/EmailSubjectBar'
-import {
-  firstLetterOf,
-  GradientAvatar
-} from '@/ds/GradientAvatar/GradientAvatar'
-import { ErrorScreen } from '@/ds/ErrorScreen/ErrorScreen'
+import { GradientAvatar } from '@/ds/GradientAvatar/GradientAvatar'
 import { MessageHeader } from '@/ds/MessageHeader/MessageHeader'
 import { WarningAvatarBadge } from '@/ds/WarningAvatarBadge/WarningAvatarBadge'
 import { InlineGroup } from '@/ds/InlineGroup/InlineGroup'
 import { ReadingPane, useIsReadingInset } from '@/ds/ReadingPane/ReadingPane'
 import { MessageText } from '@/ds/MessageText/MessageText'
+import { PointerShortcut } from '@/ds/PointerShortcut/PointerShortcut'
 import { prepareViewTransition } from '@/ds/ViewTransition/viewTransition'
 import { useDocumentTitle } from '@common/app/DocumentTitleProvider'
 import type { EmailActionId } from '@common/features/emailActions/emailActionItems'
 import { useShowsSenderPriority } from '@common/features/settings/serverSettings'
 import { useThreadPreference } from '@common/features/settings/threadPreference'
+import { useSpaceScrollRef } from '@common/features/teamMailboxEmbed/SpaceScrollContext'
 import { ConversationView } from '@common/features/thread/ConversationView'
 import { isOpenedFromList } from '@common/features/thread/conversationTarget'
 import type { EmailListLocationState } from '@common/features/thread/EmailList'
@@ -32,14 +30,19 @@ import { EmailLabels } from '@common/features/labels/EmailLabels'
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
 
 import { AddressLine } from './AddressLine'
+import { addressAvatar, onBehalfSender } from './addresses'
 import { isMarkedImportant } from './importance'
 import { ImportantMark } from './ImportantMark'
 import { EmailMessageBody } from './EmailMessageBody'
 import { EmailViewActions } from './EmailViewActions'
+import { ReadingErrorView } from './ReadingErrorView'
 import { ReadingLoadingView } from './ReadingLoadingView'
+import { ReadingNotFoundView } from './ReadingNotFoundView'
 import { ReadingToolbar } from './ReadingToolbar'
 import { ReplyActions } from './ReplyActions'
+import { RestrictedDistributionBanner } from './RestrictedDistributionBanner'
 import { SenderLine } from './SenderLine'
+import { parseSmimeStatus, SMIME_STATUS_HEADER } from './smimeStatus'
 import { hasDangerWarning } from './twpWarnings'
 import { TwpWarningBanners, useVisibleTwpWarnings } from './TwpWarningBanners'
 import type { EmailDetail } from './queries'
@@ -70,6 +73,27 @@ const RECIPIENT_LINES: readonly {
   { label: 'email.bcc', field: 'bcc', testId: 'email-view-bcc' }
 ]
 
+/**
+ * As tmail-flutter: the avatar of the sender opens its card too, for the
+ * mouse only (the keyboard and screen readers have the name)
+ */
+function SenderAvatar({
+  sender,
+  onClick
+}: {
+  sender: EmailAddress | null
+  onClick: () => void
+}): ReactElement {
+  const avatar = <GradientAvatar {...addressAvatar(sender)} />
+  return sender === null ? (
+    avatar
+  ) : (
+    <PointerShortcut onClick={onClick} data-testid="email-view-sender-avatar">
+      {avatar}
+    </PointerShortcut>
+  )
+}
+
 function EmailContent({
   email,
   mailboxId,
@@ -79,6 +103,7 @@ function EmailContent({
   const { t, lang } = useI18n()
   const { canUnsubscribe, unsubscribe } = useUnsubscribe()
   const isInset = useIsReadingInset()
+  const spaceScrollRef = useSpaceScrollRef()
   useMarkAsReadOnOpen(email)
   useReadReceiptRequest(email)
   const showsImportant = useShowsSenderPriority() && isMarkedImportant(email)
@@ -86,7 +111,11 @@ function EmailContent({
   const isDangerous = hasDangerWarning(useVisibleTwpWarnings(email))
   useDocumentTitle(email.subject ?? '')
   const subjectRef = useRef<HTMLHeadingElement>(null)
+  const senderCardRef = useRef<HTMLButtonElement>(null)
   const [isRecipientsOpen, setIsRecipientsOpen] = useState(false)
+  // Written by someone for the address it is from (a team mailbox, a
+  // delegate)
+  const sentBy = onBehalfSender(email)
   const recipientLines = RECIPIENT_LINES.map(line => ({
     ...line,
     addresses: email[line.field]
@@ -109,6 +138,12 @@ function EmailContent({
     if (id === 'mark-as-unread') onBack()
   }
 
+  // The card gives the focus back to the name, as when the name opened it
+  const handleAvatarClick = (): void => {
+    senderCardRef.current?.focus()
+    senderCardRef.current?.click()
+  }
+
   // The banner goes away with its buttons: the focus goes back to the email
   const handleRemoteContentShown = (): void => {
     subjectRef.current?.focus()
@@ -118,16 +153,24 @@ function EmailContent({
     <ReadingPane
       toolbar={<ReadingToolbar onBack={onBack} navigation={navigation} />}
       replyBar={<ReplyActions email={email} />}
+      scrollRef={spaceScrollRef}
       data-testid="email-view"
     >
       <EmailSubjectBar
         end={
-          <EmailLabels
-            emails={[email]}
-            mailboxId={mailboxId ?? null}
-            size="small"
-            className=""
-          />
+          <InlineGroup gap={1.5}>
+            <EmailActionRequiredTag
+              emails={[email]}
+              mailboxId={mailboxId ?? null}
+              size="small"
+            />
+            <EmailLabels
+              emails={[email]}
+              mailboxId={mailboxId ?? null}
+              size="small"
+              className=""
+            />
+          </InlineGroup>
         }
       >
         <EmailSubject ref={subjectRef} data-testid="email-view-subject">
@@ -141,7 +184,6 @@ function EmailContent({
         }
       >
         {showsImportant ? <ImportantMark showLabel /> : null}
-        <EmailActionRequiredTag email={email} mailboxId={mailboxId ?? null} />
         <MessageHeader
           avatar={
             isDangerous ? (
@@ -150,21 +192,16 @@ function EmailContent({
                 data-testid="email-view-danger-badge"
               />
             ) : (
-              <GradientAvatar
-                text={firstLetterOf(
-                  (sender?.name ?? '') === ''
-                    ? (sender?.email ?? '')
-                    : (sender?.name ?? '')
-                )}
-                colorKey={sender?.email ?? ''}
-                fontSize={18}
-              />
+              <SenderAvatar sender={sender} onClick={handleAvatarClick} />
             )
           }
           identity={
             <>
               <SenderLine
                 sender={sender}
+                cardButtonRef={senderCardRef}
+                isHeading
+                smimeStatus={parseSmimeStatus(email[SMIME_STATUS_HEADER])}
                 onUnsubscribe={
                   canUnsubscribe(email)
                     ? () => {
@@ -183,6 +220,12 @@ function EmailContent({
                   </time>
                 </MessageText>
               </SenderLine>
+              <AddressLine
+                label="email.sentBy"
+                addresses={sentBy === null ? null : [sentBy]}
+                isOpen
+                data-testid="email-view-sender"
+              />
               <InlineGroup gap={0.5}>
                 {recipientLines.map(({ label, addresses, testId }, index) => (
                   <AddressLine
@@ -212,10 +255,12 @@ function EmailContent({
             />
           }
         />
+        <RestrictedDistributionBanner email={email} />
         <TwpWarningBanners email={email} mailboxId={mailboxId} />
         <EmailMessageBody
           email={email}
           onRemoteContentShown={handleRemoteContentShown}
+          retryFocusTarget={subjectRef}
         />
       </Box>
     </ReadingPane>
@@ -275,11 +320,10 @@ export function EmailView({
       void query.refetch()
     }
     return (
-      <ErrorScreen
-        title={t('common.errorOccurred')}
-        actionLabel={t('common.retry')}
-        onAction={handleRetry}
-        data-testid="email-view-error"
+      <ReadingErrorView
+        onBack={handleBack}
+        onRetry={handleRetry}
+        navigation={navigation}
       />
     )
   }
@@ -301,11 +345,7 @@ export function EmailView({
 
   if (query.data === null) {
     return (
-      <Empty
-        icon={EmailOpen}
-        title={t('email.notFound')}
-        data-testid="email-not-found"
-      />
+      <ReadingNotFoundView title={t('email.notFound')} onBack={handleBack} />
     )
   }
 

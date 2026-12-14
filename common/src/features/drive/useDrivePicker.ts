@@ -1,26 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { Sdk } from '@linagora/twake-sdk'
+import { useQuery } from '@tanstack/react-query'
+import { Intents } from 'cozy-interapp'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useAppConfig } from '@common/config/AppConfigProvider'
-import {
-  useAuthService,
-  useAuthState
-} from '@common/features/auth/AuthProvider'
-import { useJmapSession } from '@common/jmap/JmapSessionProvider'
+import { useAuthService } from '@common/features/auth/AuthProvider'
+import { ecosystemQueryOptions } from '@common/features/ecosystem/ecosystem'
+import { useWorkplaceSdk } from '@common/features/platform/PlatformProvider'
 
 import {
-  createDriveIntent,
-  exchangeDriveToken,
-  resolveDriveUrl,
-  type DriveResult
-} from './driveApi'
-import {
   pickerData,
-  readIntentMessage,
+  readPickedFiles,
+  readPickerHref,
   type DriveFile,
-  type DriveFrameSize,
-  type DriveIntent,
   type DrivePickerOptions
 } from './driveIntent'
+
+/** Slug of Twake Drive on the Workplace, the service of `PICK io.cozy.files` */
+const DRIVE_SLUG = 'drive'
 
 /** Time the picker has to say it is ready (a cross-origin frame tells no load error) */
 export const DRIVE_READY_TIMEOUT_MS = 20_000
@@ -30,219 +27,234 @@ export type DrivePickerState =
   | { status: 'opening' }
   | {
       status: 'open'
-      intent: DriveIntent
       isReady: boolean
-      /** The size the picker asked for (`resize`), null for the default */
-      size: DriveFrameSize | null
       /**
-       * The picker asked the dialog to show its close button (`showCross`,
-       * undone by `hideCross`). False by default: Drive has its own, in its
-       * header, which cancels the intent; the dialog shows its own only
-       * while the picker loads.
+       * The picker allows closing: false between its `hideCross` (busy, e.g.
+       * moving files) and its `showCross`. Drive draws its own close button,
+       * these messages never ask the dialog for one.
        */
-      showCloseButton: boolean
+      isClosable: boolean
     }
   | { status: 'failed' }
 
 /**
- * The address of the Drive of the user when the picker is offered:
- * `TDRIVE_ENABLED` with a `TDRIVE_INTENT_URL` that resolves, and an OIDC
- * session (its ID token is traded for a Drive token). Null otherwise.
+ * The client of the Twake Workplace of the user when the composer may use
+ * Drive (its picker, the files too large for the server): `TDRIVE_ENABLED`,
+ * not turned off by `driveAttachment.enabled` of the ecosystem of the server
+ * (on while it loads or when it cannot be read, as tmail-flutter), signed in
+ * (OIDC, the Workplace known from the SSO or `WORKPLACE_FQDN_FALLBACK`),
+ * with Twake Drive installed. Null otherwise.
  */
-export function useDriveUrl(): string | null {
+export function useDriveSdk(): Sdk | null {
   const config = useAppConfig()
-  const service = useAuthService()
-  const state = useAuthState()
-  const { session } = useJmapSession()
-  const workplaceFqdn =
-    state.status === 'authenticated' ? state.user.workplaceFqdn : null
-  return useMemo(
-    () =>
-      service.mode === 'oidc'
-        ? resolveDriveUrl(config?.tdriveIntentUrl ?? null, {
-            username: session.username,
-            workplaceFqdn,
-            workplaceFqdnFallback: config?.workplaceFqdnFallback ?? null
-          })
-        : null,
-    [
-      service.mode,
-      config?.tdriveIntentUrl,
-      config?.workplaceFqdnFallback,
-      session.username,
-      workplaceFqdn
-    ]
-  )
+  const authService = useAuthService()
+  const isConfigured = config?.tdriveEnabled === true
+  const ecosystem = useQuery({
+    ...ecosystemQueryOptions(config?.ecosystemUrl ?? '', authService),
+    enabled: isConfigured && config.ecosystemUrl !== ''
+  })
+  const isEnabled =
+    isConfigured && (ecosystem.data?.driveAttachmentEnabled ?? true)
+  const workplaceSdk = useWorkplaceSdk()
+  const sdk = isEnabled ? workplaceSdk : null
+  // The client the apps were read from, when Drive is one of them
+  const [driveSdk, setDriveSdk] = useState<Sdk | null>(null)
+  useEffect(() => {
+    if (sdk === null) return
+    let isCurrent = true
+    // The client keeps the apps for the page, the platform bar asks for them too
+    sdk
+      .getAllApps()
+      .then(apps => {
+        if (isCurrent) {
+          setDriveSdk(apps.some(app => app.slug === DRIVE_SLUG) ? sdk : null)
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn('[drive] Cannot read the apps of the Workplace', error)
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [sdk])
+  return driveSdk !== null && driveSdk === sdk ? sdk : null
 }
 
 export interface DrivePicker {
   state: DrivePickerState
-  /** The frame of the picker, whose messages are listened to */
-  frameRef: React.RefObject<HTMLIFrameElement | null>
+  /** Gets the box the frame of the picker goes in */
+  frameContainerRef: (element: HTMLElement | null) => void
   open: () => void
   close: () => void
 }
 
+/** A Drive intent shown in a dialog: PICK files, MOVE files, OPEN a file */
+export interface DriveIntentRequest {
+  action: 'PICK' | 'MOVE' | 'OPEN'
+  data: Record<string, unknown>
+  /** What the service ends with; not called when it is cancelled */
+  onDocument: (document: unknown) => void
+}
+
+export interface DriveIntentDialog {
+  state: DrivePickerState
+  /** Gets the box the frame of the intent goes in */
+  frameContainerRef: (element: HTMLElement | null) => void
+  open: (request: DriveIntentRequest) => void
+  close: () => void
+}
+
 /**
- * The Twake Drive picker: trades the ID token for a Drive token (one more
- * try after renewing the session, as tmail-flutter), creates the intent,
- * then listens to the messages of its frame only: from the origin of the
- * intent, from its window, with its id, while it is open. The picked files
- * go to `onFiles`; Cancel closes it. The picker may ask for a size
- * (`resize`) and for the close button of the dialog (`showCross`,
- * `hideCross`), as cozy-interapp lets it.
- *
- * Closing or unmounting removes the `message` listener and the frame (its
- * `src` goes, so the dialog drops it), and a late answer of the stack is
- * ignored: what cozy-interapp's `destroy` does (Twake Calendar misses it,
- * linagora/twake-calendar-frontend#1498).
+ * The Twake Drive picker: picked files go to `onFiles`, Cancel closes it.
+ * See `useDriveIntentDialog`.
  */
 export function useDrivePicker(
-  driveUrl: string | null,
+  sdk: Sdk | null,
   options: DrivePickerOptions,
-  onFiles: (files: DriveFile[]) => void
+  onFiles: (files: DriveFile[]) => void,
+  /** Title of the frame, for screen readers */
+  frameTitle: string
 ): DrivePicker {
-  const service = useAuthService()
-  const [state, setState] = useState<DrivePickerState>({ status: 'closed' })
-  const frameRef = useRef<HTMLIFrameElement | null>(null)
-  const runRef = useRef(0)
-  // The latest labels and callback, read by the message handler
+  const dialog = useDriveIntentDialog(sdk, frameTitle)
+  const { open: openDialog } = dialog
+  // The latest labels and callback, read when the picker opens and answers
   const optionsRef = useRef(options)
   const onFilesRef = useRef(onFiles)
   useEffect(() => {
     optionsRef.current = options
     onFilesRef.current = onFiles
   })
+  const open = useCallback((): void => {
+    openDialog({
+      action: 'PICK',
+      data: pickerData(optionsRef.current),
+      onDocument: document => {
+        onFilesRef.current(readPickedFiles(document))
+      }
+    })
+  }, [openDialog])
+  return { ...dialog, open }
+}
 
-  const close = useCallback((): void => {
+/**
+ * A Twake Drive intent with a UI (the picker, the move), a cozy-interapp
+ * intent created with the client of the Workplace (its token, renewed by
+ * the client) and shown in the box of `frameContainerRef` once the dialog
+ * has it. The service may ask for a size (`resize`, set by cozy-interapp on
+ * the box) and for the close button of the dialog (`showCross`,
+ * `hideCross`).
+ *
+ * Closing or unmounting stops the intent (its frame and its listener go),
+ * and a late answer of the stack is ignored (Twake Calendar misses it,
+ * linagora/twake-calendar-frontend#1498).
+ */
+export function useDriveIntentDialog(
+  sdk: Sdk | null,
+  /** Title of the frame, for screen readers */
+  frameTitle: string
+): DriveIntentDialog {
+  const [state, setState] = useState<DrivePickerState>({ status: 'closed' })
+  const [container, setContainer] = useState<HTMLElement | null>(null)
+  const runRef = useRef(0)
+  // The run whose intent is being created or shown: started once
+  const startedRunRef = useRef<number | null>(null)
+  const stopRef = useRef<(() => void) | null>(null)
+  // The intent of the run, set by `open`
+  const requestRef = useRef<DriveIntentRequest | null>(null)
+  const frameTitleRef = useRef(frameTitle)
+  useEffect(() => {
+    frameTitleRef.current = frameTitle
+  })
+
+  const stop = useCallback((): void => {
     runRef.current += 1
-    setState({ status: 'closed' })
+    stopRef.current?.()
+    stopRef.current = null
   }, [])
 
-  const open = useCallback((): void => {
-    if (driveUrl === null || service.mode !== 'oidc') return
-    const run = runRef.current + 1
-    runRef.current = run
-    setState({ status: 'opening' })
-    const exchange = async (): Promise<DriveResult<string>> => {
-      const idToken = service.getIdToken()
-      const first =
-        idToken === null
-          ? ({ ok: false, error: 'token' } as const)
-          : await exchangeDriveToken(driveUrl, idToken)
-      if (first.ok || first.error !== 'token') return first
-      // An ID token past its lifetime: renewed once
-      if (!(await service.refresh())) return first
-      const renewed = service.getIdToken()
-      return renewed === null ? first : exchangeDriveToken(driveUrl, renewed)
-    }
-    const start = async (): Promise<void> => {
-      const token = await exchange()
-      const intent = token.ok
-        ? await createDriveIntent(
-            driveUrl,
-            token.value,
-            pickerData(optionsRef.current)
-          )
-        : token
-      if (runRef.current !== run) return
-      setState(
-        intent.ok
-          ? {
-              status: 'open',
-              intent: intent.value,
-              isReady: false,
-              size: null,
-              showCloseButton: false
-            }
-          : { status: 'failed' }
-      )
-    }
-    start().catch((error: unknown) => {
-      console.warn('[drive] The picker could not open', error)
-      if (runRef.current === run) setState({ status: 'failed' })
-    })
-  }, [driveUrl, service])
+  const close = useCallback((): void => {
+    stop()
+    setState({ status: 'closed' })
+  }, [stop])
 
-  const intent = state.status === 'open' ? state.intent : null
-  const isReady = state.status === 'open' && state.isReady
+  const fail = useCallback((): void => {
+    stop()
+    setState({ status: 'failed' })
+  }, [stop])
 
-  useEffect(() => {
-    if (intent === null) return undefined
-    const handleMessage = (event: MessageEvent): void => {
-      const frame = frameRef.current?.contentWindow ?? null
-      if (frame === null || event.source !== frame) return
-      const message = readIntentMessage(event, intent)
-      if (message === null) return
-      switch (message.type) {
-        case 'ready':
-          // Only to the origin of the intent, never '*'
-          frame.postMessage(pickerData(optionsRef.current), intent.origin)
-          return
-        case 'readyToUse':
-          setState(current =>
-            current.status === 'open' ? { ...current, isReady: true } : current
-          )
-          return
-        case 'resize':
-          setState(current =>
-            current.status === 'open'
-              ? { ...current, size: message.size }
-              : current
-          )
-          return
-        case 'hideCross':
-        case 'showCross': {
-          const showCloseButton = message.type === 'showCross'
-          setState(current =>
-            current.status === 'open'
-              ? { ...current, showCloseButton }
-              : current
-          )
-          return
-        }
-        case 'done':
-          close()
-          onFilesRef.current(message.files)
-          return
-        case 'cancel':
-          close()
-          return
-        case 'error':
-          setState({ status: 'failed' })
-      }
-    }
-    // The picker posts to its parent: the window its frame is rendered in,
-    // which is the overlay of TwakeSpace when the dialog shows there
-    const host = frameRef.current?.ownerDocument.defaultView ?? window
-    const hosts = host === window ? [window] : [window, host]
-    hosts.forEach(target => {
-      target.addEventListener('message', handleMessage)
-    })
-    return () => {
-      hosts.forEach(target => {
-        target.removeEventListener('message', handleMessage)
-      })
-    }
-  }, [intent, close])
-
-  // Unmounted: a pending token exchange or intent creation is ignored
-  useEffect(
-    () => () => {
-      runRef.current += 1
+  const open = useCallback(
+    (request: DriveIntentRequest): void => {
+      if (sdk === null) return
+      stop()
+      requestRef.current = request
+      setState({ status: 'opening' })
     },
-    []
+    [sdk, stop]
   )
 
+  const isOpening = state.status === 'opening'
+
   useEffect(() => {
-    if (intent === null || isReady) return undefined
-    const timer = window.setTimeout(() => {
-      setState({ status: 'failed' })
-    }, DRIVE_READY_TIMEOUT_MS)
+    const run = runRef.current
+    if (!isOpening || sdk === null || container === null) return
+    if (startedRunRef.current === run) return
+    startedRunRef.current = run
+    const isCurrent = (): boolean => runRef.current === run
+    const update =
+      (patch: { isReady?: boolean; isClosable?: boolean }) => (): void => {
+        if (!isCurrent()) return
+        setState(current =>
+          current.status === 'open' ? { ...current, ...patch } : current
+        )
+      }
+    const request = requestRef.current
+    if (request === null) return
+    const start = async (): Promise<void> => {
+      const intent = new Intents({ client: sdk }).create(
+        request.action,
+        'io.cozy.files',
+        request.data,
+        ['GET']
+      )
+      // Framed only when the service is an https page
+      if (readPickerHref(await intent) === null) {
+        throw new Error('No service page in the intent')
+      }
+      if (!isCurrent()) return
+      const started = intent.start(container, {
+        title: frameTitleRef.current,
+        // The dialog keeps it, Escape working, until the picker is ready
+        focus: false,
+        onReadyToUse: update({ isReady: true }),
+        onShowCross: update({ isClosable: true }),
+        onHideCross: update({ isClosable: false })
+      })
+      stopRef.current = () => {
+        started.stop()
+      }
+      setState({ status: 'open', isReady: false, isClosable: true })
+      const document = await started
+      if (!isCurrent()) return
+      close()
+      if (document !== null) request.onDocument(document)
+    }
+    start().catch((error: unknown) => {
+      console.warn(`[drive] The ${request.action} intent could not open`, error)
+      if (isCurrent()) fail()
+    })
+  }, [isOpening, sdk, container, close, fail])
+
+  // Unmounted: a pending intent creation is ignored, a shown one stopped
+  useEffect(() => stop, [stop])
+
+  const isLoading = state.status === 'open' && !state.isReady
+  useEffect(() => {
+    if (!isLoading) return undefined
+    const timer = window.setTimeout(fail, DRIVE_READY_TIMEOUT_MS)
     return () => {
       window.clearTimeout(timer)
     }
-  }, [intent, isReady])
+  }, [isLoading, fail])
 
-  return { state, frameRef, open, close }
+  return { state, frameContainerRef: setContainer, open, close }
 }

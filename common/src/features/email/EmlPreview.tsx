@@ -1,6 +1,6 @@
 import { CircularProgress, Typography } from '@linagora/twake-mui'
 import { useQuery } from '@tanstack/react-query'
-import type { Email, EmailAddress } from 'jmap-client-ts'
+import type { Email, EmailAddress } from '@linagora/jmap-client-ts'
 import { useEffect, useMemo, type ReactElement } from 'react'
 
 import { FilePreviewSurface } from '@/ds/FilePreviewDialog/FilePreviewDialog'
@@ -12,12 +12,15 @@ import { AttachmentList } from './AttachmentList'
 import { formatAddress } from './addresses'
 import { buildEmailDocument, renderBodyParts } from './emailBody'
 import { EmailBodyFrame } from './EmailBodyFrame'
+import { useEmailTextColor } from './useEmailTextColor'
 
 export interface EmlPreviewProps {
   /** The blob of the .eml attachment */
   blobId: string
   onMailtoLink: (href: string) => void
   onError: () => void
+  /** False inside a restricted email: its files are not printed either */
+  isPrintable?: boolean
 }
 
 const EML_PROPERTIES = [
@@ -44,7 +47,8 @@ function formatAddresses(addresses: readonly EmailAddress[] | null): string {
 export function EmlPreview({
   blobId,
   onMailtoLink,
-  onError
+  onError,
+  isPrintable = true
 }: EmlPreviewProps): ReactElement {
   const { t, lang } = useI18n()
   const client = useJmapClient()
@@ -73,14 +77,15 @@ export function EmlPreview({
     if (isError) onError()
   }, [isError, onError])
 
+  const textColor = useEmailTextColor()
   const email = query.data
   const document = useMemo(() => {
     if (!email) return null
     const bodyParts =
       email.htmlBody.length > 0 ? email.htmlBody : email.textBody
     const { html } = renderBodyParts(bodyParts, email.bodyValues)
-    return buildEmailDocument(html)
-  }, [email])
+    return buildEmailDocument(html, { textColor })
+  }, [email, textColor])
 
   if (!email || !document) {
     return <CircularProgress aria-label={t('email.preview.loading')} />
@@ -109,7 +114,10 @@ export function EmlPreview({
           </Typography>
         ))}
       {sentAt ? <Typography variant="body2">{sentAt}</Typography> : null}
-      <AttachmentList attachments={email.attachments} />
+      <AttachmentList
+        attachments={email.attachments}
+        isPrintable={isPrintable}
+      />
       <EmailBodyFrame document={document} onMailtoLink={onMailtoLink} />
     </FilePreviewSurface>
   )

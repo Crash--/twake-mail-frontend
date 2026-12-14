@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import { Navigate, Outlet, useHref, useLocation } from 'react-router'
+import { Navigate, Outlet, useLocation } from 'react-router'
 
 import { ErrorScreen } from '@/ds/ErrorScreen/ErrorScreen'
 import { FullPageLoader } from '@common/components/FullPageLoader'
@@ -19,7 +19,9 @@ export interface RequireAuthProps {
 /**
  * Renders the nested routes for a signed-in user. Otherwise sends the user
  * to the SSO (OIDC mode) or to the login form (basic mode), remembering
- * where to come back.
+ * where to come back, unless the user signed out: the next session, maybe
+ * someone else's, opens on the Inbox, without the address of the previous
+ * one (a search, an email).
  */
 export function RequireAuth({
   loading = <FullPageLoader />
@@ -31,25 +33,23 @@ export function RequireAuth({
   const [loginError, setLoginError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const returnTo = `${location.pathname}${location.search}${location.hash}`
-  // The SSO comes back to the page itself: the base of the router included
-  const ssoReturnTo = useHref(returnTo)
+  const mustLeaveAddress =
+    state.status === 'anonymous' && state.signedOut === true && returnTo !== '/'
   const mustStartSsoLogin =
-    state.status === 'anonymous' && service.mode === 'oidc'
+    state.status === 'anonymous' && service.mode === 'oidc' && !mustLeaveAddress
 
   useEffect(() => {
     if (!mustStartSsoLogin) return
 
     const startSsoLogin = async (): Promise<void> => {
-      const result = await service.startLogin(ssoReturnTo)
+      // The SSO comes back to the page itself: the address of the browser
+      const result = await service.startLogin()
       if (!result.ok) {
         console.error('[auth] Cannot reach the SSO', result.error)
         setLoginError(result.error)
       }
     }
     void startSsoLogin()
-    // returnTo is read once per attempt: the location does not change
-    // while the browser leaves for the SSO
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mustStartSsoLogin, service, attempt])
 
   const handleRetry = (): void => {
@@ -62,6 +62,8 @@ export function RequireAuth({
   // Another tab may hand its session over
   if (state.status === 'restoring') return <>{loading}</>
 
+  if (mustLeaveAddress) return <Navigate to="/" replace />
+
   if (service.mode === 'basic') {
     const loginState: LoginRouteState = { returnTo }
     return <Navigate to="/login" replace state={loginState} />
@@ -71,6 +73,7 @@ export function RequireAuth({
     return (
       <ErrorScreen
         title={t('login.connectionError')}
+        headingLevel="h1"
         description={t('common.unknownError')}
         actionLabel={t('common.retry')}
         onAction={handleRetry}

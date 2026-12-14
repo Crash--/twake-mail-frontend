@@ -1,3 +1,5 @@
+import type { Locator } from '@playwright/test'
+
 import { LoginPage, SettingsPage } from '../pages'
 import { expectNoA11yViolations } from '../support/a11y'
 import { expect, test } from '../support/fixtures'
@@ -211,4 +213,206 @@ test.describe('MBX folder menu', () => {
       await expect(mailbox.folder({ role: 'inbox' })).toBeVisible()
     }
   )
+})
+
+// Dragging is a pointer gesture of the desktop: the keyboard way is "Move
+// folder" in the folder menu (MBX folder menu above)
+test.describe('MBX folders dragged in the tree', () => {
+  test('MBX-57 a folder dragged onto another moves under it, and Undo puts it back', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    const work = await jmap.createMailbox({ name: 'Work' })
+    const projects = await jmap.createMailbox({ name: 'Projects' })
+    const parentOf = async (id: string): Promise<string | null | undefined> =>
+      (await jmap.getMailboxes()).find(mailbox => mailbox.id === id)?.parentId
+
+    const mailbox = await new LoginPage(page).loginAs(user)
+    await expect(mailbox.folder({ role: 'inbox' })).not.toHaveAttribute(
+      'draggable'
+    )
+    await mailbox
+      .folder({ name: 'Projects' })
+      .getByTestId('mailbox-item-name')
+      .dragTo(mailbox.folder({ name: 'Work' }).getByTestId('mailbox-item-name'))
+
+    await expect(mailbox.toast).toContainText('Moved to Work')
+    await expect.poll(() => parentOf(projects.id)).toBe(work.id)
+    // Work has a subfolder now: it expands
+    await expect(mailbox.folder({ id: work.id })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
+
+    await mailbox.toastUndoButton.click()
+    await expect.poll(() => parentOf(projects.id)).toBe(null)
+    await expect(mailbox.folder({ id: work.id })).not.toHaveAttribute(
+      'aria-expanded'
+    )
+  })
+
+  test('MBX-58 a folder is not taken by itself, one of its subfolders, its parent, nor a folder holding one of its name', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    const work = await jmap.createMailbox({ name: 'Work' })
+    const clients = await jmap.createMailbox({
+      name: 'Clients',
+      parentId: work.id
+    })
+    const projects = await jmap.createMailbox({ name: 'Projects' })
+    await jmap.createMailbox({ name: 'Clients', parentId: projects.id })
+    const parentOf = async (id: string): Promise<string | null | undefined> =>
+      (await jmap.getMailboxes()).find(mailbox => mailbox.id === id)?.parentId
+
+    const mailbox = await new LoginPage(page).loginAs(user)
+    for (const parent of [work, projects]) {
+      const folder = mailbox.folder({ id: parent.id })
+      if ((await folder.getAttribute('aria-expanded')) === 'false') {
+        await mailbox.toggleFolder({ id: parent.id })
+      }
+    }
+    const row = (id: string): Locator =>
+      mailbox.folder({ id }).getByTestId('mailbox-item-name')
+    /** Drags `source` over `target`: whether the target shows it takes it, then drops */
+    const isTakenBy = async (
+      source: Locator,
+      target: Locator
+    ): Promise<boolean> => {
+      const from = await source.boundingBox()
+      const to = await target.boundingBox()
+      if (from === null || to === null) throw new Error('A row is not shown')
+      await page.mouse.move(from.x + 5, from.y + from.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(from.x + 15, from.y + from.height / 2, { steps: 3 })
+      await page.mouse.move(to.x + 5, to.y + to.height / 2, { steps: 5 })
+      const isOver =
+        (await page.locator('[data-drop-over]').count()) > 0
+      await page.mouse.up()
+      return isOver
+    }
+
+    // Itself, one of its subfolders, its parent, a folder holding a "Clients"
+    expect(await isTakenBy(row(work.id), row(work.id))).toBe(false)
+    expect(await isTakenBy(row(work.id), row(clients.id))).toBe(false)
+    expect(await isTakenBy(row(clients.id), row(work.id))).toBe(false)
+    expect(await isTakenBy(row(clients.id), row(projects.id))).toBe(false)
+    // The check itself: a folder that takes it shows so, and the drop moves it
+    expect(await isTakenBy(row(work.id), row(projects.id))).toBe(true)
+    await expect(mailbox.toast).toContainText('Moved to Projects')
+    await mailbox.toastUndoButton.click()
+
+    await expect.poll(() => parentOf(work.id)).toBe(null)
+    expect(await parentOf(clients.id)).toBe(work.id)
+  })
+})
+
+// Sub-addressing (TF-3189): user+Folder@domain lands in the folder when
+// anyone may post there; the e2e James runs the TMailSubAdressing mailet
+test.describe('MBX sub-addressing of a folder', () => {
+  test('MBX-59 sub-addressing is allowed from the folder menu, the subaddress copied, mail to it lands in the folder until disallowed', async ({
+    page,
+    user,
+    users,
+    jmap,
+    jmapFor
+  }) => {
+    const projects = await jmap.createMailbox({ name: 'Projects' })
+    const mongolia = await jmap.createMailbox({
+      name: 'Mongolia',
+      parentId: projects.id
+    })
+    const alice = await users.create({ prefix: 'alice' })
+    const at = user.email.indexOf('@')
+    const address = `${user.email.slice(0, at)}+Projects.Mongolia${user.email.slice(at)}`
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+
+    const mailbox = await new LoginPage(page).loginAs(user)
+    await mailbox.toggleFolder({ id: projects.id })
+    let menu = await mailbox.openFolderMenu({ id: mongolia.id })
+    await expect(menu.getByTestId('mailbox-action-copy-subaddress')).toHaveCount(0)
+    await menu.getByTestId('mailbox-action-allow-subaddressing').click()
+
+    const dialog = page.getByTestId('subaddressing-dialog')
+    await expect(dialog).toContainText('"Mongolia"')
+    await expect(dialog.getByTestId('subaddressing-address')).toHaveText(address)
+    await expectNoA11yViolations(page)
+    await dialog.getByTestId('subaddressing-copy-button').click()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      address
+    )
+    await dialog.getByTestId('subaddressing-allow-button').click()
+    await expect(mailbox.toast).toContainText(
+      'You have successfully allowed subaddressing for this folder'
+    )
+
+    // Mail to the subaddress lands in the folder
+    await jmapFor(alice).sendEmail({
+      to: address,
+      subject: 'To Mongolia',
+      text: 'Straight in'
+    })
+    await jmap.waitForEmail({ mailboxId: mongolia.id, subject: 'To Mongolia' })
+
+    menu = await mailbox.openFolderMenu({ id: mongolia.id })
+    await menu.getByTestId('mailbox-action-copy-subaddress').click()
+    await expect(mailbox.toast).toContainText(
+      'Email subaddress copied to clipboard'
+    )
+    await mailbox.runFolderAction({ id: mongolia.id }, 'disallow-subaddressing')
+    await expect(mailbox.toast).toContainText(
+      'You have successfully disallowed subaddressing for this folder'
+    )
+    menu = await mailbox.openFolderMenu({ id: mongolia.id })
+    await expect(
+      menu.getByTestId('mailbox-action-allow-subaddressing')
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // Disallowed: it lands in the Inbox again
+    await jmapFor(alice).sendEmail({
+      to: address,
+      subject: 'Back to Inbox',
+      text: 'Not in the folder'
+    })
+    await jmap.waitForEmail({ subject: 'Back to Inbox' })
+  })
+})
+
+test.describe('MBX folder menu opened by a right click', () => {
+  test('MBX-60 the menu of a right click keeps the focus once the button is released, Escape gives it back to the folder row, and so does a dialog opened from it', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    const folder = await jmap.createMailbox({ name: 'Right clicked' })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const row = mailbox.folder({ id: folder.id })
+    const menu = page.getByTestId('mailbox-context-menu').getByRole('menu')
+    const link = row.getByRole('link')
+
+    // Pressed and released apart: the release must not take the focus back
+    await link.hover()
+    await page.mouse.down({ button: 'right' })
+    await expect(menu).toBeVisible()
+    await page.mouse.up({ button: 'right' })
+    await expect(menu.getByRole('menuitem').first()).toBeFocused()
+    await page.keyboard.press('ArrowDown')
+    await expect(menu.getByRole('menuitem').nth(1)).toBeFocused()
+    await expectNoA11yViolations(page)
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await mailbox.expectFolderFocused({ id: folder.id })
+
+    // A dialog opened from that menu gives the focus back to the row too
+    await link.click({ button: 'right' })
+    await menu.getByTestId('mailbox-action-allow-subaddressing').click()
+    const dialog = page.getByTestId('subaddressing-dialog')
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await mailbox.expectFolderFocused({ id: folder.id })
+  })
 })

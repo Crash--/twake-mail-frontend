@@ -1,15 +1,16 @@
-import { Box } from '@linagora/twake-mui'
-import { useState, type ReactElement } from 'react'
-
 import {
   Archive,
-  MoveEmail,
+  FolderOutlined,
   Reply,
   Star,
   StarOutline,
-  Trash
-} from '@/ds/FlutterIcons/FlutterIcons'
-import { IconAction } from '@/ds/IconAction/IconAction'
+  Trash,
+  Icon
+} from '@linagora/twake-icons'
+import { Box, IconButton, Tooltip } from '@linagora/twake-mui'
+import { useState, type ReactElement } from 'react'
+
+import { FAVORITE_COLOR } from '@/ds/IconAction/IconAction'
 import { MoreVerticalIcon } from '@/ds/ListIcons/ListIcons'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import {
@@ -19,6 +20,7 @@ import {
 import { EmailActionsMenu } from '@common/features/emailActions/EmailActionsMenu'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { useLabelsAvailable } from '@common/features/labels/queries'
+import { useIsRestrictedEmail } from '@common/features/labels/restrictedDistribution'
 import { useI18n } from '@common/i18n/useI18n'
 
 import { FLAGGED, hasKeyword } from './keywords'
@@ -26,9 +28,8 @@ import type { EmailDetail } from './queries'
 import { useReplyOptions } from './useReplyOptions'
 import {
   useRunViewedEmailAction,
-  viewedEmailExtras
+  useViewedEmailExtras
 } from './useRunViewedEmailAction'
-import { useUnsubscribe } from './useUnsubscribe'
 
 /**
  * The actions shown as buttons, from the tablet size, between "Reply" and
@@ -90,14 +91,16 @@ export function EmailViewActions({
   const { data: mailboxes = [] } = useMailboxes()
   const canLabel = useLabelsAvailable()
   const runAction = useRunViewedEmailAction()
-  const { canUnsubscribe } = useUnsubscribe()
+  const viewedEmailExtras = useViewedEmailExtras()
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null)
   const replies = useReplyOptions(email)
+  const isRestricted = useIsRestrictedEmail()
   const mailbox =
     mailboxes.find(candidate => candidate.id === mailboxId) ?? null
   const items = availableEmailActions([email], mailbox, mailboxes, {
     canLabel,
-    extras: viewedEmailExtras(email, canUnsubscribe(email))
+    extras: viewedEmailExtras(email),
+    isRestricted
   })
   const move = items.find(item => item.id === MOVES[variant])
   const deletion = items.find(item => DELETIONS.includes(item.id))
@@ -106,6 +109,8 @@ export function EmailViewActions({
   const starLabel = t('email.starred')
   const moreLabel = t('emailActions.menu.more')
   const replyLabel = t('emailActions.reply.reply')
+  // Phones keep larger touch targets
+  const buttonSize = isPhone ? 'medium' : 'small'
 
   const handleRun = (id: EmailActionId): void => {
     void runAction(id, email, mailboxId).then(done => {
@@ -121,66 +126,80 @@ export function EmailViewActions({
       data-testid="email-view-actions"
     >
       {!showsReply || replies.actions.length === 0 ? null : (
-        <IconAction
-          size={36}
-          tone="steel"
-          label={replyLabel}
-          icon={Reply}
-          onClick={() => {
-            replies.open('reply')
-          }}
-          data-testid="email-view-action-reply"
-        />
+        <Tooltip title={replyLabel} disableInteractive>
+          <IconButton
+            size={buttonSize}
+            aria-label={replyLabel}
+            onClick={() => {
+              replies.open('reply')
+            }}
+            data-testid="email-view-action-reply"
+          >
+            <Icon icon={Reply} />
+          </IconButton>
+        </Tooltip>
       )}
       {!showsShortcuts || move === undefined ? null : (
-        <IconAction
-          size={36}
-          tone="steel"
-          label={t(move.label)}
-          icon={move.id === 'move' ? MoveEmail : Archive}
-          onClick={() => {
-            handleRun(move.id)
-          }}
-          data-testid={`email-view-action-${move.id}`}
-        />
+        <Tooltip title={t(move.label)} disableInteractive>
+          <IconButton
+            size={buttonSize}
+            aria-label={t(move.label)}
+            onClick={() => {
+              handleRun(move.id)
+            }}
+            data-testid={`email-view-action-${move.id}`}
+          >
+            <Icon icon={move.id === 'move' ? FolderOutlined : Archive} />
+          </IconButton>
+        </Tooltip>
       )}
       {isMessageCompact ? null : (
-        <IconAction
-          size={36}
-          label={starLabel}
-          icon={isStarred ? Star : StarOutline}
-          tone={isStarred ? 'starred' : 'steel'}
-          aria-pressed={isStarred}
-          onClick={() => {
-            handleRun(isStarred ? 'unstar' : 'star')
-          }}
-          data-testid="email-view-star-button"
-        />
+        <Tooltip title={starLabel} disableInteractive>
+          <IconButton
+            size={buttonSize}
+            aria-label={starLabel}
+            aria-pressed={isStarred}
+            onClick={() => {
+              handleRun(isStarred ? 'unstar' : 'star')
+            }}
+            data-testid="email-view-star-button"
+          >
+            {isStarred ? (
+              <Icon icon={Star} color={FAVORITE_COLOR} />
+            ) : (
+              <Icon icon={StarOutline} />
+            )}
+          </IconButton>
+        </Tooltip>
       )}
       {!showsShortcuts || deletion === undefined ? null : (
-        <IconAction
-          size={36}
-          tone="steel"
-          label={t(deletion.label)}
-          icon={Trash}
-          onClick={() => {
-            handleRun(deletion.id)
-          }}
-          data-testid={`email-view-action-${deletion.id}`}
-        />
+        <Tooltip title={t(deletion.label)} disableInteractive>
+          <IconButton
+            size={buttonSize}
+            aria-label={t(deletion.label)}
+            onClick={() => {
+              handleRun(deletion.id)
+            }}
+            data-testid={`email-view-action-${deletion.id}`}
+          >
+            <Icon icon={Trash} />
+          </IconButton>
+        </Tooltip>
       )}
-      <IconAction
-        size={36}
-        tone="steel"
-        label={moreLabel}
-        icon={MoreVerticalIcon}
-        aria-haspopup="menu"
-        aria-expanded={menuAnchor !== null}
-        onClick={event => {
-          setMenuAnchor(event.currentTarget)
-        }}
-        data-testid="email-view-more-button"
-      />
+      <Tooltip title={moreLabel} disableInteractive>
+        <IconButton
+          size={buttonSize}
+          aria-label={moreLabel}
+          aria-haspopup="menu"
+          aria-expanded={menuAnchor !== null}
+          onClick={event => {
+            setMenuAnchor(event.currentTarget)
+          }}
+          data-testid="email-view-more-button"
+        >
+          <Icon icon={MoreVerticalIcon} />
+        </IconButton>
+      </Tooltip>
       <EmailActionsMenu
         anchor={menuAnchor === null ? null : { element: menuAnchor }}
         onClose={() => {

@@ -1,19 +1,21 @@
-import type { IconProps } from '@linagora/twake-icons'
-import { CAPABILITIES, type Session } from 'jmap-client-ts'
-import { LINAGORA_CAPABILITIES } from 'jmap-client-ts/linagora'
-
 import {
-  EmailRulesSettingsIcon,
-  FolderVisibilitySettingsIcon,
-  ForwardingSettingsIcon,
-  KeyboardSettingsIcon,
-  LanguageSettingsIcon,
-  PreferencesSettingsIcon,
-  ProfilesSettingsIcon,
-  StorageSettingsIcon,
-  VacationSettingsIcon
-} from '@/ds/SettingsIcons/SettingsIcons'
+  Account,
+  CheckList,
+  Filter,
+  FolderOutlined,
+  Forward,
+  Globe,
+  GraphCircle,
+  type IconProps,
+  Plane,
+  Team
+} from '@linagora/twake-icons'
+import { CAPABILITIES, type Session } from '@linagora/jmap-client-ts'
+import { LINAGORA_CAPABILITIES } from '@linagora/jmap-client-ts/linagora'
+
+import { KeyboardSettingsIcon } from '@/ds/SettingsIcons/SettingsIcons'
 import type { TranslationKey } from '@common/i18n/useI18n'
+import { DELEGATION_CAPABILITY } from '@common/jmap/methodCapabilities'
 
 import { canChangeServerSetting } from './serverSettings'
 
@@ -34,6 +36,7 @@ export type SettingsSectionId =
   | 'language-region'
   | 'keyboard-shortcuts'
   | 'storage'
+  | 'delegation'
 
 export interface SettingsSection {
   id: SettingsSectionId
@@ -51,46 +54,46 @@ function offers(capability: string): (session: Session) => boolean {
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   {
     id: 'profiles',
-    icon: ProfilesSettingsIcon,
+    icon: Account,
     title: 'settings.sections.profiles.title',
     description: 'settings.sections.profiles.description'
   },
   {
     id: 'email-rules',
-    icon: EmailRulesSettingsIcon,
+    icon: Filter,
     title: 'settings.sections.emailRules.title',
     description: 'settings.sections.emailRules.description',
     isAvailable: offers(LINAGORA_CAPABILITIES.filter)
   },
   {
     id: 'preferences',
-    icon: PreferencesSettingsIcon,
+    icon: CheckList,
     title: 'settings.sections.preferences.title',
     description: 'settings.sections.preferences.description'
   },
   {
     id: 'forwarding',
-    icon: ForwardingSettingsIcon,
+    icon: Forward,
     title: 'settings.sections.forwarding.title',
     description: 'settings.sections.forwarding.description',
     isAvailable: offers(LINAGORA_CAPABILITIES.forward)
   },
   {
     id: 'vacation',
-    icon: VacationSettingsIcon,
+    icon: Plane,
     title: 'settings.sections.vacation.title',
     description: 'settings.sections.vacation.description',
     isAvailable: offers(CAPABILITIES.vacationResponse)
   },
   {
     id: 'folder-visibility',
-    icon: FolderVisibilitySettingsIcon,
+    icon: FolderOutlined,
     title: 'settings.sections.folderVisibility.title',
     description: 'settings.sections.folderVisibility.description'
   },
   {
     id: 'language-region',
-    icon: LanguageSettingsIcon,
+    icon: Globe,
     title: 'settings.sections.languageRegion.title',
     description: 'settings.sections.languageRegion.description',
     // Unless the server keeps the language and does not let it change
@@ -106,10 +109,18 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   },
   {
     id: 'storage',
-    icon: StorageSettingsIcon,
+    icon: GraphCircle,
     title: 'settings.sections.storage.title',
     description: 'settings.sections.storage.description',
     isAvailable: offers(CAPABILITIES.quota)
+  },
+  {
+    // tmail-flutter#4977: below Storage
+    id: 'delegation',
+    icon: Team,
+    title: 'settings.sections.delegation.title',
+    description: 'settings.sections.delegation.description',
+    isAvailable: offers(DELEGATION_CAPABILITY)
   }
 ]
 

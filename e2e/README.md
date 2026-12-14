@@ -46,12 +46,28 @@ remote content there is expected.
 
 Or test the image as the Helm chart of Linagora's `tmail-frontend` runs it (port 80, an
 `env.file` and an `app_dashboard.json` mounted in the image, no `.env.js`, no CSP variable, JMAP
-on another origin than the app), specs `tests/chart-image.spec.ts`:
+on another origin than the app), specs `tests/chart-image.spec.ts` and `tests/chart-image-sso.spec.ts`:
 
 ```bash
 E2E_CHART_IMAGE=twake-mail-frontend:e2e ./scripts/start-chart.sh            # no SSO: the Basic form
+E2E_SUITE=chart npx playwright test
 E2E_OIDC=1 E2E_CHART_IMAGE=twake-mail-frontend:e2e ./scripts/start-chart.sh # Dex found by WebFinger
+E2E_OIDC=1 E2E_SUITE=chart-sso npx playwright test
 ```
+
+**Suites.** The specs that need another stack than the default one run only when `E2E_SUITE`
+selects them ([`support/suites.ts`](support/suites.ts)), and the default run (`main`) leaves
+them out, so that no run skips a spec:
+
+| `E2E_SUITE` | Stack | Specs |
+|---|---|---|
+| `main` (unset) | `./scripts/start.sh` | all the others |
+| `oidc` | `E2E_OIDC=1 E2E_APP_ENV=docker/app-env-oidc.js ./scripts/start.sh` | `drive.spec.ts`, `infra-oidc.spec.ts`, `platform-help.spec.ts` |
+| `chart` | `E2E_CHART_IMAGE=<image> ./scripts/start-chart.sh` | `chart-image.spec.ts` |
+| `chart-sso` | `E2E_OIDC=1 E2E_CHART_IMAGE=<image> ./scripts/start-chart.sh` | `chart-image-sso.spec.ts` |
+
+Run the `oidc`, `chart-sso` suites with `E2E_OIDC=1` (the harness then checks Dex too). A
+suite started against the wrong stack fails in its `beforeAll`, with the command to run.
 
 Run a subset:
 
@@ -72,6 +88,11 @@ Three Playwright projects, all in Chromium: `chromium` (a desktop, the whole sui
 `playwright.config.ts`). Below 1200 px the folders are in a drawer: `MailboxPage` opens it when a
 method needs the tree (`showFolders`, `openFolder`, `expectFolderSelected`).
 
+A spec that only makes sense on some screens gets a tag, never a `test.skip` on the project
+name or the viewport (a skip shows in every report): `@desktop-only` (`chromium`),
+`@phone-only` (`mobile`), `@tablet-only` (`tablet`), `@touch-only` (`mobile` and `tablet`). The
+projects select them with `grep` / `grepInvert`.
+
 A fourth project, `bulk`, replays on a desktop the specs that must be alone on the backend
 (`BULK_SPECS` in `playwright.config.ts`, today `MBX-51`, a 55 email move): it starts once the
 other three are done. tmail-backend (memory) leaves a bulk `Email/set` hanging when other
@@ -88,9 +109,10 @@ the copies overlap by construction.
 |---|---|---|
 | `james` | `127.0.0.1:18300` | tmail-backend `memory-1.0.21.2`, JMAP (direct, used by the provisioning client) |
 | `james` | `127.0.0.1:18301` | WebAdmin (users, domains, quotas, team mailboxes) |
-| `proxy` | `127.0.0.1:18302` | **the browser facing origin**: nginx serving the app and its runtime configuration, proxying `/jmap`, `/upload`, `/download`, `/eventSource`, `/.well-known/*` to James and `/dex/` to Dex |
+| `proxy` | `127.0.0.1:18302` | **the browser facing origin**: nginx serving the app and its runtime configuration, proxying `/jmap`, `/upload`, `/download`, `/eventSource`, `/.well-known/*` to James |
+| `proxy` | `127.0.0.1:18303` | Dex over HTTPS (`/dex/`), with the self-signed certificate `start.sh` generates (`nginx/sso.conf`) |
 | `app` | — | the Docker image of the app, only with `E2E_APP_IMAGE`, reached through the proxy |
-| `dex` | — | OIDC provider, only with `E2E_OIDC=1` (profile `oidc`), reached through `/dex/` |
+| `dex` | — | OIDC provider, only with `E2E_OIDC=1` (profile `oidc`), reached through the proxy on `https://127.0.0.1:18303/dex` |
 
 The James configuration is copied from tmail-flutter `backend-docker/` (`docker/james/`);
 `jmap.properties` is rendered by `start.sh` from `jmap.properties.template`, and the JWT keys
@@ -105,7 +127,14 @@ whatever `.env.js` the build holds: basic auth, JMAP session on the origin of th
 (`window.location.origin + '/jmap/session'`), English UI. The same nginx serves a fake
 Twake Drive on `http://localhost:<port>/e2e/drive/` (token exchange, intent, picker, a file)
 for the Drive specs, which need the app in OIDC mode:
-`E2E_OIDC=1 E2E_APP_ENV=docker/app-env-oidc.js ./scripts/start.sh`.
+`E2E_OIDC=1 E2E_APP_ENV=docker/app-env-oidc.js ./scripts/start.sh`, then
+`E2E_OIDC=1 E2E_SUITE=oidc npx playwright test`.
+
+**Fake CalDAV.** Answering an invitation goes through the CalDAV server of a Twake Workplace
+(esn-sabre) and the OpenPaaS API: the `dav` service ([`docker/fake-dav.mjs`](docker/fake-dav.mjs),
+`node:24-alpine`) answers the few requests tmail-backend makes, with one calendar per user kept
+in memory, and `docker/james/openpaas.properties` points to it. The proxy exposes it on
+`/e2e/caldav/`, where a spec puts the event in the calendar first (`CAL-06`, `CAL-07`).
 
 **Same origin.** The app and JMAP share `http://127.0.0.1:18302`, so the browser never
 makes a cross origin call and the JMAP session advertises `http://127.0.0.1:18302/jmap`
@@ -114,6 +143,16 @@ methods `GET, POST, OPTIONS`, headers `Content-Type, Authorization, Accept`), so
 origin setup would work too, but that is not what runs here. `127.0.0.1` is a secure context:
 `crypto.subtle` (PKCE) is available without https.
 
+**Dex over HTTPS.** The SSO of the app must be served over HTTPS (`@linagora/twake-oidc`), so
+the proxy serves Dex on its own port, `https://127.0.0.1:18303/dex` (`E2E_SSO_PORT`), another
+origin than the app: the app calls it with CORS (Dex `allowedOrigins`), and the CSP of the
+image lists it (`CSP_CONNECT_SRC` in `docker-compose.image.yaml` and
+`docker-compose.chart.yaml`). `start.sh` generates a self-signed certificate for it in
+`docker/.generated/`; the browser accepts it through `ignoreHTTPSErrors`
+(`playwright.config.ts`), the harness through Playwright's request context
+(`support/oidc.ts`), and `start.sh` with `curl -k`. `@SSO_URL@` in `E2E_APP_ENV` becomes the
+origin of Dex (`docker/app-env-oidc.js`).
+
 ### Variables
 
 | Variable | Default | Used by |
@@ -121,22 +160,25 @@ origin setup would work too, but that is not what runs here. `127.0.0.1` is a se
 | `E2E_APP_DIR` | `docker/app-placeholder` | `start.sh`: directory with the built app (`index.html`) |
 | `E2E_APP_IMAGE` | | `start.sh`: Docker image of the app, proxied instead of `E2E_APP_DIR` (`docker/docker-compose.image.yaml`) |
 | `E2E_OIDC` | `0` | `start.sh` (Dex + `OidcAuthenticationStrategy`), the OIDC specs |
-| `E2E_PUBLIC_URL` | `http://127.0.0.1:18302` | `start.sh`: origin advertised by JMAP and used as Dex issuer |
+| `E2E_SUITE` | `main` | Playwright: the specs of one stack, `main`, `oidc`, `chart` or `chart-sso` (`support/suites.ts`) |
+| `E2E_PUBLIC_URL` | `http://127.0.0.1:18302` | `start.sh`: origin advertised by JMAP; Dex is on its host |
 | `E2E_JMAP_PORT` / `E2E_WEBADMIN_PORT` / `E2E_APP_PORT` | `18300` / `18301` / `18302` | `start.sh` |
+| `E2E_SSO_PORT` | `18303` | `start.sh`, `start-chart.sh`, Playwright: Dex over HTTPS |
 | `E2E_BASE_URL` | `http://127.0.0.1:18302` | Playwright `baseURL` |
 | `E2E_JMAP_URL` | `http://127.0.0.1:18300` | provisioning JMAP client |
 | `E2E_WEBADMIN_URL` | `http://127.0.0.1:18301` | user fixtures |
 | `E2E_DOMAIN` | `example.com` | user fixtures |
-| `E2E_OIDC_ISSUER` | `$E2E_BASE_URL/dex` | `support/oidc.ts` |
+| `E2E_OIDC_ISSUER` | `https://<host of E2E_BASE_URL>:$E2E_SSO_PORT/dex` | `support/oidc.ts` |
 | `E2E_PUSH_HOST` | `host.docker.internal` | `support/webPush.ts`: the name James reaches the test runner by, for the web push specs |
-| `E2E_WORKERS` | CPU based (2 on CI) | Playwright workers |
+| `E2E_WORKERS` | CPU based (3 on CI) | Playwright workers |
 | `E2E_HEADLESS=false` / `E2E_SLOWMO=300` | | watch the browser |
-| `E2E_TRACE` | `retain-on-failure` | `on` to record a trace for every test |
+| `E2E_TRACE` | `retain-on-failure` (`on-first-retry` on CI) | `on` to record a trace for every test |
 | `E2E_CHART_IMAGE` | | `start-chart.sh`: the image started as the chart of tmail-frontend does (`docker/docker-compose.chart.yaml`) |
 | `E2E_CHART_SERVER_URL` | `http://localhost:$E2E_APP_PORT` | `start-chart.sh`: `SERVER_URL` of the `env.file`, another origin than the app |
 | `E2E_CHART_WEBFINGER` | `on` with `E2E_OIDC=1`, else `off` | `start-chart.sh`: whether the stack answers WebFinger with Dex |
 
-A failing test keeps a trace, a video and a screenshot under `test-results/artifacts/`;
+A failing test keeps a trace, a video and a screenshot under `test-results/artifacts/`
+(on CI, a screenshot of the first attempt, and the trace and the video of its retry);
 reports are written to `playwright-report/` (HTML) and `test-results/junit.xml`. The
 `globalSetup` refuses to start when the stack does not answer, with the command to run.
 
@@ -231,19 +273,19 @@ The result is cached (`oidc.token.cache.expiration`, 60 s here). No JWT validati
 check: an opaque token would do, as long as the provider introspects it.
 
 Dex (v2.41.1) has both endpoints: `/dex/token/introspect` (returns `active`, `exp`, `aud`,
-`iss`…) and `/dex/userinfo` (returns `email`). Measured end to end:
+`iss`…) and `/dex/userinfo` (returns `email`). Measured end to end (`tests/infra-oidc.spec.ts`, suite `oidc`):
 
 - `INFRA-10`: a Dex token (password grant) opens a JMAP session as `alice@example.com`;
 - `INFRA-11`: a forged token gets 401;
 - `INFRA-12`: the SPA flow in the browser — authorization code + PKCE for the public client
-  `twake-mail`, Dex login form, token exchange on `/dex/token` and JMAP call with the bearer,
-  all on the app origin — ends in a JMAP session as `bob@example.com`.
+  `twake-mail`, Dex login form, token exchange on `/dex/token` (from the app origin, with
+  CORS) and JMAP call with the bearer — ends in a JMAP session as `bob@example.com`.
 
 Configuration (`docker/dex/config.yaml`, `docker/james/oidc.properties.fragment`):
 
 | | |
 |---|---|
-| Issuer | `http://127.0.0.1:18302/dex` (browser facing, through nginx) |
+| Issuer | `https://127.0.0.1:18303/dex` (browser facing, through nginx, self-signed) |
 | SPA client | `twake-mail`, public, PKCE, redirect URIs `/`, `/callback`, `/login/callback`, `/auth/callback` of the app origin (Dex has no wildcard: add the app's real callback there) |
 | Introspection client | `tmail-backend` / `secret123` (`oidc.introspect.credentials=Basic …`) |
 | Harness client | `e2e-harness`, password grant, for `support/oidc.ts` |
@@ -336,11 +378,13 @@ e2e/
 │   ├── docker-compose.yaml   project twakemail-e2e
 │   ├── james/                tmail-backend configuration (from tmail-flutter backend-docker/)
 │   ├── docker-compose.image.yaml   overlay: the app from its Docker image (E2E_APP_IMAGE)
-│   ├── nginx/default.conf    single origin: app + /jmap + /dex
+│   ├── nginx/default.conf    single origin: app + /jmap
+│   ├── nginx/sso.conf        Dex over HTTPS on its own port
 │   ├── nginx/app-{dist,image}.conf   the app location: bundle or image
 │   ├── app-env.js            runtime configuration of the app under test (/.env.js)
 │   ├── app-env-oidc.js       the same in OIDC mode with the Drive picker (E2E_APP_ENV, DRIVE-*)
 │   ├── drive-picker.html     a fake Twake Drive picker (/e2e/drive/picker.html)
+│   ├── fake-dav.mjs          a fake OpenPaaS API + CalDAV server (service dav, /e2e/caldav/)
 │   ├── docker-compose.chart.yaml   overlay: the image as the chart of tmail-frontend runs it (start-chart.sh)
 │   ├── nginx/chart.conf, chart/    its proxy, and the app_dashboard.json it mounts
 │   ├── dex/config.yaml       OIDC provider (profile oidc)
@@ -360,6 +404,8 @@ e2e/
 │   ├── webadmin.ts           WebAdmin client
 │   ├── oidc.ts               Dex tokens without a browser
 │   ├── webPush.ts            the push service of the browser, played by the test (WPUSH)
+│   ├── suites.ts             E2E_SUITE: the specs of each stack
+│   ├── chart.ts              what the stack of start-chart.sh answers
 │   ├── env.ts                environment variables
 │   └── global-setup.ts       fails fast when the stack is down
 ├── pages/                    page objects + README.md (the data-testid contract)
@@ -371,10 +417,11 @@ e2e/
 
 ## CI
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml): builds the Docker image of the app, starts the stack with
-`E2E_APP_IMAGE` (the suite runs against the production image and its security headers), runs the suite on Chromium, publishes the HTML report (always) and the
-traces, videos and backend logs (on failure), and a JUnit summary. Run manually with `oidc`
-checked to add Dex and the OIDC specs.
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml): builds the Docker image of the app once (job `image`),
+then runs each suite (`E2E_SUITE`: `main`, `oidc`, `chart`, `chart-sso`) in its own job, which starts
+its stack with that image (the suite runs against the production image and its security headers),
+runs Playwright on Chromium, publishes the HTML report (always) and the traces, videos and
+backend logs (on failure), and a JUnit summary, all named after the suite.
 
 ## Known backend quirks
 
@@ -411,6 +458,10 @@ checked to add Dex and the OIDC specs.
     messages in two mailboxes. A spec acting on more than 3 emails at once must give its user a
     message in another mailbox (an email sent to oneself also lands in Sent), with a comment
     pointing to #2684; never work around it in the app.
+- **Password hashing** (tmail-backend 1.0.24): the image hashes passwords with
+  `PBKDF2-SHA512-210000-512`, and James checks the password of HTTP Basic on every request
+  (about 250 ms of CPU each): the suite took twice as long. `docker/james/usersrepository.xml`
+  puts SHA-512 back, for the e2e stack only.
 - **Search on the memory image** (Lucene in memory):
   - a `text` (or `subject`) condition of more than three or four words, or
     whose words follow a `<`, finds nothing: the search specs type shorter,
@@ -421,17 +472,17 @@ checked to add Dex and the OIDC specs.
     with an attachment: the app then shows the results without highlights;
   - under many parallel workers (16), uploads are sometimes lost
     ("Attachment not found") and concurrent `Email/set` moves fail with a
-    `ConcurrentModificationException`; the suite is stable with the 2
-    workers of CI (`E2E_WORKERS=2`).
+    `ConcurrentModificationException`; the suite is stable with the 3
+    workers of CI (`E2E_WORKERS=3`).
 - **Creating emails** (`tests/backend.spec.ts`, `INFRA-13` to `INFRA-17`, what the composer
-  relies on): `bodyStructure` is ignored on creation (tmail-backend#2685), so the composer sends
-  `htmlBody` + `textBody` + `attachments`; one `Email/set` creates before it destroys and
-  `Email/get` reads `#creationId`; `Email/get` answers `serverFail` when `attachments` comes
-  before any body property (#2686); a refused creation does not stop the destroy of the same
+  relies on): `bodyStructure` is refused on creation (`invalidProperties`, tmail-backend#2685,
+  1.0.22), so the composer sends `htmlBody` + `textBody` + `attachments`; one `Email/set`
+  creates before it destroys and `Email/get` reads `#creationId`; `Email/get` answers whatever
+  the order of `attachments` and the body properties (#2686, fixed in 1.0.22); a refused creation does not stop the destroy of the same
   `Email/set` (`INFRA-16`), so a draft is saved in two requests, the previous version destroyed
-  only once the new one exists (`CMP-37`); destroying two emails in one `Email/set` drops the
-  other emails of their mailbox from `Email/query` (`INFRA-17`, memory image: they are still
-  there for `Email/get` and `Email/changes`).
+  only once the new one exists (`CMP-37`); destroying two emails in one `Email/set` keeps the
+  other emails of their mailbox in `Email/query` (`INFRA-17`; the memory image dropped them
+  until 1.0.22.2).
 - **Properties left out**: `Email/get` leaves out the properties it has no value for (`from` and
   `to` of a template or a draft without recipients, the `name` of an address) instead of
   returning `null`; the app reads them as `null`. A folder created with the name "Templates"

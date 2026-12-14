@@ -1,14 +1,16 @@
 // Cases adapted from Messages (suitenumerique/messages,
 // smart-trailing-block.test.ts), MIT License, Copyright (c) 2025 Direction
 // Interministérielle du Numérique - Gouvernement Français.
-import { Editor } from '@tiptap/core'
+import { Editor, type Extensions } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
 
 import { HtmlBlock } from './htmlBlock'
+import { QuoteBlock } from './quoteBlock'
 import {
   ensureEditableBlock,
   findTrailingBlock,
+  isInEditableBlock,
   SmartTrailingBlock
 } from './smartTrailingBlock'
 
@@ -19,15 +21,22 @@ function isFooter(node: ProseMirrorNode): boolean {
 const SIGNATURE = '<div data-html-block="signature">-- Me</div>'
 const QUOTE = '<div data-html-block="quote"><blockquote>Hi</blockquote></div>'
 
-function makeEditor(content: string): Editor {
+function makeEditor(content: string, extensions: Extensions = []): Editor {
   return new Editor({
     extensions: [
       StarterKit.configure({ trailingNode: false }),
       HtmlBlock,
+      ...extensions,
       SmartTrailingBlock.configure({ isFooter })
     ],
+    element: document.createElement('div'),
     content
   })
+}
+
+/** An editor where the quote is a quote block the user edits, not a footer */
+function makeQuoteEditor(content: string): Editor {
+  return makeEditor(content, [QuoteBlock])
 }
 
 describe('findTrailingBlock', () => {
@@ -92,6 +101,22 @@ describe('SmartTrailingBlock', () => {
     expect(
       ensureEditableBlock(editor.state.doc, editor.state.tr, isFooter)
     ).toBe(null)
+    editor.destroy()
+  })
+})
+
+describe('isInEditableBlock', () => {
+  it('tells the editable quote after the signature from the gaps around the signature', () => {
+    const editor = makeQuoteEditor(`<p>Hello</p>${SIGNATURE}${QUOTE}`)
+    const { doc } = editor.state
+    // <p>Hello</p> is 7 long, the signature (an atom) 1
+    const inQuote = 7 + 1 + 3
+
+    expect(doc.child(2).type.name).toBe('quoteBlock')
+    expect(isInEditableBlock(doc, inQuote, isFooter)).toBe(true)
+    // Next to the signature (an atom has no position inside): in no block
+    expect(isInEditableBlock(doc, 7, isFooter)).toBe(false)
+    expect(isInEditableBlock(doc, 8, isFooter)).toBe(false)
     editor.destroy()
   })
 })

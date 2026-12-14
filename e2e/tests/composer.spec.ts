@@ -214,6 +214,25 @@ test.describe('CMP composer', () => {
     ).toBeVisible()
   })
 
+  test(
+    'CMP-112 a double click or a double tap on "New message" opens one composer, which goes full screen alone',
+    { tag: '@mobile' },
+    async ({ page, user }, testInfo) => {
+      const mailbox = await new LoginPage(page).loginAs(user)
+
+      await mailbox.composeButton.dblclick()
+      const composer = new ComposerPage(page)
+      await expect(composer.root).toBeVisible()
+      await expect(page.getByTestId('composer')).toHaveCount(1)
+      // Phones and tablets open it full screen, without the button
+      if (testInfo.project.name === 'chromium') {
+        await composer.fullscreenButton.click()
+        await composer.expectMode('fullscreen')
+        await expect(page.getByTestId('composer')).toHaveCount(1)
+      }
+    }
+  )
+
   test('CMP-49 composers the screen has no room for stay reachable from a menu', async ({
     page,
     user
@@ -341,6 +360,90 @@ test.describe('CMP composer', () => {
     }
   })
 
+  test('CMP-109 in dark mode, the contact suggestions stay dark and readable when hovered or highlighted', async ({
+    page,
+    user,
+    jmap,
+    webadmin
+  }) => {
+    const stamp = Date.now()
+    const contacts = [`yuna-${stamp}@example.com`, `yves-${stamp}@example.com`]
+    await webadmin.createDomainContact('example.com', {
+      emailAddress: contacts[0] ?? '',
+      firstname: 'Yuna',
+      surname: 'Darkmode'
+    })
+    await webadmin.createDomainContact('example.com', {
+      emailAddress: contacts[1] ?? '',
+      firstname: 'Yves',
+      surname: 'Darkmode'
+    })
+    await jmap.call(
+      'Settings/set',
+      { update: { singleton: { 'settings/appearance.theme': 'dark' } } },
+      ['com:linagora:params:jmap:settings']
+    )
+    try {
+      const mailbox = await new LoginPage(page).loginAs(user)
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.documentElement.style.colorScheme)
+        )
+        .toBe('dark')
+      const composer = await mailbox.compose()
+      await composer.recipientInput('to').fill('Darkmode')
+      const listbox = page.getByTestId('composer-to-suggestions')
+      const options = listbox.getByRole('option')
+      await expect(options).toHaveCount(2)
+      // The first is highlighted, the second hovered
+      await expect(options.first()).toHaveAttribute('aria-selected', 'true')
+      await options.last().hover()
+
+      /**
+       * The luminance of the background of an option, its translucent veil
+       * over the popup, and of its text
+       */
+      const looks = await options.evaluateAll(elements =>
+        elements.map(element => {
+          const parse = (color: string): number[] =>
+            (color.match(/[\d.]+/g) ?? []).map(Number)
+          const luminance = ([red = 0, green = 0, blue = 0]: number[]): number =>
+            (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255
+          const popup = element.closest('[role="listbox"]')?.parentElement
+          const below = parse(
+            popup === null || popup === undefined
+              ? ''
+              : getComputedStyle(popup).backgroundColor
+          )
+          const [red = 0, green = 0, blue = 0, alpha = 1] = parse(
+            getComputedStyle(element).backgroundColor
+          )
+          const mix = (top: number, index: number): number =>
+            top * alpha + (below[index] ?? 0) * (1 - alpha)
+          return {
+            background: luminance([mix(red, 0), mix(green, 1), mix(blue, 2)]),
+            text: luminance(
+              parse(
+                getComputedStyle(
+                  element.querySelector('.MuiListItemText-primary') ?? element
+                ).color
+              )
+            )
+          }
+        })
+      )
+      for (const look of looks) {
+        expect(look.background).toBeLessThan(0.6)
+        expect(look.text - look.background).toBeGreaterThan(0.4)
+      }
+      await expectNoA11yViolations(page)
+    } finally {
+      for (const contact of contacts) {
+        await webadmin.deleteDomainContact('example.com', contact)
+      }
+    }
+  })
+
   test('CMP-29 the formatting toolbar is one tab stop and the editor no keyboard trap', async ({
     page,
     user
@@ -358,6 +461,11 @@ test.describe('CMP composer', () => {
     await composer.subjectInput.focus()
     await page.keyboard.press('Tab')
     await expect(composer.editor).toBeFocused()
+    // Tab writes a tab (#470); Ctrl+Shift+M makes it move the focus
+    await page.keyboard.press('Tab')
+    await expect(composer.editor).toBeFocused()
+    expect(await composer.editorHtml()).toContain('&nbsp;&nbsp;&nbsp;&nbsp;')
+    await page.keyboard.press('Control+Shift+M')
     await page.keyboard.press('Tab')
     const first = composer.toolbar.getByRole('button').first()
     await expect(first).toBeFocused()
@@ -379,14 +487,17 @@ test.describe('CMP composer', () => {
     await expect(composer.editor).toBeFocused()
     await composer.expectMode('normal')
 
-    // In a list, Tab indents; at the first item it cannot, so it leaves
+    // Back to writing tabs: in a list, Tab indents; at the first item it cannot, so it
+    // writes a tab
+    await page.keyboard.press('Control+Shift+M')
     await page.keyboard.press('Enter')
     await composer.chooseFromMenu('Lists and indentation', 'Bulleted list')
     await page.keyboard.type('item')
     await page.keyboard.press('Tab')
-    await expect(composer.editor).not.toBeFocused()
-    await composer.editor.getByText('item').click()
-    await page.keyboard.press('End')
+    await expect(composer.editor).toBeFocused()
+    expect(await composer.editorHtml()).toContain(
+      '<ul><li><p>item&nbsp;&nbsp;&nbsp;&nbsp;</p></li></ul>'
+    )
     await page.keyboard.press('Enter')
     await page.keyboard.type('nested')
     await page.keyboard.press('Tab')
@@ -677,8 +788,8 @@ test.describe('CMP composer', () => {
       .getByTestId('composer-bcc-field')
       .boundingBox()
     expect(bcc?.width).toBe(to?.width)
-    // The 48 px lines of tmail-flutter's composer
-    expect(bcc?.height).toBe(48)
+    // The 37 px lines of the Figma
+    expect(bcc?.height).toBe(37)
     await expectNoA11yViolations(page)
 
     await composer.root.getByTestId('composer-hide-cc-button').click()
@@ -722,7 +833,7 @@ test.describe('CMP composer', () => {
     await expectNoA11yViolations(page)
   })
 
-  test('CMP-64 the expanded composer is centred over the dimmed page, as tmail-flutter', async ({
+  test('CMP-64 the expanded composer fills the page but for the margins of the design', async ({
     page,
     user
   }, testInfo) => {
@@ -737,15 +848,14 @@ test.describe('CMP composer', () => {
     expect(viewport).not.toBeNull()
     const width = viewport?.width ?? 0
     const height = viewport?.height ?? 0
-    // 85 % of the width, 90 % of the height, in the middle
-    expect(Math.abs((box?.width ?? 0) - width * 0.85)).toBeLessThan(2)
-    expect(Math.abs((box?.height ?? 0) - height * 0.9)).toBeLessThan(2)
-    expect(
-      Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - width / 2)
-    ).toBeLessThan(2)
-    expect(
-      Math.abs((box?.y ?? 0) + (box?.height ?? 0) / 2 - height / 2)
-    ).toBeLessThan(2)
+    // 64 px from the top, 72 px from the bottom, 8 % (136 px at most) from the
+    // start and 5 % (80 px at most) from the end
+    const left = Math.min(136, width * 0.08)
+    const right = Math.min(80, width * 0.05)
+    expect(Math.abs((box?.x ?? 0) - left)).toBeLessThan(2)
+    expect(Math.abs((box?.width ?? 0) - (width - left - right))).toBeLessThan(2)
+    expect(Math.abs((box?.y ?? 0) - 64)).toBeLessThan(2)
+    expect(Math.abs((box?.height ?? 0) - (height - 64 - 72))).toBeLessThan(2)
     await composer.fullscreenButton.click()
     await composer.expectMode('normal')
   })

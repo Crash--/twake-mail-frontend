@@ -1,3 +1,4 @@
+import { Button, ConfirmDialog, Typography } from '@linagora/twake-mui'
 import {
   createContext,
   useCallback,
@@ -10,10 +11,6 @@ import {
   type ReactNode
 } from 'react'
 
-import {
-  ConfirmDialogButton,
-  ConfirmDialogFrame
-} from '@/ds/ConfirmDialogFrame/ConfirmDialogFrame'
 import { useI18n } from '@common/i18n/useI18n'
 
 export interface ConfirmOptions {
@@ -39,6 +36,8 @@ export type Confirm = (options: ConfirmOptions) => Promise<boolean>
 export interface ChoiceOptions extends ConfirmOptions {
   /** Label of the other way out, e.g. "Discard changes" */
   alternativeLabel: string
+  /** Shows a Cancel button, true by default; Escape and Close still cancel */
+  hasCancelButton?: boolean
 }
 
 /** What the user chose; `cancel` for Cancel, Escape or a click outside */
@@ -65,6 +64,7 @@ const ConfirmContext = createContext<ConfirmApi | null>(null)
 
 interface PendingConfirm extends ConfirmOptions {
   alternativeLabel: string | null
+  hasCancelButton?: boolean
   /** An alert: its one button acknowledges */
   isAlert: boolean
   resolve: (choice: Choice) => void
@@ -89,7 +89,6 @@ export function ConfirmProvider({
   children
 }: ConfirmProviderProps): ReactElement {
   const { t } = useI18n()
-  const titleId = useId()
   const messageId = useId()
   const [pending, setPending] = useState<PendingConfirm | null>(null)
   const pendingRef = useRef<PendingConfirm | null>(null)
@@ -157,49 +156,56 @@ export function ConfirmProvider({
   }
   const isChoice = (pending?.alternativeLabel ?? null) !== null
   const isAlert = pending?.isAlert ?? false
+  const hasCancelButton = !isAlert && pending?.hasCancelButton !== false
 
   return (
     <ConfirmContext.Provider value={api}>
       {children}
-      {/* tmail-flutter's confirmation dialog: its confirming button is the
-          blue pill even when it destroys, the title says what it does */}
-      <ConfirmDialogFrame
+      {/* Its confirming button stays the filled one even when it destroys,
+          the title says what it does */}
+      <ConfirmDialog
         open={pending !== null}
         title={pending?.title}
-        message={pending?.message}
-        closeLabel={t('common.close')}
+        content={
+          <Typography id={messageId} component="p">
+            {pending?.message}
+          </Typography>
+        }
+        actions={
+          <>
+            {hasCancelButton ? (
+              <Button
+                variant="outlined"
+                onClick={handleCancel}
+                autoFocus={!isChoice}
+                data-testid="confirm-dialog-cancel-button"
+              >
+                {pending?.cancelLabel ?? t('common.cancel')}
+              </Button>
+            ) : null}
+            {isChoice ? (
+              <Button
+                variant="outlined"
+                onClick={handleAlternative}
+                data-testid="confirm-dialog-alternative-button"
+              >
+                {pending?.alternativeLabel}
+              </Button>
+            ) : null}
+            <Button
+              onClick={handleConfirm}
+              autoFocus={isChoice || isAlert}
+              data-testid="confirm-dialog-confirm-button"
+            >
+              {pending?.confirmLabel}
+            </Button>
+          </>
+        }
         onClose={handleCancel}
-        onExited={handleExited}
-        titleId={titleId}
-        messageId={messageId}
+        aria-describedby={messageId}
+        slotProps={{ transition: { onExited: handleExited } }}
         data-testid="confirm-dialog"
-      >
-        {isAlert ? null : (
-          <ConfirmDialogButton
-            onClick={handleCancel}
-            autoFocus={!isChoice}
-            data-testid="confirm-dialog-cancel-button"
-          >
-            {pending?.cancelLabel ?? t('common.cancel')}
-          </ConfirmDialogButton>
-        )}
-        {isChoice ? (
-          <ConfirmDialogButton
-            onClick={handleAlternative}
-            data-testid="confirm-dialog-alternative-button"
-          >
-            {pending?.alternativeLabel}
-          </ConfirmDialogButton>
-        ) : null}
-        <ConfirmDialogButton
-          isMain
-          onClick={handleConfirm}
-          autoFocus={isChoice || isAlert}
-          data-testid="confirm-dialog-confirm-button"
-        >
-          {pending?.confirmLabel}
-        </ConfirmDialogButton>
-      </ConfirmDialogFrame>
+      />
     </ConfirmContext.Provider>
   )
 }

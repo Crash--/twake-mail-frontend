@@ -1,4 +1,8 @@
-import type { AnyCallHandle, ChangesResponse, JmapClient } from 'jmap-client-ts'
+import type {
+  AnyCallHandle,
+  ChangesResponse,
+  JmapClient
+} from '@linagora/jmap-client-ts'
 
 import {
   MAILBOX_PROPERTIES,
@@ -9,8 +13,19 @@ import {
   type EmailListItemData
 } from '@common/features/thread/queries'
 
-/** `/changes` requests in a row before giving up on `hasMoreChanges` */
-export const MAX_CHANGES_ROUNDS = 5
+/**
+ * `/changes` requests in a row before giving up on `hasMoreChanges`, as
+ * tmail-flutter (`ThreadDataSourceImpl.getAllEmailChanges`): past them,
+ * refetching the lists costs less
+ */
+export const MAX_CHANGES_ROUNDS = 100
+
+/**
+ * Most changes one `/changes` reports, as tmail-flutter (`ThreadAPI`,
+ * `MailboxAPI`): the `/get` of its created and updated ids by
+ * back-reference asks as many
+ */
+export const MAX_CHANGES_PER_CALL = 128
 
 /** Changes of one data type since one state, accumulated over the rounds */
 export interface TypeChanges<T extends { id: string }> {
@@ -79,7 +94,14 @@ async function readRound<T extends { id: string }>(
     settle(handles.created),
     settle(handles.updated)
   ])
-  if (!changes.ok || !created.ok || !updated.ok) {
+  // A server with more changes that does not move on would loop forever, as
+  // tmail-flutter stops it; Mailbox/changes too, though tmail-flutter does
+  // not follow its `hasMoreChanges`
+  const isStuck =
+    changes.ok &&
+    changes.value.hasMoreChanges &&
+    changes.value.newState === branch.cursor
+  if (!changes.ok || !created.ok || !updated.ok || isStuck) {
     branch.failed = true
     return
   }
@@ -116,7 +138,8 @@ function result<T extends { id: string }>(
  * round: `Mailbox/changes` and `Email/changes`, each followed by the
  * `Mailbox/get` / `Email/get` of its created and updated ids through
  * back-references (the list properties for emails). Another round follows
- * while the server has more changes, up to `MAX_CHANGES_ROUNDS`.
+ * while the server has more changes and moves on, up to
+ * `MAX_CHANGES_ROUNDS`.
  *
  * A type whose changes fail (`cannotCalculateChanges`, an unknown state, too
  * many changes) comes back `null`: its cache has to be refetched.
@@ -144,7 +167,8 @@ export async function fetchChanges(
       if (pendingMailbox) {
         const changes = builder.call('Mailbox/changes', {
           accountId,
-          sinceState: pendingMailbox.cursor
+          sinceState: pendingMailbox.cursor,
+          maxChanges: MAX_CHANGES_PER_CALL
         })
         const created = builder.call('Mailbox/get', {
           accountId,
@@ -162,7 +186,8 @@ export async function fetchChanges(
       for (const branch of pendingEmails) {
         const changes = builder.call('Email/changes', {
           accountId,
-          sinceState: branch.cursor
+          sinceState: branch.cursor,
+          maxChanges: MAX_CHANGES_PER_CALL
         })
         const created = builder.call('Email/get', {
           accountId,

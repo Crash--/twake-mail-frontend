@@ -7,11 +7,15 @@ import {
   SPAM_REPORT_INTERVAL_MS,
   SPAM_REPORT_PREFERENCE_STORAGE_KEY
 } from '@common/features/settings/spamReportPreference'
+import { TeamMailboxEmbedProvider } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
 import { listEmailsOneByOne } from '@common/testing/emailsOneByOne'
 import {
   makeDefaultMailboxes,
   makeEmail,
   makeFakeJmapServer,
+  makeMailbox,
+  makeTeamMailboxes,
+  teamNamespace,
   type FakeJmapServer
 } from '@common/testing/fakeJmapServer'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
@@ -32,18 +36,64 @@ function makeServer(unreadSpam = 3): FakeJmapServer {
   })
 }
 
+function makeServerWithTeam({
+  teamSpamUnread
+}: {
+  /** Null: the team mailbox has no Spam, as James creates it */
+  teamSpamUnread: number | null
+}): FakeJmapServer {
+  const teamSpam =
+    teamSpamUnread === null
+      ? []
+      : [
+          makeMailbox({
+            id: 'team-spam',
+            name: 'Spam',
+            parentId: 'team',
+            namespace: teamNamespace('team@example.com'),
+            unreadEmails: teamSpamUnread,
+            totalEmails: teamSpamUnread
+          })
+        ]
+  return makeFakeJmapServer({
+    mailboxes: [
+      ...makeDefaultMailboxes().map(mailbox =>
+        mailbox.id === 'mailbox-spam'
+          ? { ...mailbox, unreadEmails: 3, totalEmails: 3 }
+          : mailbox
+      ),
+      ...makeTeamMailboxes(),
+      ...teamSpam
+    ],
+    emails: [
+      makeEmail({ id: 't', mailboxIds: { 'team-inbox': true } }),
+      makeEmail({ id: 's', mailboxIds: { 'mailbox-spam': true } })
+    ]
+  })
+}
+
 async function renderFolder(
   server: FakeJmapServer,
-  mailboxId: string
+  mailboxId: string,
+  { isFramed = false }: { isFramed?: boolean } = {}
 ): Promise<{ unmount: () => void }> {
-  const { unmount } = renderWithProviders(
+  const list = (
     <VirtuosoMockContext.Provider
       value={{ viewportHeight: 10_000, itemHeight: 56 }}
     >
       <FolderActionsProvider>
         <EmailList mailboxId={mailboxId} />
       </FolderActionsProvider>
-    </VirtuosoMockContext.Provider>,
+    </VirtuosoMockContext.Provider>
+  )
+  const { unmount } = renderWithProviders(
+    isFramed ? (
+      <TeamMailboxEmbedProvider rootId="team-root">
+        {list}
+      </TeamMailboxEmbedProvider>
+    ) : (
+      list
+    ),
     {
       route: `/mailbox/${mailboxId}`,
       path: '/mailbox/:mailboxId',
@@ -94,6 +144,15 @@ describe('SpamReportBanner', () => {
   it('is not shown in Spam itself', async () => {
     await renderFolder(makeServer(), 'mailbox-spam')
     expect(screen.queryByTestId('spam-report-banner')).toBeNull()
+  })
+
+  it("is not shown in the facade of a team mailbox, which cannot show the user's Spam", async () => {
+    await renderFolder(makeServer(), 'mailbox-inbox', { isFramed: true })
+    expect(screen.queryByTestId('spam-report-banner')).toBeNull()
+    // Nor recorded as shown: the full webmail still shows it today
+    expect(
+      window.localStorage.getItem(SPAM_REPORT_PREFERENCE_STORAGE_KEY)
+    ).toBeNull()
   })
 
   it('is not shown without unread emails in Spam', async () => {
@@ -172,5 +231,36 @@ describe('SpamReportBanner', () => {
     expect(
       window.localStorage.getItem(SPAM_REPORT_PREFERENCE_STORAGE_KEY)
     ).toContain('lastDismissedAt')
+  })
+
+  it("is not shown in a team mailbox for the user's own Spam", async () => {
+    await renderFolder(
+      makeServerWithTeam({ teamSpamUnread: null }),
+      'team-inbox'
+    )
+    await waitFor(() => {
+      expect(screen.queryByTestId('spam-report-banner')).toBeNull()
+    })
+    expect(
+      window.localStorage.getItem(SPAM_REPORT_PREFERENCE_STORAGE_KEY)
+    ).toBeNull()
+  })
+
+  it('reminds the unread emails of the Spam of the team mailbox shown, and opens it', async () => {
+    await renderFolder(makeServerWithTeam({ teamSpamUnread: 2 }), 'team-inbox')
+    expect(await screen.findByTestId('spam-report-banner')).toHaveTextContent(
+      '2 messages in spam'
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'View' }))
+    await waitFor(() => {
+      expect(screen.queryByTestId('spam-report-banner')).toBeNull()
+    })
+  })
+
+  it('is not shown in a team mailbox whose Spam is read', async () => {
+    await renderFolder(makeServerWithTeam({ teamSpamUnread: 0 }), 'team-inbox')
+    await waitFor(() => {
+      expect(screen.queryByTestId('spam-report-banner')).toBeNull()
+    })
   })
 })

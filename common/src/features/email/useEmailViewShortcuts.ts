@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import {
@@ -9,12 +9,18 @@ import {
 import { FLAGGED, hasKeyword } from '@common/features/email/keywords'
 import { useEmailActions } from '@common/features/emailActions/useEmailActions'
 import { useRemoveEmails } from '@common/features/emailActions/useRemoveEmails'
+import { useThreadPreference } from '@common/features/settings/threadPreference'
 import { useShortcuts } from '@common/features/shortcuts/ShortcutsProvider'
 import { OPENED_FROM_LIST } from '@common/features/thread/conversationTarget'
 import { emailPath } from '@common/features/thread/EmailCell'
 import type { EmailListLocationState } from '@common/features/thread/EmailList'
+import {
+  emailListSourceQueryOptions,
+  mailboxFilterScope,
+  mailboxListSource
+} from '@common/features/thread/emailListSource'
+import { useListFilter } from '@common/features/thread/ListFilterProvider'
 import { focusedEmailId } from '@common/features/thread/useEmailListShortcuts'
-import { emailListQueryOptions } from '@common/features/thread/queries'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
@@ -28,12 +34,51 @@ interface Neighbors {
   nextId: string | null
 }
 
-/** The emails around `emailId` in the list of its folder, if any */
+const NO_NEIGHBORS: Neighbors = { previousId: null, nextId: null }
+
+interface KnownNeighbors {
+  emailId: string
+  neighbors: Neighbors
+}
+
+/**
+ * The emails around `emailId` in the list of its folder, if any: the list
+ * its rows show (conversations, filter), so that both follow one order.
+ * Once the email leaves that list (read under the Unread filter, archived…),
+ * they stay the ones of the rows shown when it was in it
+ */
 function useNeighbors(mailboxId: string | null, emailId: string): Neighbors {
+  const listed = useListedNeighbors(mailboxId, emailId)
+  const [known, setKnown] = useState<KnownNeighbors | null>(null)
+  if (
+    listed !== null &&
+    (known?.emailId !== emailId ||
+      known.neighbors.previousId !== listed.previousId ||
+      known.neighbors.nextId !== listed.nextId)
+  ) {
+    setKnown({ emailId, neighbors: listed })
+  }
+  if (listed !== null) return listed
+  return known?.emailId === emailId ? known.neighbors : NO_NEIGHBORS
+}
+
+/** The emails around `emailId` in the list, null when it is not listed */
+function useListedNeighbors(
+  mailboxId: string | null,
+  emailId: string
+): Neighbors | null {
   const client = useJmapClient()
   const { accountId } = useJmapSession()
+  const { isEnabled: collapseThreads } = useThreadPreference()
+  const { filter } = useListFilter(
+    mailboxId === null ? null : mailboxFilterScope(mailboxId)
+  )
   const { data } = useInfiniteQuery({
-    ...emailListQueryOptions(client, accountId, mailboxId ?? ''),
+    ...emailListSourceQueryOptions(
+      client,
+      accountId,
+      mailboxListSource(mailboxId ?? '', filter, collapseThreads)
+    ),
     enabled: mailboxId !== null
   })
   return useMemo(() => {
@@ -41,7 +86,7 @@ function useNeighbors(mailboxId: string | null, emailId: string): Neighbors {
       page.emails.map(email => email.id)
     )
     const index = ids.indexOf(emailId)
-    if (index === -1) return { previousId: null, nextId: null }
+    if (index === -1) return null
     return {
       previousId: ids[index - 1] ?? null,
       nextId: ids[index + 1] ?? null
@@ -68,9 +113,10 @@ export interface EmailViewShortcutsOptions {
 }
 
 /**
- * The keyboard shortcuts of an open email (`j` / `k` open the next /
+ * The keyboard shortcuts of an open email (`j` / `k`, → / ←, open the next /
  * previous one of its folder, Escape goes back to the list, `e` archives,
- * `#` deletes, `s` stars, `u` marks unread and goes back to the list),
+ * `#` (Delete, Backspace) deletes, `s` stars, `q` marks read, `u` marks
+ * unread and goes back to the list),
  * unless the focus is in the list
  * beside it. Once the email leaves its folder (archived, deleted, moved
  * here or by another client), or is deleted, the view goes back to the
@@ -89,14 +135,7 @@ export function useEmailViewShortcuts({
   const removeEmails = useRemoveEmails()
   const neighbors = useNeighbors(mailboxId, emailId)
   const replies = useReplyOptions(email)
-  const lastNeighbors = useRef(neighbors)
   const wasInMailbox = useRef(false)
-
-  useEffect(() => {
-    if (neighbors.previousId !== null || neighbors.nextId !== null) {
-      lastNeighbors.current = neighbors
-    }
-  }, [neighbors])
 
   const isInMailbox =
     !leavesWhenMoved ||
@@ -111,13 +150,13 @@ export function useEmailViewShortcuts({
     if (!wasInMailbox.current || email === undefined) return
     wasInMailbox.current = false
     // Without a neighbor known, the list focuses its first row
-    const { nextId, previousId } = lastNeighbors.current
+    const { nextId, previousId } = neighbors
     const focusEmailId = nextId ?? previousId ?? emailId
     void navigate(backPath, {
       state: { focusEmailId } satisfies EmailListLocationState,
       viewTransition: prepareViewTransition('backward')
     })
-  }, [isInMailbox, email, emailId, backPath, navigate])
+  }, [isInMailbox, email, emailId, neighbors, backPath, navigate])
 
   // The next email comes in like an opened one, the previous one the other way
   const open = (
@@ -140,6 +179,13 @@ export function useEmailViewShortcuts({
     })
   }
 
+  const openNext = (): void => {
+    open(neighbors.nextId, 'forward')
+  }
+  const openPrevious = (): void => {
+    open(neighbors.previousId, 'backward')
+  }
+
   useShortcuts(
     {
       Escape: () => {
@@ -154,12 +200,10 @@ export function useEmailViewShortcuts({
       f: () => {
         replies.open('forward')
       },
-      j: () => {
-        open(neighbors.nextId, 'forward')
-      },
-      k: () => {
-        open(neighbors.previousId, 'backward')
-      },
+      j: openNext,
+      ArrowRight: openNext,
+      k: openPrevious,
+      ArrowLeft: openPrevious,
       e: () => {
         if (email) void run({ action: 'archive', emails: [email], mailboxId })
       },
@@ -174,6 +218,10 @@ export function useEmailViewShortcuts({
             mailboxId
           })
         }
+      },
+      q: () => {
+        if (email)
+          void run({ action: 'markAsRead', emails: [email], mailboxId })
       },
       u: () => {
         if (!email) return

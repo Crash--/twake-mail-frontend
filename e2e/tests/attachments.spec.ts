@@ -1,4 +1,9 @@
-import { type Browser, type Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { deflateSync } from 'node:zlib'
+
+import { type Browser, type Locator, type Page } from '@playwright/test'
 
 import { LoginPage } from '../pages'
 import { expectNoA11yViolations } from '../support/a11y'
@@ -102,6 +107,103 @@ function manyPagesPdf(count: number): string {
   ].join('\n')
 }
 
+/** The padding of the PDF standard security handler */
+const PDF_PADDING = Buffer.from(
+  '28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A',
+  'hex'
+)
+
+function rc4(key: Buffer, data: Buffer): Buffer {
+  const state = Array.from({ length: 256 }, (_unused, index) => index)
+  const swap = (a: number, b: number): void => {
+    const kept = state[a] ?? 0
+    state[a] = state[b] ?? 0
+    state[b] = kept
+  }
+  let j = 0
+  for (let i = 0; i < 256; i += 1) {
+    j = (j + (state[i] ?? 0) + (key[i % key.length] ?? 0)) & 255
+    swap(i, j)
+  }
+  const out = Buffer.alloc(data.length)
+  let i = 0
+  j = 0
+  for (let index = 0; index < data.length; index += 1) {
+    i = (i + 1) & 255
+    j = (j + (state[i] ?? 0)) & 255
+    swap(i, j)
+    const stream = state[((state[i] ?? 0) + (state[j] ?? 0)) & 255] ?? 0
+    out[index] = (data[index] ?? 0) ^ stream
+  }
+  return out
+}
+
+function md5(...parts: Buffer[]): Buffer {
+  const hash = createHash('md5')
+  for (const part of parts) hash.update(part)
+  return hash.digest()
+}
+
+/** RC4 with the key, then 19 times with the key xored with 1 to 19 */
+function rc4Rounds(key: Buffer, data: Buffer): Buffer {
+  let out = rc4(key, data)
+  for (let round = 1; round <= 19; round += 1) {
+    out = rc4(Buffer.from(key.map(byte => byte ^ round)), out)
+  }
+  return out
+}
+
+/**
+ * A one-page PDF encrypted with the user password `password` (standard
+ * security handler, revision 3, RC4 128 bits), a blue square on its page
+ */
+function encryptedPdf(password: string): Buffer {
+  const padded = Buffer.concat([
+    Buffer.from(password, 'latin1'),
+    PDF_PADDING
+  ]).subarray(0, 32)
+  const id = md5(Buffer.from('twake-mail-e2e'))
+  const permissions = -4
+  let ownerKey = md5(padded)
+  for (let round = 0; round < 50; round += 1) ownerKey = md5(ownerKey)
+  const owner = rc4Rounds(ownerKey, padded)
+  const flags = Buffer.alloc(4)
+  flags.writeInt32LE(permissions)
+  let key = md5(padded, owner, flags, id)
+  for (let round = 0; round < 50; round += 1) key = md5(key)
+  const user = Buffer.concat([
+    rc4Rounds(key, md5(PDF_PADDING, id)),
+    Buffer.alloc(16)
+  ])
+  // The content stream is object 4, generation 0
+  const objectKey = md5(key, Buffer.from([4, 0, 0, 0, 0]))
+  const content = rc4(objectKey, Buffer.from('0 0 1 rg 20 20 160 160 re f'))
+  return Buffer.concat([
+    Buffer.from(
+      [
+        '%PDF-1.4',
+        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+        '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >> endobj',
+        `4 0 obj << /Length ${content.length} >> stream`,
+        ''
+      ].join('\n'),
+      'latin1'
+    ),
+    content,
+    Buffer.from(
+      [
+        '',
+        'endstream endobj',
+        `5 0 obj << /Filter /Standard /V 2 /R 3 /Length 128 /P ${permissions} /O <${owner.toString('hex')}> /U <${user.toString('hex')}> >> endobj`,
+        `trailer << /Root 1 0 R /Size 6 /Encrypt 5 0 R /ID [<${id.toString('hex')}> <${id.toString('hex')}>] >>`,
+        '%%EOF'
+      ].join('\n'),
+      'latin1'
+    )
+  ])
+}
+
 /**
  * A PDF with an embedded (subset) TrueType font, printed by the browser
  * itself: no dependency, and a real font program for pdf.js to parse
@@ -116,6 +218,100 @@ async function embeddedFontPdf(browser: Browser): Promise<Buffer> {
   } finally {
     await page.close()
   }
+}
+
+/**
+ * A page laid out like a scan recompressed in layers: a pale JPEG
+ * background (`[/FlateDecode /DCTDecode]`, encoded by the browser), and the
+ * ink as a 1-bit `/ImageMask` in CCITT G4 (`/K -1`) painted dark over 32 %
+ * of the page. The mask is 4 x 4 black pixels: a first row in horizontal
+ * mode (white run 0, black run 4), then two V0 codes per row, then EOFB.
+ */
+async function ccittScanPdf(browser: Browser): Promise<Buffer> {
+  const page = await browser.newPage()
+  let jpeg: Buffer
+  try {
+    const dataUrl = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 60
+      canvas.height = 80
+      const context = canvas.getContext('2d')
+      if (context === null) throw new Error('No 2D canvas context')
+      context.fillStyle = '#f4f1ea'
+      context.fillRect(0, 0, 60, 80)
+      return canvas.toDataURL('image/jpeg')
+    })
+    jpeg = Buffer.from(dataUrl.split(',')[1] ?? '', 'base64')
+  } finally {
+    await page.close()
+  }
+  const bits = `001${'00110101'}011${'11'.repeat(3)}${'000000000001'.repeat(2)}`
+  const mask = Buffer.from(
+    (bits.padEnd(Math.ceil(bits.length / 8) * 8, '0').match(/.{8}/g) ?? []).map(
+      byte => parseInt(byte, 2)
+    )
+  )
+  return imagesPdf(
+    [
+      {
+        dict: '/Width 60 /Height 80 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Filter [/FlateDecode /DCTDecode]',
+        data: deflateSync(jpeg)
+      },
+      {
+        dict: '/Width 4 /Height 4 /BitsPerComponent 1 /ImageMask true /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 4 >>',
+        data: mask
+      }
+    ],
+    'q 200 0 0 300 0 0 cm /Im0 Do Q q 0.15 0.2 0.35 rg 160 0 0 120 20 150 cm /Im1 Do Q'
+  )
+}
+
+/** A 200 x 300 page whose `content` draws `images` (`/Im0`, `/Im1`...) */
+function imagesPdf(
+  images: { dict: string; data: Buffer }[],
+  content: string
+): Buffer {
+  const text = (value: string): Buffer => Buffer.from(value, 'latin1')
+  const names = images.map((_image, index) => `/Im${index} ${4 + index} 0 R`)
+  const contents = 4 + images.length
+  return Buffer.concat([
+    text(
+      [
+        '%PDF-1.4',
+        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
+        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
+        `3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Resources << /XObject << ${names.join(' ')} >> >> /Contents ${contents} 0 R >> endobj\n`
+      ].join('\n')
+    ),
+    ...images.flatMap(({ dict, data }, index) => [
+      text(
+        `${4 + index} 0 obj << /Type /XObject /Subtype /Image ${dict} /Length ${data.length} >> stream\n`
+      ),
+      data,
+      text('\nendstream endobj\n')
+    ]),
+    text(
+      `${contents} 0 obj << /Length ${content.length} >> stream\n${content}\nendstream endobj\ntrailer << /Root 1 0 R /Size ${contents + 1} >>\n%%EOF`
+    )
+  ])
+}
+
+/** The share of the pixels of a drawn PDF page that are dark */
+async function darkShare(canvas: Locator): Promise<number> {
+  return canvas.evaluate(element => {
+    const { width, height } = element as HTMLCanvasElement
+    const context = (element as HTMLCanvasElement).getContext('2d')
+    const data = context?.getImageData(0, 0, width, height).data ?? []
+    let dark = 0
+    for (let index = 0; index < data.length; index += 4) {
+      const luminance =
+        0.299 * (data[index] ?? 255) +
+        0.587 * (data[index + 1] ?? 255) +
+        0.114 * (data[index + 2] ?? 255)
+      if (luminance < 128) dark += 1
+    }
+    return dark / (width * height)
+  })
 }
 
 /** Counts the calls of `eval` and of the `Function` constructor in the page */
@@ -338,8 +534,15 @@ test.describe('ATT attachments', () => {
       timeout: 15_000
     })
     await expect(page.getByTestId('attachment-preview-error')).toHaveCount(0)
+    // The web link of the page is a link of the app, opening a new tab
+    // without opener nor referrer; the open action never runs
+    const link = page.getByTestId('pdf-preview-link')
+    await expect(link).toHaveCount(1)
+    await expect(link).toHaveAttribute('href', `${EVIL}/pdf`)
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    await expect(page.getByTestId('attachment-preview-print')).toBeVisible()
     await expectNoA11yViolations(page)
-    await page.getByTestId('pdf-preview').click({ position: { x: 20, y: 20 } })
     expect(seen).toEqual({ dialogs: [], external: [] })
   })
 
@@ -467,6 +670,10 @@ test.describe('ATT attachments', () => {
     await expect(canvases).toHaveCount(400, { timeout: 30_000 })
     const drawn = page.locator('canvas[data-rendered="true"]')
     await expect(drawn.first()).toBeVisible({ timeout: 15_000 })
+    // The text of a drawn page is laid over it
+    await expect(
+      page.getByTestId('pdf-preview').getByText('Page 1', { exact: true })
+    ).toBeAttached()
     expect(await drawn.count()).toBeLessThan(10)
     expect(await page.locator('canvas[data-page="400"][data-rendered]').count()).toBe(0)
 
@@ -548,4 +755,146 @@ test.describe('ATT attachments', () => {
       )
     }
   )
+
+  test('ATT-12 a password-protected PDF is opened, the focus kept in the viewer', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    await send(jmap, {
+      to: user.email,
+      subject: 'locked pdf',
+      text: 'See attached',
+      attachments: [
+        {
+          name: 'locked.pdf',
+          type: 'application/pdf',
+          content: encryptedPdf('secret')
+        }
+      ]
+    })
+    await jmap.waitForEmail({ subject: 'locked pdf' })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    await mailbox.openEmail('locked pdf')
+    const emailUrl = page.url()
+
+    const card = page.getByRole('button', { name: /^Preview locked\.pdf/ })
+    await card.click()
+    const dialog = page.getByRole('dialog', { name: 'locked.pdf' })
+    const field = page.getByTestId('pdf-password-input')
+    await expect(field).toBeFocused({ timeout: 15_000 })
+    await field.fill('wrong')
+    await page.keyboard.press('Enter')
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await expect(field).toBeFocused()
+    await field.fill('secret')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('img', { name: 'Page 1 of 1' })).toBeVisible({
+      timeout: 15_000
+    })
+    // #667: the form removed, the focus stays in the viewer, not on the body
+    await expect(page.getByTestId('attachment-preview-close')).toBeFocused()
+    await expectNoA11yViolations(page)
+
+    // One Escape closes the viewer only: the email stays open
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(card).toBeFocused()
+    expect(page.url()).toBe(emailUrl)
+  })
+
+  test('ATT-11 a file without an extension is saved under its own name', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    await send(jmap, {
+      to: user.email,
+      subject: 'build file',
+      text: 'See attached',
+      attachments: [{ name: 'Makefile', type: 'text/plain', content: 'all:' }]
+    })
+    await jmap.waitForEmail({ subject: 'build file' })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    await mailbox.openEmail('build file')
+
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Download Makefile' }).click()
+    expect((await download).suggestedFilename()).toBe('Makefile')
+  })
+
+  test('ATT-13 a scanned PDF draws its CCITT ink over the background', async ({
+    page,
+    browser,
+    user,
+    jmap
+  }) => {
+    const seen = watch(page)
+    await send(jmap, {
+      to: user.email,
+      subject: 'scanned pdf',
+      text: 'See attached',
+      attachments: [
+        {
+          name: 'scan.pdf',
+          type: 'application/pdf',
+          content: await ccittScanPdf(browser)
+        }
+      ]
+    })
+    await jmap.waitForEmail({ subject: 'scanned pdf' })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    await mailbox.openEmail('scanned pdf')
+
+    await page.getByRole('button', { name: /^Preview scan\.pdf/ }).click()
+    const canvas = page.getByRole('img', { name: 'Page 1 of 1' })
+    await expect(canvas).toHaveAttribute('data-rendered', 'true', {
+      timeout: 15_000
+    })
+    // The mask covers 32 % of the page; the background alone has no dark pixel
+    expect(await darkShare(canvas)).toBeGreaterThan(0.25)
+    expect(seen).toEqual({ dialogs: [], external: [] })
+  })
+
+  test('ATT-14 a PDF draws its JPEG 2000 image', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    const seen = watch(page)
+    await send(jmap, {
+      to: user.email,
+      subject: 'jpx pdf',
+      text: 'See attached',
+      attachments: [
+        {
+          name: 'jpx.pdf',
+          type: 'application/pdf',
+          // An 8 x 8 dark JPEG 2000 over 32 % of the page
+          content: imagesPdf(
+            [
+              {
+                dict: '/Width 8 /Height 8 /Filter /JPXDecode',
+                data: readFileSync(
+                  path.join(__dirname, '..', 'fixtures', 'files', 'ink.jpx')
+                )
+              }
+            ],
+            'q 160 0 0 120 20 150 cm /Im0 Do Q'
+          )
+        }
+      ]
+    })
+    await jmap.waitForEmail({ subject: 'jpx pdf' })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    await mailbox.openEmail('jpx pdf')
+
+    await page.getByRole('button', { name: /^Preview jpx\.pdf/ }).click()
+    const canvas = page.getByRole('img', { name: 'Page 1 of 1' })
+    await expect(canvas).toHaveAttribute('data-rendered', 'true', {
+      timeout: 15_000
+    })
+    expect(await darkShare(canvas)).toBeGreaterThan(0.25)
+    expect(seen).toEqual({ dialogs: [], external: [] })
+  })
 })

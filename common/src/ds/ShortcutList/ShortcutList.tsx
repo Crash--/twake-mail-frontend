@@ -1,25 +1,22 @@
-// Upstream to twake-ui: no, the look of tmail-flutter's keyboard shortcuts
-// (`ShortcutRow`, `ShortcutKeyWidget`): what the shortcut does in Regular 14
-// black, its keys at the end of a row 440 px wide at most, each a light
-// blue key cap (#DFEEFF, a #CCCCCC border, a radius of 2) in 12 px. A table
-// for assistive technologies, its header read but not shown.
+// Upstream to twake-ui: no. The keyboard shortcuts: what the shortcut does,
+// its keys at the end of a row 630 px wide at most, each a key cap on
+// `action.selected` with a `border.main` outline. A table for assistive
+// technologies, its header read but not shown.
 import { Box } from '@linagora/twake-mui'
 import { Fragment, type ReactElement } from 'react'
 
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
+export const SHORTCUTS_WIDTH = 630
 
 const TABLE_SX = {
   width: '100%',
-  maxWidth: 440,
+  maxWidth: SHORTCUTS_WIDTH,
   borderCollapse: 'collapse',
   '& th, & td': { p: 0, pt: '5px', pb: '21px', verticalAlign: 'middle' }
 } as const
 
 const LABEL_SX = {
-  fontSize: 14,
-  lineHeight: '20px',
-  fontWeight: 400,
-  color: TMAIL.textBlack,
+  typography: 'body1',
+  color: 'text.primary',
   textAlign: 'start'
 } as const
 
@@ -35,15 +32,19 @@ const CAP_SX = {
   ml: '4px',
   p: '6px',
   borderRadius: '2px',
-  border: `1px solid ${TMAIL.outlineKey}`,
-  bgcolor: TMAIL.blueSelected,
+  border: '1px solid',
+  borderColor: 'border.main',
+  bgcolor: 'action.selected',
   fontFamily: 'inherit',
-  fontSize: 12,
-  lineHeight: '16px',
-  fontWeight: 500,
-  letterSpacing: '0.4px',
-  color: TMAIL.textBlack88,
+  typography: 'caption',
+  color: 'text.primary',
   textTransform: 'uppercase'
+} as const
+
+const OR_SX = {
+  ml: '4px',
+  typography: 'caption',
+  color: 'text.primary'
 } as const
 
 /** "Ctrl+Enter" → ["Ctrl", "Enter"]; "+" and "Ctrl++" keep their plus */
@@ -62,6 +63,8 @@ export function splitKeys(keys: string): string[] {
 export interface ShortcutListRow {
   /** The keys, joined by "+", e.g. "Ctrl+Enter" */
   keys: string
+  /** Other keys doing the same, each joined by "+" too */
+  alternatives?: readonly string[]
   label: string
 }
 
@@ -71,7 +74,26 @@ export interface ShortcutListProps {
   /** Header of the columns, for assistive technologies */
   actionHeader: string
   keyHeader: string
+  /** Between the alternatives of a row, e.g. "or" */
+  orLabel: string
   rows: readonly ShortcutListRow[]
+}
+
+/** The key caps of one combination, read with a plus between them */
+function KeyCombination({ keys }: { keys: string }): ReactElement {
+  return (
+    <kbd>
+      {splitKeys(keys).map((key, index) => (
+        <Fragment key={`${key}-${index}`}>
+          {/* Read between the key caps, which the eye sees */}
+          {index > 0 ? <span className="u-visuallyhidden"> + </span> : null}
+          <Box component="kbd" sx={CAP_SX}>
+            {key}
+          </Box>
+        </Fragment>
+      ))}
+    </kbd>
+  )
 }
 
 /** A group of keyboard shortcuts: what each does, then its keys */
@@ -79,6 +101,7 @@ export function ShortcutList({
   labelledBy,
   actionHeader,
   keyHeader,
+  orLabel,
   rows
 }: ShortcutListProps): ReactElement {
   return (
@@ -96,19 +119,16 @@ export function ShortcutList({
               {row.label}
             </Box>
             <Box component="td" sx={KEYS_SX}>
-              <kbd>
-                {splitKeys(row.keys).map((key, index) => (
-                  <Fragment key={`${key}-${index}`}>
-                    {/* Read between the key caps, which the eye sees */}
-                    {index > 0 ? (
-                      <span className="u-visuallyhidden"> + </span>
-                    ) : null}
-                    <Box component="kbd" sx={CAP_SX}>
-                      {key}
+              {[row.keys, ...(row.alternatives ?? [])].map((keys, index) => (
+                <Fragment key={keys}>
+                  {index > 0 ? (
+                    <Box component="span" sx={OR_SX}>
+                      {` ${orLabel} `}
                     </Box>
-                  </Fragment>
-                ))}
-              </kbd>
+                  ) : null}
+                  <KeyCombination keys={keys} />
+                </Fragment>
+              ))}
             </Box>
           </tr>
         ))}

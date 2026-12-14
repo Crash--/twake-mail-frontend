@@ -2,7 +2,7 @@
 // TipTap (MIT) dressed in twake-mui, accessible (RGAA), and knows nothing
 // about email: images, quoted content and signatures arrive through props
 // and generic extensions (InlineImage, HtmlBlock).
-import { Box, CircularProgress } from '@linagora/twake-mui'
+import { Box, CircularProgress, useTheme } from '@linagora/twake-mui'
 import { Extension, type AnyExtension } from '@tiptap/core'
 import FileHandler from '@tiptap/extension-file-handler'
 import { TableKit } from '@tiptap/extension-table'
@@ -24,21 +24,26 @@ import {
   type ReactElement
 } from 'react'
 
+import { fieldTextSx, mouseFromMd } from '@/ds/FieldLine/FieldLine'
 import { FOCUS_RING_INSET } from '@/ds/FocusIndicator/focusIndicator'
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
 
+import { BOXED_FONT_SIZE } from './boxedToolbar'
+import { CaretBlock, offscreenBlocksSx } from './caretBlock'
 import { cleanPastedHtml } from './cleanPastedHtml'
 import { HtmlBlock, type HtmlBlockOptions } from './htmlBlock'
 import { ImageToolbar } from './ImageToolbar'
 import { Indent } from './indent'
 import { InlineImage, type InlineImageAttributes } from './inlineImage'
+import { KeptTextStyle } from './keptTextStyle'
 import { LinkDialog, type LinkDialogValue } from './LinkDialog'
+import { toLinkUrl } from './linkUrl'
 import { createPastedDataImages } from './pastedDataImages'
+import { QuoteBlock, QuoteCite, QuoteKeys } from './quoteBlock'
+import { SafeLink } from './safeLink'
 import { RichTextToolbar } from './RichTextToolbar'
 import { SelectionAction } from './SelectionAction'
 import { SmartTrailingBlock } from './smartTrailingBlock'
 import {
-  DEFAULT_FONT_SIZE,
   type EditorActions,
   type RichTextColor,
   type RichTextEditorActions,
@@ -70,6 +75,11 @@ export interface RichTextEditorProps {
    */
   shouldStorePastedDataImages?: boolean
   /**
+   * With `onImageFiles`: the image types the editor takes (paste, drop,
+   * toolbar); IMAGE_TYPES by default
+   */
+  imageTypes?: readonly string[]
+  /**
    * Images are being stored: a spinner named so over the text; null for
    * none
    */
@@ -91,6 +101,11 @@ export interface RichTextEditorProps {
    * `aria-disabled`. The content is kept for when it is enabled again
    */
   disabled?: boolean
+  /**
+   * Id of the error the text was refused for, shown elsewhere: the editing
+   * area says `aria-invalid` and is described by it too; null when valid
+   */
+  errorId?: string | null
   /**
    * Fills the height of its container (a flex column) and scrolls inside,
    * without a border: the editor of a window
@@ -137,10 +152,11 @@ const SETTINGS_TOOLBAR_ITEMS: readonly RichTextToolbarItemId[] = [
 ]
 
 const SETTINGS_FRAME_SX = {
-  border: `1px solid ${TMAIL.outlineField}`,
+  border: 1,
+  borderColor: 'border.main',
   borderRadius: '10px',
   overflow: 'hidden',
-  bgcolor: TMAIL.surface,
+  bgcolor: 'background.paper',
   '&[aria-disabled="true"]': { opacity: 0.5 },
   '& [role="toolbar"]': { borderTop: 'none', px: 1, pb: 1 }
 } as const
@@ -200,6 +216,38 @@ function createKeyboardExtension(actionsRef: ActionsRef): AnyExtension {
 }
 
 /**
+ * What Tab writes: four non-breaking spaces, as Summernote (tmail-flutter's
+ * editor) does; a tab character would collapse to one space in the mail
+ */
+export const TAB_TEXT = '\u00a0'.repeat(4)
+
+/**
+ * Tab writes a tab in the text (#470). Last of the Tab bindings: in a list
+ * it still indents the item, in a table it goes to the next cell. No
+ * keyboard trap: Shift+Tab is left alone (it outdents in a list, else it
+ * leaves the editor), and Ctrl+Shift+M, as on GitHub, switches Tab between
+ * writing a tab and moving the focus on
+ */
+const TabKey = Extension.create<object, { isMovingFocus: boolean }>({
+  name: 'richTextTab',
+  priority: 10,
+  addStorage() {
+    return { isMovingFocus: false }
+  },
+  addKeyboardShortcuts() {
+    return {
+      Tab: () =>
+        !this.storage.isMovingFocus &&
+        this.editor.commands.insertContent({ type: 'text', text: TAB_TEXT }),
+      'Ctrl-Shift-m': () => {
+        this.storage.isMovingFocus = !this.storage.isMovingFocus
+        return true
+      }
+    }
+  }
+})
+
+/**
  * ProseMirror calls `preventDefault()` on every Escape no key binding took,
  * and what holds the editor (a window, a dialog) ignores a handled Escape.
  * The key bindings still get it first; an Escape none of them takes goes up
@@ -216,10 +264,13 @@ function leaveEscapeToContainer(
   return true
 }
 
-function createImageFileHandler(actionsRef: ActionsRef): AnyExtension {
+function createImageFileHandler(
+  actionsRef: ActionsRef,
+  imageTypes: readonly string[]
+): AnyExtension {
   const report = (error: unknown): void => console.error(error)
   return FileHandler.configure({
-    allowedMimeTypes: [...IMAGE_TYPES],
+    allowedMimeTypes: [...imageTypes],
     onPaste: (editor, files) => {
       void insertImages(actionsRef, editor, files, null).catch(report)
     },
@@ -232,8 +283,10 @@ function createImageFileHandler(actionsRef: ActionsRef): AnyExtension {
 /**
  * A rich text editor with its toolbar.
  *
- * Keyboard: Tab leaves the editor (in a list, it indents the item first;
- * Shift+Tab outdents), Alt+F10 goes to the toolbar and Escape comes back,
+ * Keyboard: Tab writes a tab (in a list, it indents the item; in a table,
+ * it goes to the next cell), Shift+Tab leaves the editor (in a list, it
+ * outdents the item first), Ctrl+Shift+M makes Tab move the focus instead
+ * (and back), Alt+F10 goes to the toolbar and Escape comes back,
  * Ctrl/Cmd+K opens the link dialog, Ctrl+Shift+V pastes as plain text.
  * Arrows select an image in the text and Enter opens its toolbar (sizes,
  * removal: the keyboard alternative to the resize handles). Escape in the
@@ -246,7 +299,8 @@ function createImageFileHandler(actionsRef: ActionsRef): AnyExtension {
  * the toolbar and a 189 px text without border of its own
  */
 const BOXED_FRAME_SX = {
-  border: `1px solid ${TMAIL.outline}`,
+  border: 1,
+  borderColor: 'border.main',
   borderRadius: '10px',
   pt: '4px',
   px: 1,
@@ -260,7 +314,7 @@ const BOXED_FRAME_SX = {
     px: '10px',
     py: 1,
     fontSize: 16,
-    color: TMAIL.textBlack
+    color: 'text.primary'
   }
 } as const
 
@@ -272,12 +326,14 @@ export function RichTextEditor({
   fontFamilies,
   onImageFiles,
   shouldStorePastedDataImages = false,
+  imageTypes = IMAGE_TYPES,
   busyLabel = null,
   htmlBlock,
   footerBlockKinds = [],
   extensions = [],
   autoFocus = false,
   disabled = false,
+  errorId = null,
   fill = false,
   look = 'compact',
   isToolbarBelow = false,
@@ -289,6 +345,7 @@ export function RichTextEditor({
   testIds = {},
   selectionAction
 }: RichTextEditorProps): ReactElement {
+  const theme = useTheme()
   const isSettingsLook = look === 'settings'
   const editorId = useId()
   const helpId = useId()
@@ -318,19 +375,27 @@ export function RichTextEditor({
         // gives one above them on demand, and the gap cursor still lets the
         // user type between them on purpose
         trailingNode: false,
-        link: {
-          openOnClick: false,
-          autolink: true,
-          defaultProtocol: 'https'
-        }
+        link: false
       }),
-      TextStyleKit.configure({ lineHeight: false }),
+      SafeLink.configure({
+        openOnClick: false,
+        autolink: true,
+        defaultProtocol: 'https'
+      }),
+      TextStyleKit.configure({ lineHeight: false, textStyle: false }),
+      KeptTextStyle,
       TextAlign.configure({ types: ['paragraph', 'heading'] }),
       Indent,
       // Tables pasted from a spreadsheet or a page keep their cells
       TableKit.configure({ table: { resizable: false } }),
       InlineImage,
+      CaretBlock,
       HtmlBlock.configure(htmlBlock ?? {}),
+      // After the paragraph: the first block of the schema fills the
+      // empty documents
+      QuoteBlock,
+      QuoteCite,
+      QuoteKeys,
       SmartTrailingBlock.configure({
         isFooter: node =>
           node.type.name === HtmlBlock.name &&
@@ -338,13 +403,14 @@ export function RichTextEditor({
       }),
       // The extensions read the ref in event handlers only, never while
       // rendering: the compiler cannot see it through the TipTap options
-      // eslint-disable-next-line react-hooks/refs
+      // eslint-disable-next-line react-compiler/refs
       createKeyboardExtension(actionsRef),
-      // eslint-disable-next-line react-hooks/refs
-      ...(onImageFiles ? [createImageFileHandler(actionsRef)] : []),
+      TabKey,
+      // eslint-disable-next-line react-compiler/refs
+      ...(onImageFiles ? [createImageFileHandler(actionsRef, imageTypes)] : []),
       ...(onImageFiles && shouldStorePastedDataImages
-        ? // eslint-disable-next-line react-hooks/refs
-          [createPastedDataImages(actionsRef, IMAGE_TYPES)]
+        ? // eslint-disable-next-line react-compiler/refs
+          [createPastedDataImages(actionsRef, imageTypes)]
         : []),
       ...extensions
     ],
@@ -357,7 +423,8 @@ export function RichTextEditor({
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': labels.editor,
-        'aria-describedby': helpId,
+        'aria-describedby': errorId === null ? helpId : `${errorId} ${helpId}`,
+        ...(errorId === null ? {} : { 'aria-invalid': 'true' }),
         ...(testIds.editor ? { 'data-testid': testIds.editor } : {})
       },
       transformPastedHTML: cleanPastedHtml,
@@ -391,8 +458,11 @@ export function RichTextEditor({
   const openLinkDialog = (): void => {
     const { from, to } = editor.state.selection
     const href = String(editor.getAttributes('link').href ?? '')
+    const text = editor.state.doc.textBetween(from, to, ' ')
+    // A selected address fills the URL too, as tmail-flutter's (tf#4162)
+    const url = href === '' && toLinkUrl(text) !== null ? text.trim() : href
     setLinkDialog({
-      value: { text: editor.state.doc.textBetween(from, to, ' '), url: href },
+      value: { text, url },
       canRemove: href !== ''
     })
   }
@@ -477,9 +547,15 @@ export function RichTextEditor({
       onPickImages={onImageFiles ? () => fileInputRef.current?.click() : null}
       hasInsertButtons={hasInsertButtons}
       placement={isToolbarBelow || isSettingsLook ? 'bottom' : 'top'}
+      // Under the text, the boxed signature has the bar of the composer
       look={
-        look === 'boxed' ? 'boxed' : isSettingsLook ? 'compact' : 'composer'
+        look === 'boxed' && !isToolbarBelow
+          ? 'boxed'
+          : isSettingsLook
+            ? 'compact'
+            : 'composer'
       }
+      defaultFontSize={look === 'boxed' ? BOXED_FONT_SIZE : undefined}
       actionsRef={actionsRef}
       disabled={disabled}
       buttonTestId={testIds.toolbarButton}
@@ -529,28 +605,35 @@ export function RichTextEditor({
                 flex: '1 1 auto',
                 minHeight: 0,
                 overflowY: 'auto',
-                '& > div, & .ProseMirror': { minHeight: '100%' }
+                // Flex, not a % min-height (unresolved under an auto height), so a click anywhere in the body lands in the editable
+                '& > div': {
+                  minHeight: '100%',
+                  display: 'flex',
+                  flexDirection: 'column'
+                }
               }
             : {}),
           '& .ProseMirror': {
             // Filling a window, the outline of the focus is drawn inside
             ...(fill ? FOCUS_RING_INSET : { '--focus-ring-offset': '1px' }),
-            minHeight: fill ? undefined : 240,
-            // The body of a window, as tmail-flutter's editor: 16 px above,
-            // 25 px at the sides, Inter Regular in dark grey (#222222)
-            padding: fill ? '16px 25px' : 1.5,
+            ...(fill ? { flex: '1 0 auto' } : { minHeight: 240 }),
+            // The body of a window (Figma): 24 px above, 16 px at the sides
+            padding: fill ? '24px 16px' : 1.5,
             border: fill ? 'none' : '1px solid',
             borderColor: 'divider',
             borderRadius: 1,
-            fontSize: DEFAULT_FONT_SIZE,
+            // 14 px where twake-mui's fields are 14 px (`mouseFromMd`), 16 px
+            // elsewhere so that iOS Safari does not zoom into it: the
+            // composer's body in body2 (Figma), the others in the page's
+            // text. On screen only: the message keeps its own sizes
             ...(fill
-              ? {
-                  fontWeight: 400,
-                  lineHeight: '18.4px',
-                  letterSpacing: 0,
-                  color: TMAIL.textInk
-                }
-              : { lineHeight: 1.5 }),
+              ? { ...fieldTextSx(theme), color: 'text.primary' }
+              : {
+                  [mouseFromMd(theme)]: {
+                    fontSize: theme.typography.body3.fontSize
+                  },
+                  lineHeight: 1.5
+                }),
             overflowWrap: 'anywhere'
           },
           // Greyed as the other disabled fields of twake-mui (the settings
@@ -572,13 +655,7 @@ export function RichTextEditor({
                 }
               }
             : {}),
-          // A long draft (a quoted thread, big tables) has thousands of nodes: the blocks
-          // out of view are not laid out nor painted at each key (docs/perf/composer.md).
-          // `auto` keeps their text reachable by find and by assistive technologies
-          '& .ProseMirror > *': {
-            contentVisibility: 'auto',
-            containIntrinsicSize: 'auto 300px'
-          },
+          ...offscreenBlocksSx(window),
           '& .ProseMirror p': {
             margin: 0,
             minHeight: fill ? '18.4px' : '1.5em'
@@ -659,7 +736,7 @@ export function RichTextEditor({
       <input
         ref={fileInputRef}
         type="file"
-        accept={IMAGE_TYPES.join(',')}
+        accept={imageTypes.join(',')}
         multiple
         hidden
         onChange={handleFiles}
@@ -672,6 +749,7 @@ export function RichTextEditor({
         onApply={applyLink}
         onRemove={removeLink}
         onClose={closeLinkDialog}
+        anchorEl={container}
         textInputTestId={testIds.linkTextInput}
         urlInputTestId={testIds.linkUrlInput}
         applyButtonTestId={testIds.linkApplyButton}

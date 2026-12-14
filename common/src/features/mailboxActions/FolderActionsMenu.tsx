@@ -7,11 +7,13 @@ import {
   type PopoverPosition
 } from '@linagora/twake-mui'
 import type { ReactElement } from 'react'
-import { LINAGORA_CAPABILITIES } from 'jmap-client-ts/linagora'
+import { LINAGORA_CAPABILITIES } from '@linagora/jmap-client-ts/linagora'
 import { useHref } from 'react-router'
 
+import { isPersonalMailbox } from '@common/features/mailbox/mailboxTree'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
+import { useMailboxRights } from '@common/features/mailbox/useMailboxRights'
 import { useRecovery } from '@common/features/recovery/RecoveryProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 import { useI18n } from '@common/i18n/useI18n'
@@ -22,6 +24,12 @@ import {
   type FolderActionId
 } from './folderActionItems'
 import { useFolderActions } from './FolderActionsProvider'
+import {
+  isSubaddressable,
+  isSubaddressingAllowed,
+  isSubaddressingSupported,
+  mayAdministerRights
+} from './subaddressing'
 
 /** The actions that show their progress above the list */
 const LONG_ACTIONS: readonly FolderActionId[] = [
@@ -58,8 +66,17 @@ export function FolderActionsMenu({
   const { t } = useI18n()
   const recovery = useRecovery()
   const { data: mailboxes = [] } = useMailboxes()
-  const { session } = useJmapSession()
+  const { session, accountId, mailAddress } = useJmapSession()
   const { run } = useFolderActions()
+  // Sub-addressing, for a personal folder or a team mailbox folder, on a
+  // server that delivers it: whether it is on is read from the rights of
+  // the folder, kept a while in the cache
+  const hasSubaddressing =
+    mailbox !== null &&
+    anchor !== null &&
+    isSubaddressable(mailbox, mailboxes) &&
+    isSubaddressingSupported(session, accountId)
+  const rights = useMailboxRights(hasSubaddressing ? mailbox.id : null)
   // One long folder action at a time, as tmail-flutter
   const isLongActionRunning = useFolderActionProgress().progress !== null
   // Opening a folder in a new tab is a link: the browser does it
@@ -71,7 +88,20 @@ export function FolderActionsMenu({
       ? []
       : availableFolderActions(mailbox, mailboxes, {
           canRecover: recovery.isAvailable,
-          canFilter: LINAGORA_CAPABILITIES.filter in session.capabilities
+          canFilter: LINAGORA_CAPABILITIES.filter in session.capabilities,
+          subaddressing: hasSubaddressing
+            ? {
+                isAllowed: rights.isSuccess
+                  ? isSubaddressingAllowed(rights.data)
+                  : null,
+                // A team folder: James shows the entry of `anyone`, and
+                // takes a change to it, to a manager only
+                mayChange:
+                  isPersonalMailbox(mailbox) ||
+                  (rights.isSuccess &&
+                    mayAdministerRights(rights.data, mailAddress))
+              }
+            : null
         })
 
   return (

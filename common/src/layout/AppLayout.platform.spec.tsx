@@ -8,6 +8,10 @@ import { AppConfigProvider } from '@common/config/AppConfigProvider'
 import { resolveConfig } from '@common/config/config'
 import type { AuthService } from '@common/features/auth/types'
 import {
+  makeFakeJmapServer,
+  type FakeJmapServer
+} from '@common/testing/fakeJmapServer'
+import {
   makeFakeBasicAuthService,
   makeFakeOidcAuthService
 } from '@common/testing/makeFakeAuthService'
@@ -55,6 +59,7 @@ function platformResponse(
         public_name: 'Alice Martin'
       })
     case '/settings/context':
+      return attributes(platformContext)
     case '/settings/flags':
       return attributes({})
     case '/apps/':
@@ -79,6 +84,9 @@ function platformResponse(
   }
 }
 
+/** The context of the Workplace, its `help_link` */
+let platformContext: Record<string, unknown> = {}
+
 type FetchMock = jest.Mock<
   Promise<Response>,
   [input: RequestInfo | URL, init?: RequestInit]
@@ -89,10 +97,20 @@ function requestUrl(input: RequestInfo | URL): string {
   return input instanceof URL ? input.href : input
 }
 
-function mockPlatform(isExchangeAccepted = true): FetchMock {
+function mockPlatform(
+  isExchangeAccepted = true,
+  appDashboard: unknown = null
+): FetchMock {
   const fetchMock: FetchMock = jest.fn(
     (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const url = new URL(requestUrl(input))
+      if (
+        url.origin === window.location.origin &&
+        url.pathname === '/assets/configurations/app_dashboard.json' &&
+        appDashboard !== null
+      ) {
+        return Promise.resolve(jsonResponse(appDashboard))
+      }
       // The ecosystem document of the server, for error reporting
       if (url.origin !== PLATFORM) return Promise.resolve(jsonResponse({}, 404))
       return Promise.resolve(platformResponse(url, init, isExchangeAccepted))
@@ -115,7 +133,9 @@ function withConfig(ui: ReactElement): ReactElement {
       AUTH_MODE: 'oidc',
       SSO_BASE_URL: 'https://sso.example.com',
       WEB_OIDC_CLIENT_ID: 'twake-mail',
-      WORKPLACE_EMBEDDING: true
+      TDRIVE_ENABLED: true,
+      WORKPLACE_EMBEDDING: true,
+      APP_GRID_AVAILABLE: 'supported'
     },
     'https://mail.example.com'
   )
@@ -133,20 +153,27 @@ const oidcService = (
 
 function renderLayout({
   authService = oidcService(),
-  route = '/'
+  route = '/',
+  jmapServer
 }: {
   authService?: AuthService
   route?: string
+  jmapServer?: FakeJmapServer
 } = {}): void {
   renderWithProviders(withConfig(<AppLayout />), {
     route,
     path: '*',
     authService,
+    jmapServer,
     withJmapSession: true,
     childRoutes: (
       <>
         <Route index element={<p>Routed content</p>} />
         <Route path="mailbox/:mailboxId" element={<p>Folder content</p>} />
+        <Route
+          path="mailbox/:mailboxId/email/:emailId"
+          element={<p>Email content</p>}
+        />
         <Route path="settings/*" element={<p>Settings content</p>} />
       </>
     )
@@ -161,6 +188,7 @@ describe('AppLayout with the platform bar', () => {
   })
   afterEach(() => {
     globalThis.fetch = originalFetch
+    platformContext = {}
     resetViewport()
   })
 
@@ -198,6 +226,45 @@ describe('AppLayout with the platform bar', () => {
     )
   })
 
+  it('puts the help of the Workplace and the support of the mail behind one "?"', async () => {
+    platformContext = { help_link: 'https://help.example.com/' }
+    mockPlatform()
+    renderLayout({
+      jmapServer: makeFakeJmapServer({
+        capabilities: {
+          'com:linagora:params:jmap:contact:support': {
+            httpLink: 'https://support.example.com/help'
+          }
+        }
+      })
+    })
+
+    const bar = await screen.findByTestId('twake-bar')
+    const help = await within(bar).findByRole('button', { name: 'Help' })
+    expect(within(bar).queryAllByRole('link', { name: /help/i })).toHaveLength(
+      0
+    )
+    await userEvent.click(help)
+    expect(
+      await screen.findByRole('menuitem', { name: 'Help center' })
+    ).toHaveAttribute('href', 'https://help.example.com/')
+    expect(
+      screen.getByRole('menuitem', { name: 'Get help or report a bug' })
+    ).toHaveAttribute('href', 'https://support.example.com/help')
+  })
+
+  it('offers Drive in a composer opened from the layout', async () => {
+    mockPlatform()
+    renderLayout()
+
+    await screen.findByRole('button', { name: 'Applications' })
+    await userEvent.click(screen.getByRole('button', { name: 'Compose' }))
+
+    expect(
+      await screen.findByRole('button', { name: 'Attach from Drive' })
+    ).toBeVisible()
+  })
+
   it('lists the apps of the platform', async () => {
     mockPlatform()
     renderLayout()
@@ -230,8 +297,8 @@ describe('AppLayout with the platform bar', () => {
     })
   })
 
-  it('keeps the bar of the mail under it below the desktop size, with the folders and a gear', async () => {
-    mockViewport({ width: 390, touch: true })
+  it('keeps the bar of the mail under it on a tablet, with the folders and a gear', async () => {
+    mockViewport({ width: 700, touch: true })
     mockPlatform()
     renderLayout({ route: '/mailbox/mailbox-inbox' })
 
@@ -250,6 +317,66 @@ describe('AppLayout with the platform bar', () => {
     expect(await screen.findByText('Settings content')).toBeVisible()
   })
 
+  it('gives an email open on a phone the screen under the platform bar', async () => {
+    mockViewport({ width: 390, touch: true })
+    mockPlatform()
+    renderLayout({ route: '/mailbox/mailbox-inbox/email/e1' })
+
+    expect(await screen.findByText('Email content')).toBeVisible()
+    expect(await screen.findByTestId('twake-bar')).toBeVisible()
+    expect(screen.queryByTestId('top-bar')).toBe(null)
+  })
+
+  it('puts the settings of a phone at the foot of the drawer, out of the bar of the mail', async () => {
+    mockViewport({ width: 390, touch: true })
+    mockPlatform()
+    renderLayout({ route: '/mailbox/mailbox-inbox' })
+
+    expect(await screen.findByTestId('twake-bar')).toBeVisible()
+    const topBar = screen.getByTestId('top-bar')
+    expect(
+      await within(topBar).findByTestId('top-bar-folder-name')
+    ).toHaveTextContent('Inbox')
+    expect(within(topBar).queryByRole('button', { name: 'Settings' })).toBe(
+      null
+    )
+
+    await userEvent.click(
+      within(topBar).getByRole('button', { name: 'Show folders' })
+    )
+    await userEvent.click(
+      within(await screen.findByTestId('mailbox-drawer')).getByRole('link', {
+        name: 'Settings'
+      })
+    )
+    expect(await screen.findByText('Settings content')).toBeVisible()
+  })
+
+  it.each([
+    ['a phone', 390],
+    ['a tablet', 820]
+  ])(
+    'leaves the help and the filter out of the bar of the mail on %s',
+    async (_, width) => {
+      mockViewport({ width, touch: true })
+      mockPlatform()
+      renderLayout({
+        route: '/mailbox/mailbox-inbox',
+        jmapServer: makeFakeJmapServer({
+          capabilities: {
+            'com:linagora:params:jmap:contact:support': {
+              httpLink: 'https://support.example.com/help'
+            }
+          }
+        })
+      })
+
+      await screen.findByTestId('top-bar')
+      expect(screen.queryByTestId('help-button')).toBe(null)
+      expect(screen.queryByTestId('list-filter-button')).toBe(null)
+    }
+  )
+
   it('keeps the bar, with a log out button, when the platform refuses the token', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     mockPlatform(false)
@@ -261,6 +388,11 @@ describe('AppLayout with the platform bar', () => {
       expect(bar).toHaveAttribute('data-status', 'public')
     })
     expect(within(bar).queryByRole('button', { name: 'Account' })).toBe(null)
+    expect(
+      within(screen.getByTestId('search-row')).getByRole('button', {
+        name: 'Settings'
+      })
+    ).toBeVisible()
     await userEvent.click(within(bar).getByTestId('account-menu-button'))
     await userEvent.click(screen.getByTestId('logout-button'))
 
@@ -276,7 +408,41 @@ describe('AppLayout with the platform bar', () => {
     const bar = await screen.findByTestId('twake-bar')
     expect(bar).toHaveAttribute('data-status', 'public')
     expect(within(bar).getByTestId('account-menu-button')).toBeVisible()
+    expect(
+      within(screen.getByTestId('search-row')).getByRole('button', {
+        name: 'Settings'
+      })
+    ).toBeVisible()
+    // No app_dashboard.json: no apps grid
+    expect(within(bar).queryByTestId('twake-bar-apps-button')).toBe(null)
     expect(platformRequests(fetchMock)).toEqual([])
+  })
+
+  it('lists the apps of app_dashboard.json off the platform, before the account menu', async () => {
+    mockPlatform(true, {
+      apps: [
+        {
+          appName: 'Drive',
+          appLink: 'https://drive.example.com',
+          icon: 'ic_tdrive_app.svg'
+        }
+      ]
+    })
+    renderLayout({ authService: oidcService(null) })
+
+    const bar = await screen.findByTestId('twake-bar')
+    const appsButton = await within(bar).findByTestId('twake-bar-apps-button')
+    const accountButton = within(bar).getByTestId('account-menu-button')
+    expect(
+      appsButton.compareDocumentPosition(accountButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(within(bar).queryByTestId('twake-bar-user-button')).toBe(null)
+    await userEvent.click(appsButton)
+    expect(await screen.findByTitle('Drive')).toHaveAttribute(
+      'href',
+      'https://drive.example.com'
+    )
   })
 
   it('asks no platform in basic mode, which has no ID token', async () => {
@@ -287,10 +453,16 @@ describe('AppLayout with the platform bar', () => {
       'data-status',
       'public'
     )
+    // As tmail-flutter: the settings only behind the initial of the user
+    expect(
+      within(screen.getByTestId('search-row')).queryByRole('button', {
+        name: 'Settings'
+      })
+    ).toBe(null)
     expect(platformRequests(fetchMock)).toEqual([])
   })
 
-  it('leaves the bar to Twake Workplace when it frames the app', async () => {
+  it('leaves the bar to Twake Workplace when it frames the app, still signed in to it', async () => {
     mockIsInIframe.mockReturnValue(true)
     const fetchMock = mockPlatform()
     renderLayout()
@@ -303,6 +475,11 @@ describe('AppLayout with the platform bar', () => {
         name: 'Settings'
       })
     ).toBeVisible()
-    expect(platformRequests(fetchMock)).toEqual([])
+    // For the Drive picker of the composer: no menu of the platform to read
+    await waitFor(() => {
+      expect(platformRequests(fetchMock)).toEqual([
+        `${PLATFORM}/auth/token_exchange`
+      ])
+    })
   })
 })

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { JmapHttpError } from 'jmap-client-ts'
+import { JmapHttpError } from '@linagora/jmap-client-ts'
 import { useMemo } from 'react'
 
 import { emailKeys } from '@common/features/email/queries'
@@ -9,6 +9,7 @@ import {
   findTeamFolderId,
   findTeamHomeId,
   isPersonalMailbox,
+  isTeamMailbox,
   mailboxPath
 } from '@common/features/mailbox/mailboxTree'
 import {
@@ -17,22 +18,25 @@ import {
   type MailboxListData,
   type MailboxSummary
 } from '@common/features/mailbox/queries'
+import { labelDisplayName } from '@common/features/labels/labelDisplayName'
 import { useMailboxName } from '@common/features/mailbox/useMailboxName'
 import type { EmailListItemData } from '@common/features/thread/queries'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
+import { ownStatesOf } from '@common/features/push/ownStates'
 import { useI18n } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
 import { mayOnEmail, rightForAction } from './emailRights'
+import { fetchCurrentEmails } from './fetchCurrentEmails'
 import {
   applyEmailChanges,
   findCachedEmail,
   findListRows
 } from './optimisticEmailChanges'
 import {
-  invertEmailChanges,
   planEmailChanges,
+  undoEmailChanges,
   type EmailChange,
   type EmailOperation,
   type TargetEmail
@@ -53,6 +57,7 @@ export type EmailActionName =
   | 'deletePermanently'
   | 'addLabel'
   | 'removeLabel'
+  | 'setLabels'
   | 'setKeyword'
 
 export interface EmailActionRequest {
@@ -64,6 +69,14 @@ export interface EmailActionRequest {
   destinationId?: string
   /** The label `addLabel` and `removeLabel` set or take off */
   label?: { keyword: string; displayName: string }
+  /**
+   * The labels `setLabels` puts on and takes off, in one `Email/set`:
+   * concurrent ones on the same email would overwrite each other
+   */
+  labels?: {
+    added: readonly { keyword: string }[]
+    removed: readonly { keyword: string }[]
+  }
   /** The keyword `setKeyword` sets (no label, no toast of its own) */
   keyword?: string
   /**
@@ -100,16 +113,44 @@ const DESTINATION_ROLES: Partial<Record<EmailActionName, string>> = {
 export function findActionDestination(
   mailboxes: readonly MailboxSummary[],
   action: EmailActionName,
-  /** The folder the emails are in: a team mailbox has its own Trash */
+  /**
+   * The folder the emails are in: a team mailbox has its own Trash, a
+   * folder shared by another user goes to the user's Trash
+   */
   fromMailboxId: string | null = null
 ): string | null {
   const role = DESTINATION_ROLES[action]
   if (role === undefined) return null
   const from = mailboxes.find(mailbox => mailbox.id === fromMailboxId)
-  if (role === 'trash' && from !== undefined && !isPersonalMailbox(from)) {
+  if (role === 'trash' && from !== undefined && isTeamMailbox(from)) {
     return findTeamFolderId(mailboxes, from.id, 'trash')
   }
   return findMailboxIdByRole(mailboxes, role)
+}
+
+/**
+ * The actions team mailboxes and the folders other users share do not
+ * have, as their menus (they have neither Archive nor Spam): refused here
+ * too, for the shortcuts that run them
+ */
+const PERSONAL_ONLY_ACTIONS: readonly EmailActionName[] = [
+  'archive',
+  'markAsSpam'
+]
+
+/**
+ * Whether the email is a team one: by the folder it is shown in, or out of
+ * a folder by the folders it is in (as `availableEmailActions`)
+ */
+function isTeamEmail(
+  email: TargetEmail,
+  mailboxes: readonly MailboxSummary[],
+  fromMailboxId: string | null
+): boolean {
+  const from = mailboxes.find(mailbox => mailbox.id === fromMailboxId)
+  return from === undefined
+    ? findTeamHomeId(mailboxes, email) !== null
+    : !isPersonalMailbox(from)
 }
 
 /**
@@ -136,8 +177,40 @@ function groupByHome(
   }))
 }
 
+/** The actions that take emails out of the folder they are in */
+const MOVE_ACTIONS: readonly EmailActionName[] = [
+  'archive',
+  'moveToTrash',
+  'moveTo',
+  'markAsSpam',
+  'markAsNotSpam'
+]
+
+/**
+ * The emails a move takes out of the folder it starts from. A conversation
+ * acted on from a folder moves its emails of that folder only: those the
+ * user sent stay in Sent, the drafts in Drafts, as in a mailbox sorted by
+ * folders. When none is in it (an email opened from another folder), all
+ * of them move.
+ */
+export function inStartFolder(
+  emails: readonly TargetEmail[],
+  mailboxId: string | null
+): readonly TargetEmail[] {
+  if (mailboxId === null) return emails
+  const inFolder = emails.filter(email => mailboxId in email.mailboxIds)
+  return inFolder.length === 0 ? emails : inFolder
+}
+
 function toOperation(
-  { action, mailboxId, destinationId, label, keyword }: EmailActionRequest,
+  {
+    action,
+    mailboxId,
+    destinationId,
+    label,
+    labels,
+    keyword
+  }: EmailActionRequest,
   mailboxes: readonly MailboxSummary[]
 ): EmailOperation | null {
   switch (action) {
@@ -160,14 +233,32 @@ function toOperation(
             keyword: label.keyword,
             isSet: action === 'addLabel'
           }
+    case 'setLabels':
+      return labels === undefined
+        ? null
+        : {
+            kind: 'keywords',
+            keywords: Object.fromEntries([
+              ...labels.added.map(({ keyword }) => [keyword, true] as const),
+              ...labels.removed.map(({ keyword }) => [keyword, false] as const)
+            ])
+          }
     case 'setKeyword':
       return keyword === undefined
         ? null
         : { kind: 'keyword', keyword, isSet: true }
     case 'moveTo':
+      // Into Spam it is read, as "Mark as spam" (tmail-flutter #2203)
       return destinationId === undefined
         ? null
-        : { kind: 'move', from: mailboxId, to: destinationId }
+        : {
+            kind: 'move',
+            from: mailboxId,
+            to: destinationId,
+            markSeen: mailboxes.some(
+              mailbox => mailbox.id === destinationId && mailbox.role === 'junk'
+            )
+          }
     default: {
       const to = findActionDestination(mailboxes, action, mailboxId)
       return to === null
@@ -217,11 +308,17 @@ export function useEmailActions(): EmailActions {
       queryClient.getQueryData<MailboxListData>(mailboxKeys.list(accountId))
         ?.list ?? []
 
-    /** Shows the changes, sends them, rolls back the ones refused */
+    /**
+     * Shows the changes, sends them, rolls back the ones refused.
+     * `planSent` plans what is sent once they are shown, when it differs
+     * (an undo, from the server state): the screen does not wait for it.
+     */
     async function execute(
       changes: readonly EmailChange[],
       knownRows: ReadonlyMap<string, EmailListItemData> = new Map(),
-      onProgress?: (sent: number, total: number) => void
+      onProgress?: (sent: number, total: number) => void,
+      planSent: () => Promise<readonly EmailChange[]> = () =>
+        Promise.resolve(changes)
     ): Promise<ExecuteResult> {
       const ids = changes.map(change => change.before.id)
       // An email undone or retried may have left every loaded list
@@ -229,17 +326,35 @@ export function useEmailActions(): EmailActions {
         ...knownRows,
         ...findListRows(queryClient, accountId, ids)
       ])
-      applyEmailChanges(queryClient, accountId, changes, rows)
-      const { failedIds, error } = await sendEmailChanges(
-        client,
+      const isComplete = applyEmailChanges(
+        queryClient,
         accountId,
         changes,
-        {
-          batchSize,
-          extraCapabilities,
-          onProgress: onProgress && (sent => onProgress(sent, changes.length))
-        }
+        rows
       )
+      const ownStates = ownStatesOf(client, accountId)
+      // Its push may come before its answer: it waits for it
+      const settle = isComplete ? ownStates.track('Email') : null
+      const { failedIds, error } = await planSent()
+        .then(sent =>
+          sendEmailChanges(client, accountId, sent, {
+            batchSize,
+            extraCapabilities,
+            onProgress: onProgress && (done => onProgress(done, sent.length)),
+            // The lists already show these changes: their push needs no
+            // `Email/changes`
+            ...(isComplete
+              ? {
+                  onStateChanged: (oldState: string, newState: string) => {
+                    ownStates.record('Email', oldState, newState)
+                  }
+                }
+              : {})
+          })
+        )
+        .finally(() => {
+          settle?.()
+        })
       const failedSet = new Set(failedIds)
       const failed = changes.filter(change => failedSet.has(change.before.id))
       if (failed.length > 0) {
@@ -293,17 +408,67 @@ export function useEmailActions(): EmailActions {
       })
     }
 
-    /** Runs changes without a toast once done (an undo) */
-    async function replay(
+    /** The emails as the server holds them now; null when unreadable */
+    async function readCurrentEmails(
+      ids: readonly string[]
+    ): Promise<ReadonlyMap<string, TargetEmail> | null> {
+      try {
+        const emails = await fetchCurrentEmails(client, accountId, ids, {
+          extraCapabilities
+        })
+        return new Map(emails.map(email => [email.id, email]))
+      } catch (error: unknown) {
+        console.error('[email] Cannot read the emails to undo', error)
+        return null
+      }
+    }
+
+    /**
+     * Undoes changes, without a toast once done. Shown at once, planned
+     * from the loaded lists. Sent as planned from where the server holds
+     * the emails now, read each time (a retry too): another tab or client
+     * may have moved them since, and the lists they left do not know
+     * where. An email gone since is left out. When the server cannot be
+     * read, the patch is planned from the state the action left.
+     */
+    async function undo(
       changes: readonly EmailChange[],
       rows: ReadonlyMap<string, EmailListItemData>
     ): Promise<void> {
-      const result = await execute(changes, rows)
+      const shown = undoEmailChanges(changes, id =>
+        findCachedEmail(queryClient, accountId, id)
+      )
+      const result = await execute(shown, rows, undefined, async () => {
+        const current = await readCurrentEmails(
+          changes.flatMap(({ before, after }) =>
+            after === null ? [] : [before.id]
+          )
+        )
+        return undoEmailChanges(
+          current === null
+            ? changes
+            : changes.filter(({ before }) => current.has(before.id)),
+          id => current?.get(id) ?? null
+        )
+      })
       if (result.failed.length > 0) {
+        const failedIds = new Set(result.failed.map(({ before }) => before.id))
         notifyFailure(result.error, () => {
-          void replay(result.failed, result.rows)
+          undoLogged(
+            changes.filter(({ before }) => failedIds.has(before.id)),
+            result.rows
+          )
         })
       }
+    }
+
+    function undoLogged(
+      changes: readonly EmailChange[],
+      rows: ReadonlyMap<string, EmailListItemData>
+    ): void {
+      undo(changes, rows).catch((error: unknown) => {
+        console.error('[email] Cannot undo', error)
+      })
     }
 
     function successMessage(
@@ -348,13 +513,17 @@ export function useEmailActions(): EmailActions {
         case 'addLabel':
           return count === 1
             ? t('labels.toasts.addedToEmail', {
-                labelName: request.label?.displayName ?? ''
+                labelName: request.label
+                  ? labelDisplayName(request.label, t)
+                  : ''
               })
             : t('labels.toasts.addedToEmails')
         case 'removeLabel':
           return t('labels.toasts.removedFromEmail', {
-            labelName: request.label?.displayName ?? ''
+            labelName: request.label ? labelDisplayName(request.label, t) : ''
           })
+        case 'setLabels':
+          return t('labels.toasts.updated')
         case 'markUnsubscribed':
           return t('unsubscribe.done')
         case 'setKeyword':
@@ -369,7 +538,12 @@ export function useEmailActions(): EmailActions {
     }
 
     async function run(initial: EmailActionRequest): Promise<boolean> {
-      let request = initial
+      let request = MOVE_ACTIONS.includes(initial.action)
+        ? {
+            ...initial,
+            emails: inStartFolder(initial.emails, initial.mailboxId)
+          }
+        : initial
       // The folders are loaded with the tree; fetched here if not yet
       const list =
         (
@@ -380,6 +554,20 @@ export function useEmailActions(): EmailActions {
             })
             .catch(() => null)
         )?.list ?? []
+      // What team mailboxes do not have would move them to personal folders
+      if (PERSONAL_ONLY_ACTIONS.includes(request.action)) {
+        const personal = request.emails.filter(
+          email => !isTeamEmail(email, list, request.mailboxId)
+        )
+        if (personal.length < request.emails.length) {
+          notify({
+            message: t('emailActions.notInTeamMailbox'),
+            severity: 'error'
+          })
+          if (personal.length === 0) return false
+          request = { ...request, emails: personal }
+        }
+      }
       // What the rights of the folders forbid is refused, with its reason
       const right = rightForAction(request.action)
       const allowed = request.emails.filter(email =>
@@ -448,7 +636,7 @@ export function useEmailActions(): EmailActions {
                   label: t('common.undo'),
                   isUndo: true,
                   onClick: () => {
-                    void replay(invertEmailChanges(result.done), result.rows)
+                    undoLogged(result.done, result.rows)
                   },
                   'data-testid': 'toast-undo-button'
                 }

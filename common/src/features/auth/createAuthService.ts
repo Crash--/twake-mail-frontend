@@ -19,12 +19,16 @@ export function createAuthService(
   { framed = false, redirectUri }: AuthServiceOptions = {}
 ): AuthService {
   if (config.authMode === 'basic') {
-    return createBasicAuthService({ jmapSessionUrl: config.jmapSessionUrl })
+    return createBasicAuthService({
+      jmapSessionUrl: config.jmapSessionUrl,
+      sessionSharingTimeoutMs: config.basicSessionSharingTimeoutMs
+    })
   }
   if (!config.oidc) {
     throw new Error('OIDC mode without OIDC configuration')
   }
-  return createOidcAuthService(config.oidc, undefined, {
+  return createOidcAuthService(config.oidc, {
+    apiUrl: config.jmapSessionUrl,
     framed,
     ...(redirectUri === undefined ? {} : { redirectUri })
   })

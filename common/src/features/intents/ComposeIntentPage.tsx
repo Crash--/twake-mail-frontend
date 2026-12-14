@@ -1,6 +1,6 @@
-import { Icon } from '@linagora/twake-icons'
-import { Typography } from '@linagora/twake-mui'
-import type { IntentService } from 'cozy-interapp'
+import { Icon, Cross } from '@linagora/twake-icons'
+import { Paper, Typography } from '@linagora/twake-mui'
+import type { IntentServiceAPI } from 'cozy-interapp'
 import {
   Suspense,
   useCallback,
@@ -9,7 +9,6 @@ import {
   type ReactElement
 } from 'react'
 
-import { Cross } from '@/ds/FlutterIcons/FlutterIcons'
 import { ActionIconButton } from '@/ds/ActionIconButton/ActionIconButton'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import { useDocumentTitle } from '@common/app/DocumentTitleProvider'
@@ -20,12 +19,13 @@ import {
   type ComposerOutcome
 } from '@common/features/composer/ComposerForm'
 import type { MailtoFields } from '@common/features/composer/mailto'
+import { PlatformProvider } from '@common/features/platform/PlatformProvider'
 import { useI18n } from '@common/i18n/useI18n'
 
 import type { ComposeIntentResult } from './composeIntent'
 
 export interface ComposeIntentPageProps {
-  service: IntentService
+  service: IntentServiceAPI
   fields: MailtoFields
 }
 
@@ -102,7 +102,9 @@ export function ComposeIntentPage({
   if (isSettled) return null
 
   return (
-    <div
+    <Paper
+      square
+      elevation={0}
       className="u-flex u-flex-column u-h-100 u-ov-hidden"
       data-testid="compose-intent"
     >
@@ -120,20 +122,23 @@ export function ComposeIntentPage({
           </ActionIconButton>
         </div>
       )}
-      <Suspense fallback={null}>
-        <ComposerForm
-          composerId={composerId}
-          init={init}
-          autoFocus
-          onTitleChange={setTitle}
-          onReady={handleReady}
-          onDraftChange={handleDraftChange}
-          onDone={handleDone}
-          onRequestClose={handleClose}
-          // The draft goes to the client: deleting it here would lie
-          isDiscardOfferedOnClose={false}
-        />
-      </Suspense>
-    </div>
+      {/* The Drive picker of the composer, on the Workplace of the user */}
+      <PlatformProvider>
+        <Suspense fallback={null}>
+          <ComposerForm
+            composerId={composerId}
+            init={init}
+            autoFocus
+            onTitleChange={setTitle}
+            onReady={handleReady}
+            onDraftChange={handleDraftChange}
+            onDone={handleDone}
+            onRequestClose={handleClose}
+            // The draft goes to the client: deleting it here would lie
+            isDiscardOfferedOnClose={false}
+          />
+        </Suspense>
+      </PlatformProvider>
+    </Paper>
   )
 }

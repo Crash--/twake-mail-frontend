@@ -60,9 +60,28 @@ declare global {
     COZY_INTEGRATION?: boolean | string
     /** The Twake Drive picker of the composer (as Twake Calendar) */
     TDRIVE_ENABLED?: boolean | string
-    /** URI template of the Drive (cozy-stack) of the user */
-    TDRIVE_INTENT_URL?: string
+    /** "Save to my Drive" on the attachments, with TDRIVE_ENABLED */
+    SAVE_TO_DRIVE_ENABLED?: boolean | string
+    /** "See in Drive" opens the Drive viewer in Mail, with SAVE_TO_DRIVE_ENABLED */
+    DRIVE_VIEWER_ENABLED?: boolean | string
+    /** Offers a reload when the server serves a newer build than the tab's */
+    NEW_VERSION_CHECK_ENABLED?: boolean | string
+    /** Where users read every change, linked under the release notes */
+    RELEASE_NOTES_URL?: string
+    /** Basic mode: how long a new tab waits for another tab's session, in ms */
+    BASIC_SESSION_SHARING_TIMEOUT_MS?: number | string
+    /** The privacy notice of the deployment, linked next to the AI features */
+    PRIVACY_NOTICE_URL?: string
 
     APP_VERSION?: string
+
+    /**
+     * Texts of the deployment, set by the optional `public/i18n-overrides.js`:
+     * per language, the dotted key of a text of `common/src/locales/<lang>.json`
+     * and the text to show instead. Read by `I18nProvider` only, through the
+     * `overrides` option of twake-i18n, which leaves out a value that is not a
+     * text.
+     */
+    I18N_OVERRIDES?: Record<string, Record<string, unknown>>
   }
 }

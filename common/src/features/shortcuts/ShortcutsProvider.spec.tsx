@@ -59,6 +59,22 @@ describe('ShortcutsProvider', () => {
     expect(onArchive).toHaveBeenCalledTimes(1)
   })
 
+  it('runs the handler of a key pressed on a checkbox, which is no text field', async () => {
+    const onArchive = jest.fn()
+    function SelectScreen(): ReactElement {
+      useShortcuts({ e: onArchive })
+      return <input type="checkbox" aria-label="Select Hello" />
+    }
+    renderShortcuts(<SelectScreen />)
+
+    await userEvent.click(
+      screen.getByRole('checkbox', { name: 'Select Hello' })
+    )
+    await userEvent.keyboard('e')
+
+    expect(onArchive).toHaveBeenCalledTimes(1)
+  })
+
   it('ignores keys with a modifier', () => {
     const onArchive = jest.fn()
     renderShortcuts(<Screen onArchive={onArchive} />)
@@ -101,6 +117,51 @@ describe('ShortcutsProvider', () => {
     fireEvent.keyDown(document.body, { key: 'R', shiftKey: true })
     expect(replyAll).toHaveBeenCalledTimes(2)
     expect(reply).toHaveBeenCalledTimes(1)
+  })
+
+  it("takes tmail-flutter's keys for the ones they stand for", () => {
+    const onCompose = jest.fn()
+    const onDelete = jest.fn()
+    function MailScreen(): ReactElement {
+      useShortcuts({ c: onCompose, '#': onDelete })
+      return <p>Inbox</p>
+    }
+    renderShortcuts(<MailScreen />)
+
+    fireEvent.keyDown(document.body, { key: 'n' })
+    fireEvent.keyDown(document.body, { key: 'Delete' })
+    fireEvent.keyDown(document.body, { key: 'Backspace' })
+
+    expect(onCompose).toHaveBeenCalledTimes(1)
+    expect(onDelete).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves the arrows to the controls moving with them', () => {
+    const onNext = jest.fn()
+    function ReaderScreen(): ReactElement {
+      useShortcuts({ ArrowRight: onNext })
+      return (
+        <>
+          <button type="button">Reply</button>
+          <div role="tablist" aria-label="Categories">
+            <button type="button" role="tab" aria-selected="true">
+              Reading
+            </button>
+          </div>
+        </>
+      )
+    }
+    renderShortcuts(<ReaderScreen />)
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Reading' }), {
+      key: 'ArrowRight'
+    })
+    expect(onNext).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Reply' }), {
+      key: 'ArrowRight'
+    })
+    expect(onNext).toHaveBeenCalledTimes(1)
   })
 
   it('ignores the keys while a view opens, until it is released', () => {
@@ -148,6 +209,68 @@ describe('ShortcutsProvider', () => {
     jest.useRealTimers()
   })
 
+  it('ignores the keys on the body while a modal dialog is open', () => {
+    const onArchive = jest.fn()
+    function Viewer({ isOpen }: { isOpen: boolean }): ReactElement {
+      return isOpen ? (
+        <div role="dialog" aria-modal="true" aria-label="Viewer" />
+      ) : (
+        <></>
+      )
+    }
+    function ModalScreen({ isOpen }: { isOpen: boolean }): ReactElement {
+      return (
+        <>
+          <Screen onArchive={onArchive} />
+          <Viewer isOpen={isOpen} />
+        </>
+      )
+    }
+    const view = render(
+      <AppProviders lang="en" queryClient={makeQueryClient()}>
+        <ShortcutsProvider>
+          <ModalScreen isOpen />
+        </ShortcutsProvider>
+      </AppProviders>
+    )
+
+    // The focused element of the dialog removed: the key is on the body
+    fireEvent.keyDown(document.body, { key: 'e' })
+    expect(onArchive).not.toHaveBeenCalled()
+
+    view.rerender(
+      <AppProviders lang="en" queryClient={makeQueryClient()}>
+        <ShortcutsProvider>
+          <ModalScreen isOpen={false} />
+        </ShortcutsProvider>
+      </AppProviders>
+    )
+    fireEvent.keyDown(document.body, { key: 'e' })
+    expect(onArchive).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores the keys typed in a field of a shadow root, as the feedback form', async () => {
+    const onArchive = jest.fn()
+    renderShortcuts(<Screen onArchive={onArchive} />)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const dialog = document.createElement('dialog')
+    const field = document.createElement('textarea')
+    const send = document.createElement('button')
+    dialog.append(field, send)
+    dialog.setAttribute('open', '')
+    host.attachShadow({ mode: 'open' }).append(dialog)
+
+    field.focus()
+    await userEvent.keyboard('e')
+    send.focus()
+    await userEvent.keyboard('e')
+
+    expect(onArchive).not.toHaveBeenCalled()
+    expect(field.value).toBe('e')
+    host.remove()
+  })
+
   it('gives a key to the last screen that handles it now', () => {
     const first = jest.fn()
     const second = jest.fn()
@@ -176,10 +299,11 @@ describe('ShortcutsProvider', () => {
     expect(dialog).toHaveTextContent('Open new message')
     await userEvent.click(
       within(dialog).getByRole('tab', {
-        name: 'Message Management & Selection'
+        name: 'Message & Selection'
       })
     )
     expect(dialog).toHaveTextContent('Archive message')
+    expect(dialog).toHaveTextContent('Delete message# or Delete or Backspace')
     expect(
       within(dialog).getByRole('table', { name: 'In a message being written' })
     ).toHaveTextContent('Send the messageCtrl + Enter')

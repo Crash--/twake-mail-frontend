@@ -1,4 +1,4 @@
-import { Icon } from '@linagora/twake-icons'
+import { Icon, Plus } from '@linagora/twake-icons'
 import {
   Box,
   IconButton,
@@ -7,16 +7,17 @@ import {
   MenuItem,
   Tooltip
 } from '@linagora/twake-mui'
-import type { Label } from 'jmap-client-ts/linagora'
+import type { Label } from '@linagora/jmap-client-ts/linagora'
 import { useId, useState, type ReactElement } from 'react'
 import { Link, useMatch } from 'react-router'
 
 import { MoreVerticalIcon } from '@/ds/ListIcons/ListIcons'
-import { AddNewFolder } from '@/ds/NavIcons/NavIcons'
 import { NavSectionAction } from '@/ds/NavSectionAction/NavSectionAction'
 import { NavSectionHeader } from '@/ds/NavSectionHeader/NavSectionHeader'
 import { NavTree } from '@/ds/NavTree/NavTree'
 import { NavTreeItem } from '@/ds/NavTreeItem/NavTreeItem'
+import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
+import { isMenuKey } from '@common/features/mailbox/MailboxTreeItem'
 import { useSidebarSections } from '@common/features/mailbox/SidebarSectionsProvider'
 import { useI18n } from '@common/i18n/useI18n'
 import {
@@ -26,8 +27,10 @@ import {
 
 import { LabelIcon } from './LabelIcon'
 import { useLabelActions } from './LabelActionsProvider'
+import { labelDisplayName } from './labelDisplayName'
 import { LABEL_PATH, labelPath } from './labelPaths'
 import { useLabels, useLabelsAvailable } from './queries'
+import { isRestrictedDistributionLabel } from './restrictedDistribution'
 
 function LabelItem({ label }: { label: Label }): ReactElement {
   const { t } = useI18n()
@@ -35,38 +38,62 @@ function LabelItem({ label }: { label: Label }): ReactElement {
   const isSelected =
     useMatch(`${LABEL_PATH}/:labelId/*`)?.params.labelId === label.id
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
-  const menuLabel = t('labels.menuOf', { name: label.displayName })
-  const canChange = label.readOnly !== true
+  const name = labelDisplayName(label, t)
+  const menuLabel = t('labels.menuOf', { name })
+  // The label of restricted distribution belongs to the administrator, even
+  // when it was not provisioned read-only
+  const canChange =
+    label.readOnly !== true && !isRestrictedDistributionLabel(label)
+  // A phone or a tablet: the drawer, its rows without buttons
+  const isDrawer = useScreenSize() !== 'desktop'
 
   return (
     <NavTreeItem
       level={1}
       icon={<LabelIcon color={label.color} />}
-      label={label.displayName}
+      label={name}
       linkComponent={Link}
       to={labelPath(label.id)}
       isSelected={isSelected}
       data-testid="label-item"
+      onLongPress={isDrawer && canChange ? setAnchor : undefined}
+      longPressHint={t('folders.longPressHint')}
       itemProps={{
         'data-label-name': label.displayName,
-        'aria-current': isSelected ? 'page' : undefined
+        'aria-current': isSelected ? 'page' : undefined,
+        ...(canChange
+          ? {
+              onContextMenu: event => {
+                event.preventDefault()
+                setAnchor(event.currentTarget)
+              },
+              onKeyDown: event => {
+                if (!isMenuKey(event)) return
+                event.preventDefault()
+                setAnchor(event.currentTarget)
+              }
+            }
+          : {})
       }}
       actions={
         canChange ? (
           <>
-            <Tooltip title={menuLabel}>
-              <IconButton
-                size="small"
-                aria-label={menuLabel}
-                aria-haspopup="menu"
-                onClick={event => {
-                  setAnchor(event.currentTarget)
-                }}
-                data-testid="label-item-menu-button"
-              >
-                <Icon icon={MoreVerticalIcon} />
-              </IconButton>
-            </Tooltip>
+            {/* In the drawer the long press opens the menu */}
+            {isDrawer ? null : (
+              <Tooltip title={menuLabel}>
+                <IconButton
+                  size="small"
+                  aria-label={menuLabel}
+                  aria-haspopup="menu"
+                  onClick={event => {
+                    setAnchor(event.currentTarget)
+                  }}
+                  data-testid="label-item-menu-button"
+                >
+                  <Icon icon={MoreVerticalIcon} />
+                </IconButton>
+              </Tooltip>
+            )}
             <Menu
               anchorEl={anchor}
               open={anchor !== null}
@@ -147,7 +174,7 @@ export function LabelsSection(): ReactElement | null {
         actions={
           <NavSectionAction
             label={newLabel}
-            icon={AddNewFolder}
+            icon={Plus}
             onClick={() => {
               create()
             }}

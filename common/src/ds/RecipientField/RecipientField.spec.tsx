@@ -10,18 +10,21 @@ import {
   type RecipientFieldChip,
   type RecipientFieldSuggestion
 } from './RecipientField'
+import { RecipientSummary } from './RecipientSummary'
 
 const LABELS = {
   field: 'To',
   suggestions: 'Suggestions',
-  alreadyAdded: 'already added',
   invalid: 'invalid address',
   chipHelp: 'Delete removes, Enter edits',
   removed: (label: string) => `${label} removed`,
   added: (labels: readonly string[]) =>
     labels.length === 1
       ? `${labels[0] ?? ''} added`
-      : `${labels.length} recipients added`
+      : `${labels.length} recipients added`,
+  count: (count: number) => `${count} recipients`,
+  more: (count: number) => `+${count}`,
+  showAll: (count: number) => `+${count}, show the ${count} others`
 }
 
 const CONTACTS: RecipientFieldSuggestion[] = [
@@ -37,11 +40,13 @@ function toChip(text: string): RecipientFieldChip {
 function Harness({
   initial = [],
   onEscape = jest.fn(),
-  card
+  card,
+  canAdd
 }: {
   initial?: string[]
   onEscape?: () => void
   card?: RecipientFieldCard
+  canAdd?: boolean
 }): ReactElement {
   const [chips, setChips] = useState(initial.map(toChip))
   const [input, setInput] = useState('')
@@ -52,10 +57,7 @@ function Harness({
     input.length >= 2
       ? CONTACTS.filter(contact =>
           contact.label.toLowerCase().startsWith(input)
-        ).map(contact => ({
-          ...contact,
-          isAdded: chips.some(chip => chip.id === contact.id)
-        }))
+        )
       : []
   const add = (texts: string[]): void => {
     setChips(current => [
@@ -104,6 +106,7 @@ function Harness({
         }}
         isList={text => /[,;\s]/.test(text.trim())}
         card={card}
+        canAdd={canAdd}
         testIds={{ input: 'to-input', chip: 'chip' }}
       />
       <button type="button">Next field</button>
@@ -118,28 +121,88 @@ function chipNames(): string[] {
 }
 
 describe('RecipientField', () => {
+  it('only lets its chips be removed when nothing can be added', async () => {
+    const card: RecipientFieldCard = {
+      labels: { edit: 'Edit email', createRule: 'Create a rule' },
+      onCopied: jest.fn(),
+      onCreateRule: null
+    }
+    renderDs(
+      <Harness
+        initial={['a@example.com', 'b@example.com']}
+        card={card}
+        canAdd={false}
+      />
+    )
+
+    expect(screen.queryByRole('combobox')).toBe(null)
+    // The first chip is reached with Tab, the arrows move between them
+    await userEvent.tab()
+    expect(screen.getAllByTestId('chip')[0]).toHaveFocus()
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}')
+    expect(screen.getAllByTestId('chip')[1]).toHaveFocus()
+    // F2 edits nothing, the card has no "Edit"
+    await userEvent.keyboard('{F2}')
+    expect(chipNames()).toEqual(['a@example.com', 'b@example.com'])
+    await userEvent.keyboard('{Enter}')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit email' })).toBe(null)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBe(null)
+    })
+
+    // The last one removed, the focus goes to the one before
+    act(() => {
+      screen.getAllByTestId('chip')[1]?.focus()
+    })
+    await userEvent.keyboard('{Delete}')
+    await waitFor(() => {
+      expect(chipNames()).toEqual(['a@example.com'])
+    })
+    expect(screen.getByTestId('chip')).toHaveFocus()
+    await userEvent.keyboard('{Delete}')
+    await waitFor(() => {
+      expect(chipNames()).toEqual([])
+    })
+    expect(screen.getByRole('group', { name: 'To' })).toHaveFocus()
+  })
+
   it('opens the card of a tag on a click or Enter, as tmail-flutter, and edits it from there', async () => {
     const card: RecipientFieldCard = {
       labels: {
-        copy: 'Copy the email address',
         edit: 'Edit email',
-        createRule: 'Create a rule',
-        close: 'Close'
+        createRule: 'Create a rule'
       },
-      onCopy: jest.fn(),
+      onCopied: jest.fn(),
       onCreateRule: jest.fn()
     }
+    const user = userEvent.setup()
     renderDs(<Harness initial={['a@example.com']} card={card} />)
     const chip = screen.getByTestId('chip')
 
     await userEvent.click(chip)
+    await userEvent.click(screen.getByRole('button', { name: 'Create a rule' }))
+    expect(card.onCreateRule).toHaveBeenCalledWith('a@example.com')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBe(null)
+    })
+
+    await userEvent.click(chip)
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBe(null)
+    })
+
+    await userEvent.click(chip)
     const dialog = screen.getByRole('dialog', { name: 'a@example.com' })
     expect(chip).toHaveAttribute('aria-expanded', 'true')
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Copy the email address' })
-    )
-    expect(card.onCopy).toHaveBeenCalledWith('a@example.com')
-    await userEvent.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Copy email' }))
+    await waitFor(() => {
+      expect(card.onCopied).toHaveBeenCalledTimes(1)
+    })
+    expect(await navigator.clipboard.readText()).toBe('a@example.com')
+    await user.keyboard('{Escape}')
     await waitFor(() => {
       expect(dialog).not.toBeInTheDocument()
     })
@@ -147,6 +210,9 @@ describe('RecipientField', () => {
 
     await userEvent.keyboard('{Enter}')
     await userEvent.click(screen.getByRole('button', { name: 'Edit email' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBe(null)
+    })
     const input = screen.getByRole('combobox', { name: 'To' })
     await waitFor(() => {
       expect(input).toHaveFocus()
@@ -236,10 +302,14 @@ describe('RecipientField', () => {
       'aria-activedescendant',
       screen.getByRole('option', { name: /Alice/ }).id
     )
-    // What is typed is in bold
-    expect(
-      screen.getByRole('option', { name: /Alice/ }).querySelector('b')
-    ).toHaveTextContent('Al')
+    // What is typed is in bold; the initials of the avatar are not read
+    const alice = screen.getByRole('option', { name: /Alice/ })
+    expect(alice.querySelector('b')).toHaveTextContent('Al')
+    expect(alice).toHaveAccessibleName('Alice, alice@example.com')
+    expect(alice.querySelector('.MuiAvatar-root')).toHaveAttribute(
+      'aria-hidden',
+      'true'
+    )
     await userEvent.keyboard('{ArrowDown}')
     expect(input).toHaveAttribute(
       'aria-activedescendant',
@@ -251,15 +321,19 @@ describe('RecipientField', () => {
     expect(screen.queryByRole('listbox')).toBe(null)
   })
 
-  it('lists a suggestion already entered with a tick, and does not add it twice', async () => {
-    renderDs(<Harness initial={['alice@example.com']} />)
-    const input = screen.getByRole('combobox', { name: 'To' })
+  it('draws the suggestions on the surface of the scheme, which the hover veil darkens in dark mode (#659)', async () => {
+    renderDs(<Harness />)
 
-    await userEvent.type(input, 'al')
-    const alice = screen.getByRole('option', { name: /Alice.*already added/ })
-    expect(alice).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(alice)
-    expect(chipNames()).toEqual(['alice@example.com'])
+    await userEvent.type(screen.getByRole('combobox', { name: 'To' }), 'al')
+
+    // A white popup showed through the translucent hover of the dark scheme
+    const popup = screen.getByRole('listbox', {
+      name: 'Suggestions'
+    }).parentElement
+    if (popup === null) throw new Error('The listbox has no popup')
+    expect(getComputedStyle(popup).backgroundColor).toBe(
+      'var(--twake-palette-background-paper)'
+    )
   })
 
   it('closes the suggestions with Escape before letting Escape go', async () => {
@@ -377,6 +451,94 @@ describe('RecipientField', () => {
     expect(style.overflowY).toBe('auto')
   })
 
+  /**
+   * jsdom lays nothing out: chips 200 px wide, two per row of 36 px, in a
+   * field 420 px wide
+   */
+  function layOutTwoChipsPerRow(): void {
+    jest
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element) {
+        const index =
+          this.getAttribute('data-testid') === 'chip'
+            ? Array.from(this.parentElement?.children ?? []).indexOf(this)
+            : 0
+        const top = Math.floor(index / 2) * 36
+        const left = (index % 2) * 204
+        return DOMRect.fromRect({ x: left, y: top, width: 200, height: 32 })
+      })
+    jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(420)
+  }
+
+  it('shows the chips of its first three rows and "+N", which shows them all', async () => {
+    layOutTwoChipsPerRow()
+    try {
+      const many = Array.from({ length: 200 }, (_, index) => `u${index}@x.org`)
+      renderDs(<Harness initial={many} />)
+
+      // Three rows, the last keeping room for "+N" and the input
+      expect(chipNames()).toHaveLength(5)
+      // Named after what it shows first (WCAG 2.5.3)
+      const more = screen.getByRole('button', {
+        name: '+195, show the 195 others'
+      })
+      expect(more).toHaveTextContent('+195')
+      expect(
+        screen.getByRole('combobox', { name: 'To' })
+      ).toHaveAccessibleDescription('200 recipients')
+
+      await userEvent.click(more)
+      expect(chipNames()).toHaveLength(200)
+      // The keyboard goes on from the first chip it showed
+      expect(screen.getAllByTestId('chip')[5]).toHaveFocus()
+    } finally {
+      jest.restoreAllMocks()
+    }
+  })
+
+  it('never folds the chips added or pasted once shown', async () => {
+    layOutTwoChipsPerRow()
+    try {
+      renderDs(<Harness initial={['first@x.org']} />)
+      const pasted = Array.from(
+        { length: 200 },
+        (_, index) => `p${index}@x.org`
+      ).join(', ')
+
+      await userEvent.click(screen.getByRole('combobox', { name: 'To' }))
+      await userEvent.paste(pasted)
+
+      expect(chipNames()).toHaveLength(201)
+      expect(screen.queryByRole('button', { name: /^\+\d/ })).toBe(null)
+    } finally {
+      jest.restoreAllMocks()
+    }
+  })
+
+  it('reads the number of its chips once they scroll', () => {
+    jest.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(1000)
+    jest.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(104)
+    try {
+      const many = Array.from({ length: 200 }, (_, index) => `u${index}@x.org`)
+      renderDs(<Harness initial={many} />)
+
+      expect(
+        screen.getByRole('combobox', { name: 'To' })
+      ).toHaveAccessibleDescription('200 recipients')
+    } finally {
+      jest.restoreAllMocks()
+    }
+  })
+
+  it('says nothing of the chips while they all show', () => {
+    renderDs(<Harness initial={['a@x.org', 'b@x.org']} />)
+
+    expect(screen.queryByText('2 recipients')).toBe(null)
+    expect(screen.getByRole('combobox', { name: 'To' })).not.toHaveAttribute(
+      'aria-describedby'
+    )
+  })
+
   it('takes the focus once shown when asked to', () => {
     renderDs(
       <RecipientField
@@ -428,5 +590,41 @@ describe('RecipientField avatar', () => {
       'aria-hidden',
       'true'
     )
+  })
+
+  it('keeps the colour of a chip once the field folds into its summary', () => {
+    const carol: RecipientFieldChip = {
+      id: 'carol@example.com',
+      label: 'Carol Petit',
+      isInvalid: false,
+      avatar: 'Carol Petit',
+      avatarKey: 'carol@example.com'
+    }
+    renderDs(
+      <>
+        <RecipientField
+          labels={LABELS}
+          chips={[carol]}
+          inputValue=""
+          onInputChange={jest.fn()}
+          onCommit={jest.fn()}
+          onRemove={jest.fn()}
+          onEdit={jest.fn()}
+          onCancelEdit={jest.fn()}
+          suggestions={[]}
+          onSelectSuggestion={jest.fn()}
+        />
+        <RecipientSummary
+          chips={[carol]}
+          label="Show all the recipients:"
+          moreLabel={count => `+${String(count)}`}
+          onExpand={jest.fn()}
+        />
+      </>
+    )
+
+    const [inField, inSummary] = document.querySelectorAll('[data-letter="C"]')
+    expect(inField).toBeDefined()
+    expect(inSummary?.className).toBe(inField?.className)
   })
 })

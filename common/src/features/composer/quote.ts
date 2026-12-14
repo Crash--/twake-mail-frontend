@@ -1,4 +1,4 @@
-import type { EmailAddress } from 'jmap-client-ts'
+import type { EmailAddress } from '@linagora/jmap-client-ts'
 
 import { findReferencedCids } from '@common/features/email/emailBody'
 import { sanitizeEmailHtml } from '@common/features/email/sanitizeEmailHtml'
@@ -9,7 +9,7 @@ import { BLOCKQUOTE_STYLE } from './emailHtml'
  * Quoting an email in a reply or a forward, as tmail-flutter does
  * (editor_view_mixin.dart, email_action_type_extension.dart):
  *
- *   <cite style="text-align: left;display: block;">On Mar 5, 2026 3:04 PM, from John &lt;john@x&gt;</cite>
+ *   <cite style="text-align: left;display: block;">On Mar 5, 2026 at 3:04 PM, John &lt;john@x&gt; wrote:</cite>
  *   <blockquote style="margin-left:8px;…;border-left:5px solid #eee;">ORIGINAL</blockquote>
  *
  * tmail-flutter writes `</br>` between the forward header lines; this
@@ -31,8 +31,10 @@ export interface QuotedEmail {
 }
 
 export interface QuoteLabels {
-  /** `On %{sentDate}, from %{emailAddress}`, already interpolated */
+  /** `On %{sentDate}, %{emailAddress} wrote:`, already interpolated */
   replyHeader: (sentDate: string, emailAddress: string) => string
+  /** `%{date} at %{time}`, already interpolated */
+  dateTime: (date: string, time: string) => string
   forwarded: string
   subject: string
   date: string
@@ -53,32 +55,50 @@ function escapeHtml(text: string): string {
     .replaceAll('"', '&quot;')
 }
 
-/** `Name <email>` or `<email>`, comma separated, escaped (tmail-flutter) */
-export function formatAddresses(addresses: EmailAddress[] | null): string {
-  return escapeHtml(
-    (addresses ?? [])
-      .map(address =>
-        address.name
-          ? `${address.name} <${address.email}>`
-          : `<${address.email}>`
-      )
-      .join(', ')
-  )
+function hasDisplayName(address: EmailAddress): boolean {
+  const name = address.name?.trim() ?? ''
+  return name !== '' && name.toLowerCase() !== address.email.toLowerCase()
 }
 
-/** tmail-flutter's `MMM d, y h:mm a`, in the UI language */
-export function formatQuoteDate(isoDate: string, locale: string): string {
+/**
+ * `Name <email>`, or the bare `email` when there is no name or the name is
+ * the address itself (tmail-flutter), comma separated, not escaped
+ */
+function addressList(addresses: EmailAddress[] | null): string {
+  return (addresses ?? [])
+    .map(address =>
+      hasDisplayName(address)
+        ? `${address.name} <${address.email}>`
+        : address.email
+    )
+    .join(', ')
+}
+
+/** {@link addressList}, escaped */
+export function formatAddresses(addresses: EmailAddress[] | null): string {
+  return escapeHtml(addressList(addresses))
+}
+
+/**
+ * tmail-flutter's `yMMMd` date and `jm` time, in the UI language, joined by
+ * the localized `%{date} at %{time}`
+ */
+export function formatQuoteDate(
+  isoDate: string,
+  locale: string,
+  labels: Pick<QuoteLabels, 'dateTime'>
+): string {
   const date = new Date(isoDate)
   const day = new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
     month: 'short',
-    day: 'numeric',
-    year: 'numeric'
+    day: 'numeric'
   }).format(date)
   const time = new Intl.DateTimeFormat(locale, {
     hour: 'numeric',
     minute: '2-digit'
   }).format(date)
-  return `${day} ${time}`
+  return labels.dateTime(day, time)
 }
 
 /**
@@ -123,19 +143,23 @@ function scopeSelector(selector: string, scope: string): string {
 }
 
 function scopeRules(rules: CSSRuleList, scope: string): string {
-  return Array.from(rules)
-    .map(rule => {
-      if (rule instanceof CSSStyleRule) {
-        return `${scopeSelector(rule.selectorText, scope)} { ${rule.style.cssText} }`
-      }
-      if (rule instanceof CSSMediaRule) {
-        return `@media ${rule.conditionText} { ${scopeRules(rule.cssRules, scope)} }`
-      }
-      // @import, @font-face, @keyframes…: dropped
-      return ''
-    })
-    .filter(text => text !== '')
-    .join('\n')
+  return (
+    Array.from(rules)
+      .map(rule => {
+        if (rule instanceof CSSStyleRule) {
+          return `${scopeSelector(rule.selectorText, scope)} { ${rule.style.cssText} }`
+        }
+        if (rule instanceof CSSMediaRule) {
+          return `@media ${rule.conditionText} { ${scopeRules(rule.cssRules, scope)} }`
+        }
+        // @import, @font-face, @keyframes…: dropped
+        return ''
+      })
+      // CSSOM serializes strings with their escapes decoded: a `<` there
+      // could close the <style> element once written back as HTML
+      .filter(text => text !== '' && !text.includes('<'))
+      .join('\n')
+  )
 }
 
 /**
@@ -170,7 +194,10 @@ function forwardHeader(
 ): string {
   const lines: [string, string][] = [
     [labels.subject, escapeHtml(email.subject ?? '')],
-    [labels.date, escapeHtml(formatQuoteDate(email.receivedAt, locale))],
+    [
+      labels.date,
+      escapeHtml(formatQuoteDate(email.receivedAt, locale, labels))
+    ],
     [labels.from, formatAddresses(email.from)],
     [labels.to, formatAddresses(email.to)],
     [labels.cc, formatAddresses(email.cc)],
@@ -196,15 +223,9 @@ export function buildQuoteHtml(
     mode === 'reply'
       ? escapeHtml(
           labels.replyHeader(
-            formatQuoteDate(email.receivedAt, locale),
+            formatQuoteDate(email.receivedAt, locale, labels),
             // Escaped once, as a whole, below
-            (email.from ?? [])
-              .map(address =>
-                address.name
-                  ? `${address.name} <${address.email}>`
-                  : `<${address.email}>`
-              )
-              .join(', ')
+            addressList(email.from)
           )
         )
       : forwardHeader(email, labels, locale)

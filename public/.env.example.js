@@ -87,6 +87,18 @@ var CHAT_SPA_URL =
 // button instead of its account menu.
 var WORKPLACE_FQDN_FALLBACK = '{localpart}.twake.example.com'
 
+// [tmail-flutter] Optional. 'supported': without the Workplace, the top bar
+// of a desktop lists the apps of /assets/configurations/app_dashboard.json,
+// in the format of tmail-flutter ({ "apps": [{ "appName": "Drive",
+// "appLink": "https://drive.example.com", "icon": "ic_tdrive_app.svg" }] }).
+var APP_GRID_AVAILABLE = 'unsupported'
+
+// [tmail-flutter] Optional. The languages offered in Settings > Language and
+// region, in that order, e.g. 'mn,en' (case and region ignored, unknown codes
+// skipped). A language that is not listed is never applied: English if
+// listed, else the first one. Empty or unset: every language.
+var ALLOWED_LANGUAGES = ''
+
 // [tmail-flutter] Optional. Shown in Settings > Forwarding, e.g. the rules of
 // your organisation on forwarding emails outside.
 var FORWARD_WARNING_MESSAGE = ''
@@ -99,14 +111,41 @@ var FORWARD_WARNING_MESSAGE = ''
 var WORKPLACE_EMBEDDING = false
 
 // Twake Drive picker of the composer ("Attach from Drive"), as Twake Calendar:
-// add files as a link (a card in the message) or as attachments. Needs the
-// OIDC mode: the ID token of the user is traded for a Drive token
-// (`POST <Drive>/auth/token_exchange`), which the cozy-stack of the Drive must
-// allow for this OIDC client and this origin. TDRIVE_INTENT_URL is the address
-// of the Drive (cozy-stack) of the user, a URI template: {localpart},
-// {workplaceFqdn}, {workplaceFqdn.localpart}, {workplaceFqdn.domain}.
+// add files as a link (a card in the message) or as attachments. Offered on
+// the Workplace of the user, as the platform top bar (OIDC, the workplaceFqdn
+// claim or WORKPLACE_FQDN_FALLBACK), when Twake Drive is installed there.
 var TDRIVE_ENABLED = false
-var TDRIVE_INTENT_URL = 'https://{workplaceFqdn}'
+
+// "Save to my Drive" on the attachments of an email, with TDRIVE_ENABLED:
+// the mail server gives a download token, Twake Drive fetches the file into
+// its Mail folder. Shown only when the mail server gives such tokens and
+// Twake Drive is installed. Off when unset.
+var SAVE_TO_DRIVE_ENABLED = false
+
+// With SAVE_TO_DRIVE_ENABLED, "See in Drive" on a saved attachment opens
+// the file in the Drive viewer, inside Mail (the OPEN intent of Twake
+// Drive), instead of a new tab. Needs a Twake Drive that serves that intent.
+// Off when unset.
+var DRIVE_VIEWER_ENABLED = false
+
+// "New version available": a tab reads /version.json (written by the image)
+// every 10 minutes and on focus, and offers a reload once it names another
+// build than the one running. Off when unset.
+var NEW_VERSION_CHECK_ENABLED = false
+
+// With AUTH_MODE = 'basic', how long a new tab waits for a signed-in tab of
+// the same browser to share its session before showing the login form, in
+// milliseconds (0 to 10000). 400 when unset.
+// var BASIC_SESSION_SHARING_TIMEOUT_MS = 400
+
+// The page where users read every change (http or https), linked under the
+// release notes of that dialog. No link when unset.
+// var RELEASE_NOTES_URL = 'https://chat.example.com/rooms/release-notes'
+
+// The privacy notice of your deployment (http or https), linked next to the
+// AI options of Settings > Preferences, which say what they send to the AI
+// service of the organisation. No link when unset.
+// var PRIVACY_NOTICE_URL = 'https://example.com/privacy'
 
 // Keys of tmail-flutter that this app ignores: APP_GRID_AVAILABLE (the apps
 // are those of the platform top bar), FCM_AVAILABLE, IOS_FCM,

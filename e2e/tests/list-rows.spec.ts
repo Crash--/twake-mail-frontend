@@ -72,6 +72,10 @@ test.describe('LST email list rows', () => {
 
     await page.mouse.move(0, 0)
     await expect(remove).toHaveCSS('opacity', '0')
+    // Lazy: the actions leave the DOM with the pointer, and come back as
+    // soon as the row takes the keyboard focus
+    await expect(row.getByTestId('email-list-item-toggle-seen')).toHaveCount(0)
+    await row.getByTestId('email-list-item-star').focus()
     await row.getByTestId('email-list-item-toggle-seen').focus()
     await expect(remove).toHaveCSS('opacity', '1')
   })
@@ -92,9 +96,11 @@ test.describe('LST email list rows', () => {
       'compact rows show no answered state'
     )
 
-    await expect(row.getByTestId('email-list-item-answered')).toHaveAccessibleName(
-      'Replied message'
-    )
+    const answered = row.getByTestId('email-list-item-answered')
+    await expect(answered).toHaveAccessibleName('Replied message')
+    // Above the link stretched over the row: the pointer reaches its tooltip
+    await answered.hover()
+    await expect(page.getByRole('tooltip')).toHaveText('Replied message')
   })
 
   test('LST-04 the hover actions open the email in a tab of its own, and move it', async ({
@@ -129,7 +135,7 @@ test.describe('LST email list rows', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
   })
 
-  test('LST-05 the toolbar and the rows have the measures of tmail-flutter', async ({
+  test('LST-05 the toolbar and the rows have the measures of twake-mui', async ({
     page,
     user,
     jmap
@@ -154,26 +160,60 @@ test.describe('LST email list rows', () => {
     const toolbarBox = await box(toolbar)
     const refresh = await box(page.getByTestId('list-refresh-button'))
     const selectAll = await box(page.getByTestId('list-select-all-button'))
-    // As tmail-flutter: the toolbar and the rows span the card, 12 px above
-    // the buttons (a 32 px high refresh around its 26 x 24 icon, 34 px text
-    // buttons, the select all one always 250 px wide), 16 px apart
+    // The toolbar and the rows span the card, 16 px above the buttons (a 32 px
+    // refresh, 32 px text buttons as wide as "Select all", ~100 px in the
+    // Figma), 16 px apart
     expect(rowBox.x).toBe(toolbarBox.x)
-    expect(refresh.width).toBeCloseTo(16 + (16 * 26) / 24, 1)
+    expect(refresh.width).toBe(32)
     expect(refresh.height).toBe(32)
-    expect(selectAll.height).toBe(34)
-    expect(selectAll.width).toBe(250)
-    expect(selectAll.y - toolbarBox.y).toBe(12)
+    expect(selectAll.height).toBe(32)
+    expect(selectAll.width).toBeLessThan(110)
+    expect(selectAll.y - toolbarBox.y).toBe(16)
     expect(selectAll.x - (refresh.x + refresh.width)).toBe(16)
-    // As tmail-flutter: 48 px rows, a 40 px checkbox, a bare 20 px star
-    expect(rowBox.height).toBeGreaterThanOrEqual(47.5)
-    expect(rowBox.height).toBeLessThanOrEqual(48.5)
+    // 44 px rows, the checkbox and the star in 32 px areas
+    expect(rowBox.height).toBe(44)
     const checkbox = await box(row.getByTestId('email-list-item-checkbox'))
-    expect([checkbox.width, checkbox.height]).toEqual([40, 40])
+    expect(checkbox.width).toBeCloseTo(32, 0)
+    expect(checkbox.height).toBeCloseTo(32, 0)
     const star = await box(row.getByTestId('email-list-item-star'))
-    expect([star.width, star.height]).toEqual([20, 20])
-    // The 32 px gradient avatar of the sender
+    expect([star.width, star.height]).toEqual([32, 32])
+    // The 20 px avatar of the sender
     const avatar = await box(row.getByTestId('email-list-item-avatar'))
-    expect([avatar.width, avatar.height]).toEqual([32, 32])
+    expect([avatar.width, avatar.height]).toEqual([20, 20])
+  })
+
+  test('LST-11 selecting emails keeps the height of the toolbar and the place of the list', async ({
+    page,
+    user,
+    jmap
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'chromium', 'desktop toolbar')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    for (const subject of ['Kept in place', 'Kept in place too']) {
+      await jmap.sendEmail({ to: user.email, subject, text: 'Hi' })
+    }
+    await jmap.waitForEmail({ subject: 'Kept in place too' })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const row = mailbox.emailRow('Kept in place too')
+    await expect(row).toBeVisible()
+
+    const expectInPlace = async (toolbarId: string): Promise<void> => {
+      const toolbar = await page.getByTestId(toolbarId).boundingBox()
+      const rowBox = await row.boundingBox()
+      expect(toolbar?.height).toBe(65)
+      expect(rowBox?.y).toBe((toolbar?.y ?? 0) + 65)
+    }
+    const clear = page.getByTestId('selection-toolbar-clear')
+
+    await expectInPlace('list-toolbar')
+    await row.getByTestId('email-list-item-checkbox').click()
+    await expectInPlace('selection-toolbar')
+    await clear.click()
+    await expectInPlace('list-toolbar')
+    await page.getByTestId('list-select-all-button').click()
+    await expectInPlace('selection-toolbar')
+    await clear.click()
+    await expectInPlace('list-toolbar')
   })
 })
 
@@ -202,7 +242,8 @@ test.describe('LST labels in the list rows', () => {
       const mailbox = await new LoginPage(page).loginAs(user)
       const row = mailbox.emailRow('Three labels row')
 
-      const isDesktop = (page.viewportSize()?.width ?? 0) >= 1000
+      // The desktop size of the app starts at 1200 px
+      const isDesktop = (page.viewportSize()?.width ?? 0) >= 1200
       if (isDesktop) {
         // As tmail-flutter: up to 3 tags on a desktop
         await expect(row.getByTestId('label-chip')).toHaveText([
@@ -231,8 +272,7 @@ test.describe('LST labels in the list rows', () => {
       const previewBox = await row
         .getByTestId('email-list-item-preview')
         .boundingBox()
-      const viewport = page.viewportSize()
-      if (viewport !== null && viewport.width < 1000) {
+      if (!isDesktop) {
         // Phones and tablets: the chips end the preview line, inside the row
         expect(chipBox?.y ?? 0).toBeGreaterThan(subjectBox?.y ?? 0)
         expect(chipBox?.y ?? 0).toBeGreaterThanOrEqual(previewBox?.y ?? 0)
@@ -249,6 +289,14 @@ test.describe('LST labels in the list rows', () => {
           Math.abs((rowBox?.height ?? 0) - (plainBox?.height ?? 99))
         ).toBeLessThan(1)
         expect(chipBox?.x).toBeLessThan(subjectBox?.x ?? 0)
+        // The three chips stay before the subject, on its line
+        const lastChipBox = await row
+          .getByTestId('label-chip')
+          .last()
+          .boundingBox()
+        expect(
+          (lastChipBox?.x ?? 0) + (lastChipBox?.width ?? 0)
+        ).toBeLessThanOrEqual(subjectBox?.x ?? 0)
       }
       await expectNoA11yViolations(page)
     }
@@ -385,5 +433,112 @@ test.describe('LST list rows at every width', () => {
         ).toBeGreaterThan(150)
       }).toPass()
     }
+  })
+
+  test('LST-12 on a desktop the previews end in line with or without an attachment, 32 px after the name block', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    const text =
+      'A preview long enough to be cut before the end of the row, whatever the width of the screen'
+    await jmap.sendEmail({
+      to: user.email,
+      subject: 'With a file',
+      text,
+      attachments: [{ name: 'notes.txt', type: 'text/plain', content: 'hi' }]
+    })
+    await jmap.sendEmail({ to: user.email, subject: 'Without a file', text })
+    await jmap.waitForEmail({ subject: 'With a file' })
+    await jmap.waitForEmail({ subject: 'Without a file' })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const viewport = page.viewportSize()
+    test.skip(
+      viewport === null || viewport.width < 1000,
+      'compact rows have their own layout'
+    )
+    const edges = async (
+      subject: string
+    ): Promise<{ previewEnd: number; gap: number }> => {
+      const row = mailbox.emailRow(subject)
+      const preview = await row
+        .getByTestId('email-list-item-preview')
+        .locator('xpath=..')
+        .boundingBox()
+      const name = await row
+        .getByTestId('email-list-item-sender')
+        .locator('xpath=..')
+        .boundingBox()
+      const title = await row
+        .getByTestId('email-list-item-subject')
+        .locator('xpath=..')
+        .boundingBox()
+      return {
+        previewEnd: (preview?.x ?? 0) + (preview?.width ?? 0),
+        gap: (title?.x ?? 0) - (name?.x ?? 0) - (name?.width ?? 0)
+      }
+    }
+
+    const withFile = await edges('With a file')
+    const withoutFile = await edges('Without a file')
+    expect(withFile.previewEnd).toBe(withoutFile.previewEnd)
+    expect([withFile.gap, withoutFile.gap]).toEqual([32, 32])
+    // The room of the attachment is kept, its icon drawn with a file only
+    await expect(
+      mailbox
+        .emailRow('Without a file')
+        .getByTestId('email-list-item-attachment-room')
+        .locator('svg')
+    ).toHaveCount(0)
+  })
+
+  test('LST-13 on a desktop a row shows its labels, then its state icons, then its subject', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    const label = await jmap.createLabel('Design', '#2196F3')
+    await jmap.sendEmail({ to: user.email, subject: 'In order', text: 'Hi' })
+    const email = await jmap.waitForEmail({ subject: 'In order' })
+    await jmap.setKeywords(email.id, { $answered: true, [label.keyword]: true })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const viewport = page.viewportSize()
+    test.skip(
+      viewport === null || viewport.width < 1000,
+      'compact rows have their own layout'
+    )
+    const row = mailbox.emailRow('In order')
+    await expect(row.getByTestId('label-chip')).toBeVisible()
+
+    const left = async (testId: string): Promise<number> =>
+      (await row.getByTestId(testId).boundingBox())?.x ?? 0
+    const xs = [
+      await left('label-chip'),
+      await left('email-list-item-answered'),
+      await left('email-list-item-subject')
+    ]
+    expect([...xs].sort((a, b) => a - b)).toEqual(xs)
+  })
+})
+
+test.describe('LST compact rows', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('LST-10 a compact row draws its avatar at 40 px in its 48 px target', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    await jmap.sendEmail({ to: user.email, subject: 'Compact', text: 'Hi' })
+    await jmap.waitForEmail({ subject: 'Compact' })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const row = mailbox.emailRow('Compact')
+
+    const avatar = await row.getByTestId('email-list-item-avatar').boundingBox()
+    expect([avatar?.width, avatar?.height]).toEqual([40, 40])
+    const target = await row
+      .getByTestId('email-list-item-checkbox')
+      .boundingBox()
+    expect([target?.width, target?.height]).toEqual([48, 48])
   })
 })

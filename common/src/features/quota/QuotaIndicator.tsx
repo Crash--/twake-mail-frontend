@@ -1,9 +1,7 @@
-import { Icon } from '@linagora/twake-icons'
+import { Icon, Refresh, Cloud } from '@linagora/twake-icons'
 import { Box } from '@linagora/twake-mui'
 import { useId, type ReactElement } from 'react'
 
-import { Refresh } from '@/ds/FlutterIcons/FlutterIcons'
-import { Quotas } from '@/ds/NavIcons/NavIcons'
 import { NavSectionAction } from '@/ds/NavSectionAction/NavSectionAction'
 import { SidebarStorage } from '@/ds/SidebarStorage/SidebarStorage'
 import { StorageGauge } from '@/ds/StorageGauge/StorageGauge'
@@ -21,20 +19,21 @@ const SHOWN_FROM = 0.8
  * once more than 80 % is used, the cloud and "Storage" with a refresh, a
  * thin gauge (warning, full) and what is left, or that it is full and how
  * much is used; and, where the storage can be upgraded (Twake Workplace),
- * the way to do it
+ * the way to do it, even when the quota is unlimited or unknown
  */
 export function QuotaIndicator(): ReactElement | null {
   const { t, lang } = useI18n()
   const labelId = useId()
   const query = useStorageQuota()
   const quota = query.data
-  if (!quota) return null
   const upgradeLink = (
     <UpgradeStorageLink
       label={t('quota.increase')}
       data-testid="quota-upgrade-link"
     />
   )
+  // Without a finite quota, the upgrade stays offered (tmail-flutter#4616)
+  if (!quota) return upgradeLink
   if (quota.used <= quota.limit * SHOWN_FROM) return upgradeLink
   const percent = Math.min(100, Math.round((quota.used / quota.limit) * 100))
   const used = formatSize(quota.used, lang)
@@ -43,7 +42,7 @@ export function QuotaIndicator(): ReactElement | null {
   return (
     <Box data-testid="quota-indicator" data-used={quota.used}>
       <SidebarStorage
-        icon={<Icon icon={Quotas} size={24} />}
+        icon={<Icon icon={Cloud} size={24} />}
         labelId={labelId}
         label={t('settings.sections.storage.title')}
         action={

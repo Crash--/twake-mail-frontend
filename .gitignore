@@ -14,6 +14,7 @@
 
 # runtime configuration (copy the *.example.js files)
 public/.env.js
+public/i18n-overrides.js
 
 .DS_Store
 npm-debug.log*

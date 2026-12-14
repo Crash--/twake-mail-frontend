@@ -1,16 +1,16 @@
-import { Box } from '@linagora/twake-mui'
+import {
+  StarOutline,
+  Attachment,
+  CalendarToday,
+  Account
+} from '@linagora/twake-icons'
+import { Stack } from '@linagora/twake-mui'
 import type { ReactElement } from 'react'
 
-import {
-  AttachmentSB,
-  CalendarSB,
-  SelectedCheck,
-  StarOutline,
-  UserSB
-} from '@/ds/FlutterIcons/FlutterIcons'
 import { FilterChip } from '@/ds/FilterChip/FilterChip'
 import { useI18n } from '@common/i18n/useI18n'
 
+import { FILTER_ICON_SIZES } from './filterIconSizes'
 import type { SearchFilter } from './searchFilter'
 
 export interface QuickSearchFiltersProps {
@@ -35,77 +35,70 @@ export function QuickSearchFilters({
   const isFromMe = filter.from.includes(ownAddress)
   const isLast7Days = filter.dateRange === 'last7Days'
 
-  // The chips keep a bottom margin for when they wrap: half a padding below
-  // them makes the space the same above and below
   return (
-    <Box
+    <Stack
+      direction="row"
+      spacing={0.5}
+      useFlexGap
       role="group"
       aria-label={t('search.quickFilters')}
-      className="u-flex u-flex-wrap u-pt-1 u-ph-1 u-pb-half"
+      className="u-flex-wrap u-ph-1 u-pv-half"
       data-testid="quick-search-filters"
     >
-      <span className="u-mr-half u-mb-half">
-        <FilterChip
-          label={t('search.filters.hasAttachment')}
-          icon={AttachmentSB}
-          selectedIcon={SelectedCheck}
-          isSelected={filter.hasAttachment}
-          keepFocus
-          onClick={() => {
-            onChange({ ...filter, hasAttachment: !filter.hasAttachment })
-          }}
-          data-testid="quick-search-filter-has-attachment"
-        />
-      </span>
-      <span className="u-mr-half u-mb-half">
-        <FilterChip
-          label={t('search.dates.last7Days')}
-          icon={CalendarSB}
-          selectedIcon={SelectedCheck}
-          isSelected={isLast7Days}
-          keepFocus
-          onClick={() => {
-            onChange({
-              ...filter,
-              dateRange: isLast7Days ? 'allTime' : 'last7Days',
-              startDate: null,
-              endDate: null
-            })
-          }}
-          data-testid="quick-search-filter-last-7-days"
-        />
-      </span>
-      <span className="u-mr-half u-mb-half">
-        <FilterChip
-          label={t('search.filters.fromMe')}
-          icon={UserSB}
-          selectedIcon={SelectedCheck}
-          isSelected={isFromMe}
-          keepFocus
-          onClick={() => {
-            onChange({
-              ...filter,
-              from: isFromMe
-                ? filter.from.filter(address => address !== ownAddress)
-                : [...filter.from, ownAddress]
-            })
-          }}
-          data-testid="quick-search-filter-from-me"
-        />
-      </span>
-      <span className="u-mr-half u-mb-half">
-        <FilterChip
-          label={t('search.filters.starred')}
-          icon={StarOutline}
-          selectedIcon={SelectedCheck}
-          isSelected={filter.starred}
-          keepFocus
-          onClick={() => {
-            onChange({ ...filter, starred: !filter.starred })
-          }}
-          data-testid="quick-search-filter-starred"
-        />
-      </span>
-    </Box>
+      <FilterChip
+        label={t('search.filters.hasAttachment')}
+        icon={Attachment}
+        iconSize={FILTER_ICON_SIZES.attachment}
+        isSelected={filter.hasAttachment}
+        keepFocus
+        onClick={() => {
+          onChange({ ...filter, hasAttachment: !filter.hasAttachment })
+        }}
+        data-testid="quick-search-filter-has-attachment"
+      />
+      <FilterChip
+        label={t('search.dates.last7Days')}
+        icon={CalendarToday}
+        iconSize={FILTER_ICON_SIZES.calendar}
+        isSelected={isLast7Days}
+        keepFocus
+        onClick={() => {
+          onChange({
+            ...filter,
+            dateRange: isLast7Days ? 'allTime' : 'last7Days',
+            startDate: null,
+            endDate: null
+          })
+        }}
+        data-testid="quick-search-filter-last-7-days"
+      />
+      <FilterChip
+        label={t('search.filters.fromMe')}
+        icon={Account}
+        iconSize={FILTER_ICON_SIZES.person}
+        isSelected={isFromMe}
+        keepFocus
+        onClick={() => {
+          onChange({
+            ...filter,
+            from: isFromMe
+              ? filter.from.filter(address => address !== ownAddress)
+              : [...filter.from, ownAddress]
+          })
+        }}
+        data-testid="quick-search-filter-from-me"
+      />
+      <FilterChip
+        label={t('search.filters.starred')}
+        icon={StarOutline}
+        iconSize={FILTER_ICON_SIZES.star}
+        isSelected={filter.starred}
+        keepFocus
+        onClick={() => {
+          onChange({ ...filter, starred: !filter.starred })
+        }}
+        data-testid="quick-search-filter-starred"
+      />
+    </Stack>
   )
 }

@@ -118,7 +118,8 @@ export function useEditorLabels(): EditorLabels {
         url: t('composer.link.url'),
         apply: t('composer.link.apply'),
         cancel: t('composer.link.cancel'),
-        remove: t('composer.link.remove')
+        remove: t('composer.link.remove'),
+        invalidUrl: t('composer.link.invalidUrl')
       },
       image: {
         toolbar: t('composer.editor.image.toolbar'),
@@ -152,6 +153,7 @@ export function useEditorLabels(): EditorLabels {
     quote: {
       replyHeader: (sentDate, emailAddress) =>
         t('composer.quote.replyHeader', { sentDate, emailAddress }),
+      dateTime: (date, time) => t('composer.quote.dateTime', { date, time }),
       forwarded: t('composer.quote.forwarded'),
       subject: t('composer.quote.subject'),
       date: t('composer.quote.date'),

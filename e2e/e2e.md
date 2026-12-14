@@ -43,7 +43,7 @@ the React app. One line per Patrol test, 116 lines.
 
 | Prefix | Domain | Entries | Tagged `web` in Patrol | N/A web |
 |---|---|---|---|---|
-| `LOGIN` | Login | 1 | 1 | 0 |
+| `LOGIN` | Login | 4 | 1 | 0 |
 | `MBX` | Mailbox and folders | 25 | 3 | 2 |
 | `CMP` | Composer | 48 | 7 | 3 |
 | `ATT` | Attachments | 2 | 1 | 0 |
@@ -52,14 +52,14 @@ the React app. One line per Patrol test, 116 lines.
 | `SRCH` | Search | 14 | 10 | 0 |
 | `LBL` | Labels | 12 | 0 | 0 |
 | `SET` | Settings | 9 | 1 | 0 |
-| `RULE` | Email rules | 2 | 1 | 0 |
+| `RULE` | Email rules | 3 | 1 | 0 |
 | `CAL` | Calendar events | 7 | 0 | 0 |
 | `PUSH` | Real-time updates | 1 | 0 | 0 |
-| `APPGRID` | App grid and platform bar | 3 | 0 | 1 |
+| `APPGRID` | App grid and platform bar | 3 | 0 | 0 |
 | `DRIVE` | Twake Drive picker | 4 | 0 | 0 |
 | `AI` | AI assistant of the composer | 2 | 0 | 0 |
 | `MISC` | Misc | 1 | 0 | 0 |
-| | **Total** | **164** | **24** | **7** |
+| | **Total** | **168** | **24** | **6** |
 
 Plus `A11Y`, accessibility scenarios (RGAA 4.1), `KBD`, keyboard shortcuts, and `RESP`, phone and
 tablet layouts, with no Patrol counterpart, at the end.
@@ -71,11 +71,17 @@ seeded through JMAP. Everything else needs actions, the composer, search or sett
 ---
 
 
-## LOGIN — Login (1)
+## LOGIN — Login (4)
 
 - [x] `LOGIN-01` Logging in with basic auth (email + password; on mobile after "Use company server" → username → server URL) as the provisioned user lands on the thread (email list) view. — `login/login_with_basic_auth_test.dart` · tags: `web` `android` `ios`
   - Spec: `tests/login.spec.ts`. Passes in CI.
   - Data: the only test that does NOT seed credentials into app storage (every other test starts already logged in as bob@example.com); uses `USERNAME`, `BASIC_AUTH_URL`, `BASIC_AUTH_EMAIL`, `PASSWORD` dart-defines.
+- [x] `LOGIN-02` A wrong password is refused: `login-error` is a `role="alert"` saying "Bad credentials", the URL stays `/login`, no folder tree; the right password then signs in. — no Patrol counterpart
+  - Spec: `tests/login.spec.ts`.
+- [x] `LOGIN-03` A new tab of the same browser gets the Basic session of a signed-in tab (`twake-mail-basic-session` BroadcastChannel) without the form showing, a reload next to it stays signed in, no password in web storage; a lone reload shows the form and signing in returns to the same folder. — no Patrol counterpart
+  - Spec: `tests/login.spec.ts`.
+- [x] `LOGIN-04` Signing out ends every tab of the account (`twake-mail-session`), a deep link then shows the form, and another account in another browser context stays signed in (#236). — no Patrol counterpart
+  - Spec: `tests/login.spec.ts`.
 
 ## MBX — Mailbox and folders (25)
 
@@ -154,8 +160,10 @@ seeded through JMAP. Everything else needs actions, the composer, search or sett
   - Spec: `tests/actions.spec.ts`. Passes in CI.
 - [x] `MBX-28` Two checked rows dragged onto a folder of the tree move there (the keyboard way is "Move message"). — web app only, no Patrol test
   - Spec: `tests/actions.spec.ts`. Passes in CI.
-- [x] `MBX-29` A folder hidden from its menu leaves the tree; "Show hidden folders" lists it again, marked hidden, and "Show folder", reached with Shift+F10 on it (axe on the menu), shows it for good. — web app only, no Patrol test (tmail-flutter shows hidden folders from Settings > Folder visibility)
+- [x] `MBX-29` A folder hidden from its menu leaves the tree; the folder search lists it, marked hidden, and "Show folder", reached with Shift+F10 on it (axe on the menu), shows it for good. — web app only, no Patrol test (tmail-flutter shows hidden folders from Settings > Folder visibility)
   - Spec: `tests/folders.spec.ts`. Passes in CI.
+- [x] `MBX-29b` "Show hidden folders" (`aria-pressed`) lists a hidden folder in the tree, marked hidden; "Show folder", reached with Shift+F10 on it (axe on the menu), shows it for good and the toggle goes with the last hidden folder; a folder hidden next leaves the tree. — web app only, no Patrol test
+  - Spec: `tests/folders.spec.ts`.
 - [x] `MBX-30` A member of a team mailbox gets, on its root, only the actions the server rights allow (`myRights`: no rename, no delete; hide). — web app only, no Patrol test
   - Spec: `tests/folders.spec.ts`. Passes in CI.
 
@@ -206,7 +214,7 @@ seeded through JMAP. Everything else needs actions, the composer, search or sett
   - N/A web: Android share intent (text share from another app). Web equivalent: none (would require Web Share Target in a PWA manifest).
 - [x] `CMP-27` On a desktop, composer windows sit at the bottom of the screen: Escape minimizes one to its title bar (which takes the focus and brings it back, the focus where it was), a second one opens next to it keeping what the first holds, full screen makes it a modal dialog where Escape closes it, asking to save the modified message. — web app only, no Patrol test (tmail-flutter web has the modes, Patrol never drives them)
 - [x] `CMP-28` A recipient field takes a pasted list (`a@b.c, Name <d@e.f>; wrong`), shows the invalid address as such in its accessible name, reaches its chips with Backspace or ArrowLeft, removes one with Delete and edits one with Enter, and suggests the contacts of the domain (`TMailContact/autocomplete`). — web app only, no Patrol test
-- [x] `CMP-29` The formatting toolbar of the body is a single tab stop (arrows, Home, End move in it), Alt+F10 reaches it and Escape goes back to the text, Tab indents in a list or leaves the editor: no keyboard trap; tooltips repeat the button names. — web app only, no Patrol test (RGAA 12.9 / 7.1)
+- [x] `CMP-29` The formatting toolbar of the body is a single tab stop (arrows, Home, End move in it), Alt+F10 reaches it and Escape goes back to the text, Tab writes a tab or indents in a list, Shift+Tab leaves the editor and Ctrl+Shift+M makes Tab move the focus: no keyboard trap; tooltips repeat the button names. — web app only, no Patrol test (RGAA 12.9 / 7.1)
 - [x] `CMP-30` An inline image is selected with the arrow keys (or a click), Enter opens its toolbar: 25 %, Larger and the status line resize it, the saved draft keeps the width, Remove takes it out; Escape goes back to the text. — web app only, no Patrol test (keyboard alternative to the resize handles, RGAA 7.1)
 - [x] `CMP-31` With a signature, a click on it when the text ends with a list puts a new line between the list and the signature. — web app only, no Patrol test
 - [x] `CMP-32` Pasting from Word, Google Docs, LibreOffice or a web page keeps real lists, bold, italic, chosen colours and links, without Office classes, fonts or default black; Ctrl+Shift+V pastes plain text. — web app only, no Patrol test
@@ -215,15 +223,15 @@ seeded through JMAP. Everything else needs actions, the composer, search or sett
 - [x] `CMP-35` A file being uploaded shows its progress and is cancelled when removed; files above the size limit of the server (`maxSizeUpload`, `maxSizeAttachmentsPerEmail`) are refused with "Maximum files size". — web app only, no Patrol test
 - [x] `CMP-36` A message refused by the server (over quota) stays in the composer, the reason said in an alert. — web app only, no Patrol test
 - [x] `CMP-37` A draft save refused by the server (over quota) leaves the previous version of the draft on the server, untouched; once the request destroying a previous version is lost, the next save destroys it with the version it replaces, leaving one draft. — web app only, no Patrol test (tmail-flutter saves a draft with create and destroy in one `Email/set`)
-- [x] `CMP-38` The remote images, backgrounds and fonts of a quoted email are blocked in the composer (CSP of the quote frame, loaded from a `blob:` URL, no referrer) and stay blocked once the quote is made editable (`data-blocked-src`), but go with the message. — web app only, no Patrol test
-- [x] `CMP-39` "Edit the quoted message" is reached with Tab from the text and turns the quote into editable content, its `cid:` images shown. — web app only, no Patrol test
+- [x] `CMP-38` With "Block remote images" on, the remote images of a quoted email whose reader asks first (a sender outside the domain) are not loaded in the composer: the quote is text to edit, its images keep their source in `data-blocked-src` (the remote content banner offers to show them), and they go with the message. — web app only, no Patrol test
+- [x] `CMP-39` The quote of a reply is text of the message, with no frame nor "Edit" button: its `cid:` images show, Ctrl+End from the text reaches its end and typing writes in it; axe. — tmail-flutter conformity (issue #471)
 - [x] `CMP-40` A reply saved as a draft reopens from Drafts with its quote as it was, and is sent in the thread (`In-Reply-To`); the original gets `$answered` (the draft keeps it in `X-Twake-Answering`, the message sent does not carry it). — web app only, no Patrol test (tmail-flutter forgets the original of a reopened draft)
-- [x] `CMP-41` The quote of a forwarded newsletter keeps its tables, images, links and styles (scoped to the quote), its `cid:` logo sent again. — web app only, no Patrol test (from the quote fidelity measure of the composer spike)
+- [x] `CMP-41` The quote of a forwarded newsletter keeps its tables, images and links, its `cid:` logo sent again; edited as text, it drops its style sheet, which cannot restyle the message. — web app only, no Patrol test (from the quote fidelity measure of the composer spike)
 - [x] `CMP-42` A reply is received with `In-Reply-To` and `References` of the original, the text, the reply header and the quote (HTML and `>` text), and the original gets `$answered`. — web app only, no Patrol test
 - [x] `CMP-43` The signature of the default identity (HTML, sanitized: no style sheet, no event handler) goes between the text and the quote of a reply; choosing another identity (text signature, escaped, lines kept) replaces it in place; the sent message keeps tmail-flutter's `tmail-signature` wrapper above the quote. — web app only, no Patrol test (from the signature spec of the composer spike)
 - [x] `CMP-44` An image dropped on the body is inserted inline where it is dropped, not attached; the same image dropped elsewhere in the composer (the subject) is attached. — web app only, no Patrol test
 - [x] `CMP-45` An inline image is resized with the mouse (its corner handle), the width kept. — web app only, no Patrol test (CMP-30 does it with the keyboard)
-- [x] `CMP-46` The remote images of a draft reopened from Drafts (outside the quote) are not loaded until "Show" of the banner, and go with the message sent. — web app only, no Patrol test (tmail-flutter loads them)
+- [x] `CMP-46` With "Block remote images" on, the remote images of a draft reopened from Drafts (outside the quote) are not loaded until "Show" of the banner, and go with the message sent. — web app only, no Patrol test (tmail-flutter loads them)
 - [x] `CMP-47` A save whose answer is lost (the version created on the server, its id unknown) leaves no stray draft: the next save finds it by its `X-Twake-Draft-Session` header and destroys it. — web app only, no Patrol test
 - [x] `CMP-48` A message is received with the Reply-To of its identity (named after it) when none is typed, and its Bcc, shown in the composer, gets a copy (tmail-flutter `createReplyToRecipients`, `_applyBccEmailAddressFromIdentity`). — web app only, no Patrol test
 - [x] `CMP-49` With three composers on a tablet (one fills the screen) or a 1700 px desktop (the dock holds two), the others are listed in a named "+N messages" menu button (in the title bar of the full screen one, at the start of the dock), reachable with the arrow keys; choosing one shows it. — web app only, no Patrol test (issue #50)
@@ -295,14 +303,18 @@ seeded through JMAP. Everything else needs actions, the composer, search or sett
 - [x] `EML-28` Opening an unread email marks it read: its row loses the unread marker, the Inbox counter goes down, and the email has `$seen` on the server. — web app only, no Patrol test (Patrol relies on it implicitly in EML-11)
   - Spec: `tests/email.spec.ts`. Passes in CI.
 
-- [x] `EML-29` Remote images of an email (img, CSS background) are not requested until the user clicks "Show" in the "Remote images hidden" banner; "Always show for this sender" then shows them right away in the other emails of that sender. — web app only, no Patrol test (tmail-flutter always loads remote images).
+- [x] `EML-29` With "Block remote images" on, remote images of an email (img, CSS background) are not requested until the user clicks "Show" in the "Remote images hidden" banner, asked once per email (opening it again or switching layout does not ask again); "Always show for this sender" then shows them right away in the other emails of that sender. — web app only, no Patrol test (tmail-flutter always loads remote images).
   - Spec: `tests/email.spec.ts`, also run on the `mobile` and `tablet` projects. The remote host is served by `page.route`, which counts the requests.
+- [x] `EML-29c` After "Show" in the "Remote images hidden" banner, the browser back button goes back to the list (the new body does not add a history entry to the frame). — web app only, no Patrol test
+  - Spec: `tests/email.spec.ts`.
 - [x] `EML-30` In the Trash, "Delete permanently" from the more menu of an open email asks first ("Delete message forever"); confirming closes the email and destroys it on the server. — web app only, no Patrol test (Patrol covers the delete forever dialog nowhere)
   - Spec: `tests/actions.spec.ts`. Passes in CI.
 - [x] `EML-31` In Spam, "Remove from spam" from the more menu of an open email puts it back in the Inbox ("Marked as not spam"). — web app only, no Patrol test
   - Spec: `tests/actions.spec.ts`. Passes in CI.
 - [x] `EML-32` Opening the oldest email of a scrolled list and going back each run one view transition (a slide on phones and tablets, a fade through wider); the subject takes the focus (axe on the email), then the row again, still in view; opening a search result runs one too. — web app only, no Patrol test (issue #12)
   - Spec: `tests/transitions.spec.ts`, on `chromium`, `mobile` and `tablet` (`@mobile`). Passes in CI.
+- [x] `EML-32b` On a phone or a small tablet, closing an email slides the reading view down off the screen over the list, which does not slide in. — web app only, no Patrol test (issue #1002)
+  - Spec: `tests/transitions.spec.ts`, on `mobile` and `tablet` (`@touch-only`).
 - [x] `EML-33` With `prefers-reduced-motion: reduce`, or in a browser without the View Transitions API, the same path runs no transition and keeps the focus and the scroll. — web app only, no Patrol test (issue #12)
   - Spec: `tests/transitions.spec.ts`, reduced motion on `chromium`, `mobile` and `tablet`, without the API on `chromium`. Passes in CI.
 - [x] `EML-34` The bare `https://` URLs, `www.` hosts and email addresses of a text/plain and of an HTML email are links (new tab, `noopener noreferrer`, trailing punctuation left out, `www.` opened in https); a link already there is not doubled, code is left as is; following an address with the keyboard opens a composer to it. — web app only, no Patrol test (issue #70)
@@ -325,7 +337,7 @@ seeded through JMAP. Everything else needs actions, the composer, search or sett
   - Spec: `tests/thread.spec.ts`. Passes in CI.
 - [x] `THR-04` A conversation row (conversations are on by default) names its participants in the order they wrote, the user as "Me" ("emma@example.com, Me, carol@example.com"), shows "(3)" and is unread when one of its messages is, all in the accessible name of its link (axe); a reply arriving by push moves it above a newer email, "(4)", without querying the list again (no `Email/query`); a search finds it as one row, "(4)". — web app only, no Patrol test (issue #11)
   - Spec: `tests/thread.spec.ts`, on `chromium`, `mobile` and `tablet` (`@mobile`). Passes in CI.
-- [x] `THR-05` The selection bar stars, the hover button reads and the menu of a conversation row archives every message of the conversation, its copy in Sent included (tmail-flutter ADR 0068); the row leaves the Inbox (axe on the menu). — web app only, no Patrol test (issue #11)
+- [x] `THR-05` The selection bar stars, the hover button reads and the menu of a conversation row archives every message of the conversation in the Inbox, its copy in Sent staying in Sent (tmail-flutter ADR 0068, #627); the row leaves the Inbox (axe on the menu). — web app only, no Patrol test (issue #11)
 - [x] `THR-06` An email sent to oneself (in the Inbox and, as its copy, in Sent) counts once on its row, as the conversation shows it; the menu of a conversation row answers its newest email (axe on the menu). — web app only (tmail-flutter rows have no count and no answer)
   - Spec: `tests/thread.spec.ts`. Passes in CI.
 - [x] `THR-07` An expanded message of a conversation has the actions of the single email view, in a group named by its sender and date: its star stars it alone; "More" opens with the keyboard (arrows, Escape gives the focus back to it, axe with the menu open); "Mark as unread" marks it alone and collapses it, its header keeping the focus; "Move to trash" moves it alone, the conversation stays open with both messages. — web app; tmail-flutter shows each expanded message with the actions of `EmailView` (`thread_detail_on_email_action_click.dart`) without a dedicated test (issue #46)
@@ -382,7 +394,7 @@ seeded through JMAP. Everything else needs actions, the composer, search or sett
   - Spec: `tests/search.spec.ts`, on `chromium`, `mobile` and `tablet`. Read from the row toggle; archived through JMAP until the email actions land (phase 2, lot A), push showing the row in Archive. Passes in CI.
 - [x] `SRCH-14` On the dashboard, the search field is not focused on load, and a right-click (secondary mouse button) on it gives it focus. — `search/right_click_focus_search_field_test.dart` · tags: `web`
   - Spec: `tests/search.spec.ts`. Passes in CI.
-- [x] `SRCH-15` With an empty query, focusing the field shows the quick filters only: no empty listbox, the combobox collapsed (`aria-expanded="false"`, no `aria-controls`) and the live region saying the quick filters follow the field, also after typing then clearing; a quick filter picked there adds "Search with these filters", which runs it. The advanced search opened from the empty query has the picked filter checked, its "Folder" label naming the select, and its submit button in view; on a desktop and a tablet it is the card laid over the search field (700 px wide under the desktop search) that Escape closes, on a phone a full screen dialog with its title and a Cancel button in view (the only way out there). axe on the dropdown and on the dialog. — web app only, no Patrol test (issue #13)
+- [x] `SRCH-15` With an empty query, focusing the field shows the quick filters only: no empty listbox, the combobox collapsed (`aria-expanded="false"`, no `aria-controls`) and the live region saying the quick filters follow the field, also after typing then clearing; a quick filter picked there adds "Search emails", which runs it. The advanced search opened from the empty query has the picked filter checked, its "Folder" label naming the select, and its submit button in view; on a desktop and a tablet it is the card laid over the search field (700 px wide under the desktop search) that Escape closes, on a phone a full screen dialog with its title and a Cancel button in view (the only way out there). axe on the dropdown and on the dialog. — web app only, no Patrol test (issue #13)
   - Spec: `tests/search.spec.ts`, on `chromium`, `mobile` and `tablet` (`@mobile`). Passes in CI.
 
 ## LBL — Labels (12)
@@ -407,7 +419,7 @@ seeded through JMAP. Everything else needs actions, the composer, search or sett
 - [x] `LBL-10` With one existing label ("Existing Label 1", applied to an email), selecting that email and opening "Label as" shows the label list (no empty state) plus a "Create a label" button; creating a new label from it shows the success toast and the new label in the list. — `labels/create_label_from_choose_label_modal_with_existing_labels_test.dart` · tags: `ios (default)`
 - [x] `LBL-11` With "Remove Tag 1" applied to one email, opening that label from the sidebar and then the email shows the label chip next to the subject; clicking the chip's remove (×) button shows the toast `Label "Remove Tag 1" removed from email`. — `labels/remove_a_label_from_email_test.dart` · tags: `ios (default)`
 - [x] `LBL-12` In the conversation view (on by default), the conversation shows the label of one of its emails under its subject; its × takes the label off that email. — web app only, no Patrol test
-- [x] `LBL-13` An expanded message of a conversation shows its own labels; the × of one takes it off that message alone (axe). — web app; tmail-flutter `remove_label_from_email_extension.dart` in the thread detail (issue #46)
+- [x] `LBL-13` A one-message conversation shows each of its labels once, on the line of its subject, with one × (none in the expanded message); the × takes it off the email (axe). — web app; tmail-flutter shows the labels only in the `EmailSubjectWidget` of the first email of the thread detail (issues #46, #668)
   - Spec: `tests/labels.spec.ts`, on `chromium`, `mobile` and `tablet` (`@mobile`). Passes in CI.
 
 ## SET — Settings (6)
@@ -418,30 +430,31 @@ seeded through JMAP. Everything else needs actions, the composer, search or sett
 - [x] `SET-02` After creating identities "Default Identity 1" and "Default Identity 2" (Settings → Profiles → Create new identity, name only, Save; each then listed), clicking identity 1's radio marks it as default (selected radio), then clicking identity 2's radio marks identity 2 as default. — `setting/identity/select_identity_as_default_test.dart` · tags: `ios (default)`
   - Data: only checks that the clicked identity shows the selected radio, not that the previous one is deselected.
 - [x] `SET-03` In Settings → Language & region, picking "English" from the language dropdown shows the title "Language"; reopening the dropdown (menu visible) and picking Vietnamese immediately re-localises the title to "Ngôn ngữ". — `setting/language/change_language_test.dart` · tags: `ios (default)`
-  - Web port: the language is a select of the four languages of the app; the choice is also kept in the `language` server setting, which a new browser follows.
+  - Web port: the language is a select of the eight languages of the app; the choice is also kept in the `language` server setting, which a new browser follows.
 - [x] `SET-04` In Settings → Profiles, an identity created with a Reply-To (`Name <address>`), a Bcc and a signature lists them and is stored so; editing it refuses an invalid Bcc (named under the field, focused, nothing saved), then saves a new name and an emptied Bcc; the identity of the account has no delete button; deleting the new one asks for confirmation and removes it. — web app only, no Patrol test
 - [x] `SET-05` An image inserted in the signature of a new identity is uploaded and published (`PublicAsset/set`): the saved signature shows its public URL with `public-asset-id`, and the asset is tied to the identity. — web app only, no Patrol test
 - [x] `SET-06` "Settings" in the account menu opens Profiles beside the sections on a desktop, the list of the sections (with what each is for) on phones and tablets; a section opens with its title focused and in the page title, the back buttons return to the list and to the mail. — web app only, no Patrol test
 - [x] `SET-07` In Settings → Forwarding, an address of the domain is added (no warning), "Keep a copy in Inbox" appears and is turned off, a new email reaches the address; an outside address asks first with the deployment's `FORWARD_WARNING_MESSAGE` (declined, then accepted) and the banner shows it, the address marked "External domain"; both are removed after confirmation. — web app only, no Patrol test
-- [x] `SET-08` In Settings → Vacation, turning the response on with a past start date first refuses an empty message, then saves it (subject and rich message stored); the banner "Your vacation responder is enabled." shows in the settings and over the mail, and its "End now" turns the response off and hides it. While the response is off, the message editor is disabled like the other fields (`aria-disabled`, not editable, issue #61). — web app only, no Patrol test (tmail-flutter's `VacationNotificationMessageWidget`)
-- [x] `SET-09` In Settings → Folder visibility, system folders have no button; "Hide" on a personal folder takes it out of the folder tree, "Show" brings it back. — web app only, no Patrol test
+- [x] `SET-08` In Settings → Vacation, turning the response on with a past start date first refuses an empty message, then saves it (subject and rich message stored); the past start reopens on "Right away" and saving another change keeps it as saved; the banner "Your vacation responder is enabled." shows in the settings and over the mail, and its "End now" turns the response off and hides it. While the response is off, the message editor is disabled like the other fields (`aria-disabled`, not editable, issue #61). — web app only, no Patrol test (tmail-flutter's `VacationNotificationMessageWidget`)
+- [x] `SET-09` In Settings → Folder visibility, system folders have no button; the "Folders" heading folds and unfolds the personal folders and the team mailboxes; "Hide" on a personal folder takes it out of the folder tree, "Show" brings it back. — web app only, no Patrol test
 
-## RULE — Email rules (2)
+## RULE — Email rules (3)
 
 - [x] `RULE-01` From an opened email, clicking the sender address → "Create a rule with this email address" opens the rule creator; saving rule "Reject rule" with action "Reject it" shows the reject-confirmation warning; after confirming, the rule is listed in Settings → Email rules; editing it to add "Mark as seen" and "Star it" and saving shows the warning again, and after confirming the creator closes with the rule still listed. — `email_rules/create_edit_rule_with_reject_test.dart` · tags: `web` `android` `ios`
   - Data: one email sent to self via JMAP (so the sender is the user's own address).
   - Web port: the sender of the email opened alone (`emailsOneByOne`) is a button whose menu has "Create a rule with this email"; the creator opens in Settings → Email rules. Adding actions next to "Reject it" is not offered (a rejected email gets no other action, which tmail-flutter enforces on save anyway): the edit adds a condition (Subject contains "reject") instead, and the warning shows again.
-- [x] `RULE-02` In Settings → Email rules (empty state "No Rules Configured"), a rule on Subject moving to a folder picked in the folder picker and marking as seen files the next matching email there, read; deleting it after confirmation brings the empty state back. — web app only, no Patrol test
+- [x] `RULE-02` In Settings → Email rules (empty state "No Rules Configured"), a rule on Subject moving to a folder picked in the folder picker and marking as seen is counted above the list ("Name of Rules", "1 rule") and files the next matching email there, read; deleting it after confirmation brings the empty state back. — web app only, no Patrol test
+- [x] `RULE-03` A rule moving to a folder deleted since (tmail-flutter#2668) is listed with its first condition only; its editor shows the folder field empty ("Choose a folder") and the preview "Move message" without empty quotes; saving is refused, the focus on the folder field with "Please select a mailbox to move the message" under it; once another folder is picked, it saves with it. — web app only, no Patrol test
+  - Data: a folder created then deleted via JMAP, the rule then saved with `Filter/set` (tmail-backend drops a deleted folder from the rules, tmail-backend#2307: the rule is saved after, as a client that did not know yet would).
 
 ## CAL — Calendar events (7)
 
 The card is tmail-flutter's "Orange Bar" design (linagora/tmail-flutter#4623, #4831, #4851). The
 fixtures (`fixtures/eml/calendar/`) carry their `.ics` in 8 bit so that `importEml({ replace })`
 can put the test user among the attendees; `calendar_counter_web.eml` is `calendar_counter.eml`
-without its base64 parts. The memory image parses events but cannot answer them: answering needs
-the CalDAV server (esn-sabre) of a Twake Workplace, `CalendarEvent/accept` and
-`CalendarEventAttendance/get` answer `serverFail` ("Failed to resolve 'esn_sabre'"). `CAL-06` and
-`CAL-07` are `fixme` for that reason and were checked on the devbox.
+without its base64 parts. Answering goes through the CalDAV server (esn-sabre) of a Twake
+Workplace: the stack runs a fake of it (`docker/fake-dav.mjs`), in which `CAL-06` and `CAL-07`
+put the event first, as esn-sabre does when the invitation arrives.
 
 - [x] `CAL-01` Searching "Proposed new time" (show all results) and opening that COUNTER iMIP email shows an event card with "Yes" and "Mail to attendees" buttons, no "No"/"Maybe" buttons, and the banner text "… has proposed changes to the event". — `calendar/calendar_event_counter_test.dart` · tags: `ios (default)`
   - Data: bob backup.zip, "Calendar" folder (from `eml/calendar/calendar_counter.eml`, METHOD:COUNTER, event "Come for a chat").
@@ -453,10 +466,11 @@ the CalDAV server (esn-sabre) of a Twake Workplace, `CalendarEvent/accept` and
   - Spec: `tests/calendar.spec.ts`, `@mobile`. Passes in CI.
 - [x] `CAL-04` A cancellation (CANCEL) shows "<organizer> has canceled a meeting" and offers no answer, only "Mail to attendees"; axe. — web app only
 - [x] `CAL-05` An invitation the user is not part of says "You are not invited to this event…", without answers nor calendar link. — web app only
-- [ ] `CAL-06` Maybe answers the invitation (`CalendarEvent/maybe`): toast "You may attend this meeting", the button pressed, still after a reload (`CalendarEventAttendance/get`). — web app only
-  - `fixme` on the memory image (no esn-sabre); checked on the devbox.
-- [ ] `CAL-07` Yes on a counter proposal (`CalendarEventCounter/accept`): toast "You accepted the proposed time for this meeting". — web app only
-  - `fixme` on the memory image (no esn-sabre).
+- [x] `CAL-06` Maybe answers the invitation (`CalendarEvent/maybe`): toast "You may attend this meeting", the button pressed, still after a reload (`CalendarEventAttendance/get`). — web app only
+  - Spec: `tests/calendar.spec.ts`, against the fake CalDAV server. Passes in CI.
+- [x] `CAL-07` Yes on a counter proposal (`CalendarEventCounter/accept`): toast "You accepted the proposed time for this meeting". — web app only
+  - Data: the organizer's event in the fake CalDAV server (`calendar/calendar_counter_original.ics`).
+  - Spec: `tests/calendar.spec.ts`. Passes in CI.
 
 ## PUSH — Real-time updates (1)
 
@@ -494,7 +508,7 @@ the test hands to the service worker of the app. Spec: `tests/web-push.spec.ts`.
 
 - [ ] `APPGRID-01` The app-grid button is visible in the thread view; opening it lists exactly the expected apps in order (iOS: "Twake Drive", "Twake Chat"), and launching each app and coming back to Twake Mail still shows the same list. — `app_grid/app_grid_test.dart` · tags: `ios (default)`
   - Data: needs `APP_GRID_AVAILABLE=supported` and the server app-grid configuration. The mobile robot launches the native apps and returns via the Home button. A web robot also exists (dashboard items Twake, Contacts, Calendar, TMail, TDrive, Teleskop, each opened in a new tab then closed with Ctrl+W); port that variant.
-  - N/A web: the app has no app grid of its own any more; the apps are those of the Workplace of the user, in the menu of the platform bar (`@linagora/twake-bar`), which the stack cannot serve (no cozy-stack). The bar itself is covered by APPGRID-03 and its unit specs (`common/src/layout/AppLayout.platform.spec.tsx`).
+  - Web: with the Workplace the apps are those of the platform bar (`@linagora/twake-bar`), which the stack cannot serve (no cozy-stack). Without it, a desktop lists the apps of `app_dashboard.json`: spec `tests/chart-image.spec.ts` (the chart stack mounts the file), opening order and links checked, not the launch of each app.
 - [ ] `APPGRID-02` Inside an iframe of Twake Workplace (`WORKPLACE_EMBEDDING`), the app shows no platform bar (the container has it) and its settings stay in the page. — web app only
   - Spec: `tests/platform-bar.spec.ts`; the container is `/e2e/workplace.html` of the stack, on `localhost` (another origin than the app on `127.0.0.1`). CI to confirm.
 - [ ] `APPGRID-03` Without a Workplace (the stack has none), the platform bar shows the logotype and a log out button instead of the menus of the platform; the button signs out. — web app only
@@ -506,13 +520,14 @@ the test hands to the service worker of the app. Spec: `tests/web-push.spec.ts`.
 `/e2e/drive/` locations of `docker/nginx/default.conf`: token exchange, intent, a picker
 speaking the cozy-interapp protocol, a file to download). The picker trades the ID token of
 the session: the specs need the app in OIDC mode, `E2E_OIDC=1
-E2E_APP_ENV=docker/app-env-oidc.js ./scripts/start.sh`, and skip otherwise (CI runs them only
-when the workflow is started with `oidc`). They sign in as Dex's static alice.
+E2E_APP_ENV=docker/app-env-oidc.js ./scripts/start.sh`, and run in the `oidc` suite
+(`E2E_SUITE=oidc`, its own CI job). They sign in as Dex's static alice.
 
 - [ ] `DRIVE-01` "Attach from Drive" opens the picker in a dialog named "Twake Drive" (full screen on phones; axe; both actions sent, no `displayCloseButton`); "Add as link" closes it and inserts a Drive card (`a.tmail-file-link-card`) at the caret, the focus back in the message. — web app only (tmail-flutter `workplace/`)
 - [ ] `DRIVE-02` "Add as attachment" downloads the file and attaches it (`report.txt`, uploaded). — web app only
 - [ ] `DRIVE-03` The close button of the picker (in its header, as Drive's) closes it, the message unchanged; with the keyboard, Shift+Tab out of the picker then Escape closes it, the focus back on the button. — web app only
 - [ ] `DRIVE-04` The picker fills a centred dialog, 900 × 800 by default, at the size it asks for (`resize`), always within the screen (full screen on phones); one close button (the picker's once it is ready), the dialog's when the picker asks for it (`showCross` / `hideCross`), the focus back on the button. — web app only
+- [x] `DRIVE-05` Until the picker says it is ready to use, its dialog shows the skeleton of the Drive picker (`@linagora/twake-app-skeleton/drive`: logotype, toolbar, rows of files) under "Opening Twake Drive…" for screen readers, `aria-busy` on the box; the picker then takes the same box, without a jump. — web app only, no Patrol test (issue #1167)
 
 ## AI — AI assistant of the composer (2)
 
@@ -537,6 +552,10 @@ listed in `docs/twake-mui-gaps.md`.
   - Spec: `tests/a11y.spec.ts`. Passes in CI. On phones and tablets (Playwright projects `mobile`
     and `tablet`) the tree is in a drawer: the menu button opens it with the focus inside, choosing
     a folder closes it and gives the focus back to the button.
+- [x] `A11Y-02` Without a mouse, write and send a message: from a row of the list `c` opens the composer with the focus in To, an address and Enter make a chip, Tab goes through the buttons of the optional lines (From, Cc, Bcc, Reply to) to the subject, then to the body, Ctrl+Enter sends ("Message has been sent successfully"), the focus returns to the row and the recipient gets the subject and body. — no Patrol test
+  - Spec: `tests/a11y.spec.ts` (issue #525).
+- [x] `A11Y-03` Without a mouse, reply: open an email with Enter (the focus on its subject), `r` opens the reply with the focus in the body, Ctrl+Enter sends it, the focus returns to the subject and the sender gets the reply. — no Patrol test
+  - Spec: `tests/a11y.spec.ts` (issue #525).
 
 ## KBD — Keyboard shortcuts (no Patrol counterpart)
 
@@ -563,6 +582,10 @@ text fields, dialogs and menus, and with Ctrl, Alt or Meta; they can be turned o
 - [x] `KBD-06` `/` moves the focus into the search, unfolding it first on phones, where Escape
   folds it back and gives the focus to the search button. — no Patrol test (issue #45)
   - Spec: `tests/shortcuts.spec.ts`, on `chromium`, `mobile` and `tablet` (`@mobile`).
+- [x] `KBD-07` The keys typed in the feedback form (its fields are in a shadow root) are text: the
+  letters of the shortcuts, `/`, `#`, `?`, Backspace and Delete reach the field, and no composer,
+  list of shortcuts nor action on the email behind it follows. — web app only
+  - Spec: `tests/error-reporting.spec.ts`.
 
 ## RESP — Phones and tablets (no Patrol counterpart)
 
@@ -600,6 +623,25 @@ the page objects open the folder drawer when the screen has one. Breakpoints: tm
   sidebar, the search is in the page under it (820 px at most) with the settings button at the far
   end of its row, and the list toolbar sits under the search; axe. — `chromium` project only
   - Spec: `tests/responsive.spec.ts`.
+- [x] `RESP-07` On a phone, the search, the body of the composer, its recipients, its subject and
+  the fields of the link dialog are 16 px, the size twake-mui gives its inputs under `md`, so that
+  iOS Safari does not zoom into them when they take the focus. From `md` (769 px) they are 14 px with
+  a mouse only. — `mobile` project
+  - Spec: `tests/responsive.spec.ts`.
+- [x] `RESP-08` A touch screen past `md` (a phone held sideways, 844 px), the body of the composer,
+  its recipients and its subject stay 16 px, so that iOS Safari does not zoom into them. — web app
+  only
+  - Spec: `tests/responsive.spec.ts`.
+- [x] `RESP-09` On a phone and a tablet, the floating Compose button folds to a square with
+  its icon alone while the content scrolls (here the email list), keeps "Compose" as its name,
+  and unfolds once the scrolling stops; back from an email, the list scrolls back to where it was
+  and the button never folds. — `mobile` and `tablet` projects
+  - Spec: `tests/responsive.spec.ts`.
+- [x] `RESP-10` At 1440 px, with "Reading pane" on in Settings > Preferences,
+  the list (375 px) stays beside the open email, its row marked `aria-current`; the back button
+  shows "No email selected" and gives the focus back to the row; turned off, the next email takes
+  the place of the list again, without a reload. — `chromium` project only
+  - Spec: `tests/responsive.spec.ts`.
 - [x] `LAYOUT-01` The document never scrolls (`scrollHeight <= clientHeight`) on the mailbox, the
   reading view and the settings, on a desktop and a tablet, standalone and framed as in Twake
   Workplace. — `chromium` project only
@@ -636,17 +678,23 @@ the page objects open the folder drawer when the screen has one. Breakpoints: tm
   - Spec: `tests/team-mailbox-overlay.spec.ts`.
 - [ ] `TMB-15` Framed at 1 000 px (a large tablet in the webmail), the facade has the desktop layout: no reading placeholder beside the list, an opened email replaces the list. axe. CI to confirm. — web app only (TwakeSpace), no Patrol test
   - Spec: `tests/team-mailbox-embed.spec.ts`.
+- [x] `TMB-17` On the overlay of TwakeSpace, the link popup of the composer (Ctrl+K) opens on the overlay, not in the frame of the facade: it paints above the composer, under the caret (issue #1194). — web app only (TwakeSpace), no Patrol test
+  - Spec: `tests/team-mailbox-overlay.spec.ts`.
+- [x] `TMB-18` On the overlay of TwakeSpace, the recipient suggestions of the composer open under the field and paint whole above it, not pushed back into the box of the facade frame (issue #954). — web app only (TwakeSpace), no Patrol test
+  - Spec: `tests/team-mailbox-overlay.spec.ts`.
 - [x] `MBX-31` A subfolder found by the folder search shows its path under its name, a team mailbox its address, whatever the case or the accents; no match says "No folder matches your search". axe on the results. — web app only, no Patrol test
   - Spec: `tests/folder-search.spec.ts`.
 - [x] `MBX-32` A hidden folder is found by the folder search, marked hidden; with the keyboard (ArrowDown, Shift+F10) "Show folder" shows it again; Escape folds the search only (also in the drawer) and focuses the magnifier. axe. — web app only, no Patrol test
   - Spec: `tests/folder-search.spec.ts`.
-- [x] `MBX-33` The folder search links to Settings > Folder visibility. — web app only, no Patrol test
+- [x] `MBX-33` The back button of the folder search returns to the folders and focuses the magnifier. — web app only, no Patrol test
+  - Spec: `tests/folder-search.spec.ts`.
+- [x] `MBX-33b` The folder search links to Settings > Folder visibility (not in a mailbox delegated to the user). — web app only, no Patrol test
   - Spec: `tests/folder-search.spec.ts`.
 - [ ] `FBAR-01` The inbox toolbar offers refresh, "Select all messages of this page" and the three
-  filters (menu); selecting all turns it into the selection bar; axe. — also on phones and tablets
+  filters (menu, on a desktop only: below it the search field filters); selecting all turns it into the selection bar; axe. — also on phones and tablets
   - Spec: `tests/folder-toolbar.spec.ts`.
 - [ ] `FBAR-02` A filter narrows the folder in place (same URL), one at a time, with a toast; picking
-  it again or the clear button restores the list. — also on phones and tablets
+  it again or the clear button restores the list. — desktop only (no filter button below it)
   - Spec: `tests/folder-toolbar.spec.ts`.
 - [ ] `FBAR-03` In a filtered folder, an email leaving it (moved to the Trash) leaves the list and a
   new matching email joins it by push.
@@ -692,6 +740,7 @@ session with `page.route`; the setting `ai.label-categorization.enabled` is stor
 - [x] `AI-04` Without the AI capability, even with the setting on and the keyword set: no folder (`/action-required` goes back to the inbox), no tag, no AI option in Preferences. — web app only
 - [x] `AI-05` Selecting text in the composer shows an assistant button under it; the menu works on the selection; the answer is copied ("Result copied to clipboard"). — web app only (tmail-flutter `AiSelectionOverlay`, copy of the suggestion)
 - [x] `AI-06` The "AI Scribe" preference (kept in this browser) hides the assistant of the composer. — web app only
+- [x] `AI-08` On a phone, the prompt of the assistant is 16 px, the size twake-mui gives its inputs under `md`, so that iOS Safari does not zoom into it. — `mobile` project
 
 ## List toolbar and rows (batch P4)
 
@@ -699,6 +748,8 @@ Web app only, no Patrol test: the list follows the Figma "Email message list" an
 finishes issue #112.
 
 - [x] `FBAR-06` In a filtered folder, an email that stops matching the filter (marked as read under "Unread") leaves the list at once, as tmail-flutter's client-side `filterEmail`. — web app (issue #112)
+  - Spec: `tests/folder-toolbar.spec.ts`.
+- [x] `FBAR-07` A filter set on a desktop hides nothing once the window narrows to a tablet or a phone, which have no filter button; back on the desktop it is still on, with its clear button. — web app (review of #992)
   - Spec: `tests/folder-toolbar.spec.ts`.
 - [x] `TBAR-01` With the messages vault, the personal Trash has a button recovering deleted messages, which opens the recovery dialog. The session is rewritten at the network level (`page.route`), the e2e stack being unable to guarantee the capability. Axe. — web app (issue #112)
   - Spec: `tests/toolbar-capabilities.spec.ts`.
@@ -710,11 +761,13 @@ finishes issue #112.
   - Spec: `tests/toolbar-capabilities.spec.ts`.
 - [x] `TBAR-05` Without a support contact there is no help button. — web app (issue #112)
   - Spec: `tests/toolbar-capabilities.spec.ts`.
+- [x] `TBAR-06` Under the Workplace bar (suite `oidc`), the help button is in that bar on a desktop; below the desktop size the bar of the mail has none and the settings have "Contact support". Axe. — `chromium`, `mobile`, `tablet`
+  - Spec: `tests/platform-help.spec.ts`.
 - [x] `LST-03` The reply button of a row opens the composer on a reply to it ("Re: subject"). — `chromium`
   - Spec: `tests/list-rows.spec.ts`.
 - [x] `LST-04` The hover actions open the email in a tab of its own, and open the folder picker to move it. — `chromium`
   - Spec: `tests/list-rows.spec.ts`.
-- [x] `LST-05` Measures of the design: 32 px icon buttons, 16 px between toolbar controls, rows about 44 px. — `chromium`
+- [x] `LST-05` Measures of the design: 32 px icon buttons, 16 px between toolbar controls, 44 px rows. — `chromium`
   - Spec: `tests/list-rows.spec.ts`.
 
 
@@ -726,7 +779,7 @@ finishes issue #112.
   - Spec: `tests/attachments.spec.ts`.
 - [x] `ATT-05` A hostile SVG attachment (script, handler, remote image), whatever type the sender gives it, is shown by an `<img>`: no frame, object nor embed, no dialog, no request outside the app. — web app only
   - Spec: `tests/attachments.spec.ts`.
-- [x] `ATT-06` A PDF with a JavaScript open action and a link annotation is drawn page by page on canvases (pdf.js, worker served by the app under its CSP): no dialog, no request outside the app (axe). — tmail-flutter `PDFViewer` (no Patrol test)
+- [x] `ATT-06` A PDF with a JavaScript open action and a link annotation is drawn page by page on canvases (pdf.js, worker served by the app under its CSP): the link is an `<a>` of the app to its URL (new tab, `noopener noreferrer`), the viewer bar offers Print, no dialog, no request outside the app (axe). — tmail-flutter `PDFViewer` (no Patrol test)
   - Spec: `tests/attachments.spec.ts`.
 - [x] `ATT-07` A .eml attachment is parsed by the server and shown as an email (subject, From/To, sanitized body in the sandboxed frame): no dialog, no request outside the app (axe). — tmail-flutter `EmailPreviewerController` (opens a window there, a dialog here; no Patrol test)
   - Spec: `tests/attachments.spec.ts`.
@@ -735,7 +788,9 @@ finishes issue #112.
   - Spec: `tests/attachments.spec.ts`.
 - [x] `ATT-09` A PDF whose part is declared larger than 30 MB is not fetched nor drawn: the dialog says to download it, the viewer bar downloads it (axe). — web app only
   - Spec: `tests/attachments.spec.ts`.
-- [x] `ATT-10` A 400-page PDF has one canvas per page but draws only the pages in view (fewer than 10 drawn at once); scrolled to the end, the last page is drawn and the first is released. — web app only
+- [x] `ATT-10` A 400-page PDF has one canvas per page but draws only the pages in view (fewer than 10 drawn at once), its text laid over the drawn pages; scrolled to the end, the last page is drawn and the first is released. — web app only
+  - Spec: `tests/attachments.spec.ts`.
+- [x] `ATT-11` A text/plain attachment named `Makefile` is downloaded as `Makefile`, without the `.txt` Chrome adds for its type. — tmail-flutter `tf#4674`
   - Spec: `tests/attachments.spec.ts`.
 
 ## CMP — Drafts, local first (#134)
@@ -774,6 +829,7 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
 - [x] `EACT-05` "Unsubscribe" with a `mailto:` link only opens the composer on its address and subject; `$unsubscribe` is set once the message is sent, not before. — tmail-flutter `composeFromUnsubscribeMailtoLink`.
 - [x] `EACT-06` A `List-Unsubscribe` header holding no `http(s):` nor `mailto:` link (`javascript:`) offers no Unsubscribe, link or menu item.
 - [x] `EACT-07` On a phone the Unsubscribe link is not shown beside the sender; the More menu has Unsubscribe, Print all, Download message as EML and Edit as new email. Axe. `@mobile`.
+- [x] `EACT-08` The style sheet of a printed email styles its body only: a rule hiding `.sender`, `.user` or `.subject` leaves the printed headers visible, and a paragraph pulled up by a negative margin does not cover the sender. — tmail-flutter `tf#4873`.
 - [x] `STORAGE-01` Inside Twake Workplace (iframe, `WORKPLACE_EMBEDDING`), with the SaaS capability `com:linagora:params:saas` (`canUpgrade`, answered in the session by the spec) and a full storage, a link to the paywall (`https://<workplace>/settings/premium`) is in the quota banner ("Manage my storage"), the sidebar footer ("Increase your space", under the cloud, the 3 px gauge, "X available" and the version) and Settings > Storage ("Upgrade storage"); each opens in a new tab with `noopener noreferrer`, the opened page has no `opener`. Axe. — web app only (tmail-flutter `premiumCtaProvider`)
   - Spec: `tests/storage-upgrade.spec.ts`.
 - [x] `STORAGE-02` A message the full storage refuses shows "over quota" in the composer with the link to the paywall. Axe. — web app only
@@ -798,11 +854,13 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
   - Spec: `tests/composer-format.spec.ts`.
 - [x] `CMP-81` Each control of the toolbar (text style, size, font, colour, highlight, B/I/U/S, alignment, indentation) formats the text, the buttons say the current value, and the recipient receives the inline styles. — web app only, no Patrol test
   - Spec: `tests/composer-format.spec.ts`.
-- [x] `CMP-82` The emoji picker (footer button, categories, search, recent) inserts the emoji at the caret, closes with Escape or a click outside, and gives the focus back to the text. — web app only: tmail-flutter has no emoji picker
+- [x] `CMP-82` The emoji picker (footer button on a desktop and a tablet, also an item of the More menu, categories, search, recent) inserts the emoji at the caret, closes with Escape or a click outside, and gives the focus back to the text. — web app only: tmail-flutter has no emoji picker
   - Spec: `tests/composer-format.spec.ts`.
 - [x] `CMP-83` On a phone the footer of the composer stays on one line (Send is an icon, no emoji button) and the formatting toolbar is one line that scrolls sideways, its last button reachable (#55). — web app only, no Patrol test
   - Spec: `tests/composer-format.spec.ts`.
 - [x] `TWP-01` An email with an `X-TWP-Message` header shows a banner between its header and its body, with the localized text of a known code (`suspicious-sender`), its level said in words (axe; also on `mobile`); `TWP-02` several headers stack in order and an error replaces the sender avatar by a badge; `TWP-03` an unknown code shows the text of the server as plain text (no HTML, no link); `TWP-04` a dismissed warning stays dismissed after a reload with the keyword `twp-warning-dismissed-<index>`, the others stay; `TWP-05` an error in Spam offers "Not spam", which moves the email to the Inbox; `TWP-06` an error in the Inbox does not; `TWP-07` in a conversation the banners and the badge show in the expanded message that has them. — web app (issue #142)
+  - Spec: `tests/twp-warnings.spec.ts`; fixtures `fixtures/eml/twp_warnings/`.
+- [x] `TWP-08` `X-Suspicious-DisplayName: true` and `TWP-09` `X-Suspicious-Domain: true` show the `suspicious-sender` banner at the warn level; `TWP-10` an email where `X-TWP-Message` and both headers say it shows one banner; `TWP-11` an email with both headers and no `X-TWP-Message` shows one banner. — web app (#1182)
   - Spec: `tests/twp-warnings.spec.ts`; fixtures `fixtures/eml/twp_warnings/`.
 - [x] `CMP-71` The attached files are chips (type icon or thumbnail, name cut in the middle, size, a check once uploaded, a progress bar, a remove button); once all are uploaded and there are more than two, "Show less" folds the list to two and "Show more (+N)" shows the rest again (tmail-flutter's mobile composer threshold). — web app only, no Patrol test (Figma "Attachment", `AttachmentItemComposerWidget`)
   - Spec: `tests/composer-attachments-ui.spec.ts`, axe on both states.
@@ -810,9 +868,9 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
   - Spec: `tests/composer-attachments-ui.spec.ts`, uploads held by a route.
 - [x] `CMP-73` A failed upload says "Upload failed" (icon and words) and its Retry button sends the same file again. — web app only, no Patrol test
   - Spec: `tests/composer-attachments-ui.spec.ts`.
-- [x] `CMP-74` The signature is a card under a "Signature" pill (`aria-expanded`) that folds it in the view only: the message still carries it. — web app only, no Patrol test (Figma "Signature")
+- [x] `CMP-74` The signature shows after its `---` line, whose chevron button ("Hide signature" / "Show signature", `aria-expanded`, Enter keeps the focus on it) folds it in the view only: the `---` line stays and the message still carries it. — web app only, no Patrol test (Figma "Signature")
   - Spec: `tests/composer-attachments-ui.spec.ts`.
-- [x] `CMP-75` The recipients folded (focus on the subject or the body) show their chips with a "+N" counter for those that do not fit, in one button named after every recipient; a click unfolds them and focuses To, whose chips stay out of the tab order (ArrowLeft reaches them). — web app only, no Patrol test (`RecipientsCollapsedComposerWidget`)
+- [x] `CMP-75` The recipients folded (focus on the subject or the body) show their chips with a "+N" counter for those that do not fit, in one button named after every recipient; a click unfolds them and focuses To, which shows its first chips on three rows at most and a "+N" chip for the others; its chips stay out of the tab order (ArrowLeft reaches them, showing them all when it reaches one behind "+N"). — web app only, no Patrol test (`RecipientsCollapsedComposerWidget`)
   - Spec: `tests/composer-attachments-ui.spec.ts`.
 - [x] `CMP-76` On a phone, more than nine uploads at once stay chips in the list, no popup. — web app only, no Patrol test
   - Spec: `tests/composer-attachments-ui.spec.ts`.
@@ -826,23 +884,31 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
   - Spec: `tests/reading-view.spec.ts`.
 - [x] `THR-21` A conversation has its answers in a bar at the bottom (Reply and Forward go to the latest message), the actions of every message (reply, archive, star, delete, "More") in its row, and the actions on all of its messages in the "More" menu of its toolbar. axe. — web app, batch D1
   - Spec: `tests/reading-view.spec.ts`.
+- [x] `THR-22` The Reply button of a collapsed message of a conversation, and its icon, have the size of the ones of an expanded message (issue #1171). — web app only, no Patrol test
+  - Spec: `tests/thread.spec.ts`.
 - [x] `SBR-04` The system folders (Inbox to Archive) come first in the sidebar, in their own tree named "Mailboxes"; the "Folders" title comes after them, then the folders of the user, then "Labels". — web app (sidebar D4; tmail-flutter's `exchange` and `personalFolders` categories)
   - Spec: `tests/sidebar.spec.ts`.
-- [x] `SBR-05` A hidden folder listed on demand keeps its whole name: the icon of hidden folders replaces its folder icon and the word "hidden" is said by the link (visually hidden), not shown as a badge. — web app (tmail-flutter `icHideFolder`)
+- [x] `SBR-05` A hidden folder found by the folder search keeps its whole name: the icon of hidden folders replaces its folder icon and the word "hidden" is said by the link (visually hidden), not shown as a badge. — web app (tmail-flutter `icHideFolder`)
+  - Spec: `tests/sidebar.spec.ts`.
+- [x] `SBR-05b` The same for a hidden folder listed on demand in the tree ("Show hidden folders"), also in the phone drawer. — web app
   - Spec: `tests/sidebar.spec.ts`.
 - [x] `SBR-06` The Spam row, with emails, has a "Clean" text button (described by "Delete all spam emails") that empties it after the confirmation; no other row has it. — web app (Figma sidebar, tmail-flutter `clean`)
+  - Spec: `tests/sidebar.spec.ts`.
+- [x] `SBR-06b` On a phone or a tablet (below the desktop size, 1200 px) the rows of the drawer have no ⋮ nor "Clean": a long press on the Spam or the Trash opens its menu with "Empty", on a label its menu (Edit, Delete); the desktop keeps both buttons. — web app (Quentin, phone drawer)
   - Spec: `tests/sidebar.spec.ts`.
 - [x] `SBR-07` The folder search field is the flat 40 px pill of the design system (no shadow). — web app (Figma)
   - Spec: `tests/sidebar.spec.ts`.
 - [x] `SBR-08` With many folders and labels, at 1440x789 and 1280x650, the scrolling part of the sidebar ends above the footer (no overlap) and the footer stays inside the sidebar. — web app (sidebar D4)
   - Spec: `tests/sidebar.spec.ts`.
+- [x] `SBR-09` On a phone the title row of a section ("Folders") is 26 px high as on a desktop: the 44 px touch targets of its actions spill over its margins, and the last row of the target of the "+" of Labels is its own; "Folders" and "Labels" are both 12 px above their first row (Figma Teammail 1.1). Tablets (44 px title rows) and desktops keep 16 px under "Folders" and 8 under "Labels". — web app (Swann, phone drawer)
+  - Spec: `tests/sidebar.spec.ts`.
 - [x] `SRCH-16` Given an invitation ("event" keyword) and a plain email matching "report", the "Don't include events" chip above the results leaves the invitation out (`aria-pressed`), and the "From" chip adds a sender nobody has: the chip "From: nobody@x.org" shows, the empty view follows, and removing it brings the email back. axe on the results. — web app (search design D2)
   - Spec: `tests/search.spec.ts`.
 - [x] `SRCH-17` At 1440 px every chip of the filters above the results, "Clear filter" included, shares one line (nothing wraps; the row may scroll, the main pane of the platform bar layout leaving it a little short), and the order of the results is a "Relevance" button of the list toolbar (`aria-haspopup="menu"`, menu of orders) rather than a chip: picking "Oldest" shows it on the button. axe on the results. — web app (search design D2)
   - Spec: `tests/search.spec.ts`.
-- [x] `CMP-84` The composer has the measures of the design on a desktop: 790 x 634 window with an 8 px radius, 44 px title bar with three 40 px buttons 4 px apart, 37 px fields, a toolbar 40 px high under a 1 px rule with 32 px boxes 8 px apart and a 114 px wide B I U S group, a footer with 16 px padding, 40 px icon buttons 8 px apart and a 128 x 40 Send pill with a 100 px radius. — web app (Figma, editor E4)
+- [x] `CMP-84` The composer has the measures of the design on a desktop: 790 x 634 window with an 8 px radius, 44 px title bar with three 32 px buttons 4 px apart, 37 px fields, a toolbar 40 px high under a 1 px rule with 32 px boxes 8 px apart and a 114 px wide B I U S group, a footer with 16 px padding, 40 px icon buttons 8 px apart and a 128 x 40 Send pill with a 100 px radius. — web app (Figma, editor E4)
   - Spec: `tests/composer-geometry.spec.ts`.
-- [x] `CMP-85` At every width the close, formatting, attach, image and More buttons of the composer are 40 px round buttons, the toolbar boxes are 32 px high and the toolbar 41 px with its rule (touch screens enlarge the targets to 44 px). — web app (Figma, editor E4)
+- [x] `CMP-85` At every width the formatting, attach, image and More buttons of the composer are 40 px round buttons (close too in the top bar of a phone; close is 32 px in the title bar elsewhere), the toolbar boxes are 32 px high and the toolbar 41 px with its rule (touch screens enlarge the targets to 44 px). — web app (Figma, editor E4)
   - Spec: `tests/composer-geometry.spec.ts`.
 - [x] `CMP-86` On a phone the composer has no title bar nor footer: a 56 px bar holds the close button, then Aa (the formatting toolbar is hidden until it is pressed), attach, image, a round Send (a disc in a 44 px target) and "More", every target at least 44 px, in that order. — web app (Figma phone composer, tmail-flutter `MobileResponsiveAppBarComposerWidget`, editor E5)
   - Spec: `tests/composer-mobile.spec.ts`.
@@ -875,32 +941,39 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
   - Spec: `tests/composer-templates.spec.ts`.
 - [x] `CMP-88` (updated, issue #54) — the More menu holds "Insert template" between "Save as draft" and "Save as template", on a phone and on a tablet. — web app (issue #54)
   - Spec: `tests/composer-mobile.spec.ts`.
-- [x] `LST-06` A row with three labels shows the first one then a "+2" chip; the list of labels of the row names the hidden ones ("2 more labels: Personal, Urgent"); on a desktop the row is as high as a row without labels with the chip before the subject, on a phone and a tablet the chips end the preview line, inside the row; axe. — web app (Figma list rows, tmail-flutter `LabelTagListWidget`) (issue #110)
-- [x] `LST-06` A row with three labels shows the first one then a "+2" chip; the list of labels of the row names the hidden ones ("2 more labels: Personal, Urgent"); on a desktop the row is as high as a row without labels with the chip before the subject, on a phone and a tablet the chips end the preview line, inside the row; axe. — web app (Figma list rows, tmail-flutter `LabelTagListWidget`) (issue #110)
+- [x] `LST-06` A row with three labels shows the three chips before the subject on a desktop, as high as a row without labels; on a phone and a tablet it shows the first one then a "+2" chip at the end of the preview line, inside the row, and the list of labels of the row names the hidden ones ("2 more labels: Personal, Urgent"); axe. — web app (Figma list rows, tmail-flutter `LabelTagListWidget`) (issue #110)
   - Spec: `tests/list-rows.spec.ts`.
 - [x] `LST-07` The row of a conversation shows the labels of the email that stands for it (the last one), not those of the older emails: a label on the first email only is not on the row. — tmail-flutter `thread_view.dart` (`presentationEmail.getLabelList`) (issue #110)
   - Spec: `tests/list-rows.spec.ts`.
 - [x] `LST-08` In a label view, a row labelled with a long name has the height of the same row in the Inbox, and the chip is cut with an ellipsis, its title holding the whole name. — web app (Figma list rows) (issue #110)
   - Spec: `tests/list-rows.spec.ts`.
-- [x] `CRD-01` The sender of an opened email is a button (`aria-haspopup="dialog"`) opening its contact card, a named dialog (the name) with the avatar, the address and a "Copy the email address" button (the address lands in the clipboard, a toast confirms); 383 px wide on a desktop and a tablet, a bottom sheet resting on the bottom edge on a phone; axe; Escape closes it and the focus goes back to the sender. — tmail-flutter `EmailAddressDialogBuilder` / `EmailAddressBottomSheetBuilder` (issue #132)
+- [x] `CRD-01` The sender of an opened email is a button (`aria-haspopup="dialog"`) opening its contact card, a named dialog (the name) next to the sender, inside the screen, with the avatar, the address and a "Copy email" button (the address lands in the clipboard, a toast confirms); axe; Escape closes it and the focus goes back to the sender. — tmail-flutter `EmailAddressDialogBuilder` / `EmailAddressBottomSheetBuilder` (issue #132)
   - Spec: `tests/contact-card.spec.ts`.
 - [x] `CRD-02` A recipient of To and of Cc opens its card; "Compose email" closes it and opens a message to that address. — tmail-flutter `openEmailAddressDialog` (issue #132)
   - Spec: `tests/contact-card.spec.ts`.
-- [x] `CRD-03` With `CALENDAR_SPA_URL` and `CHAT_SPA_URL` set, the card has "Invite to an event" (a link to `<CALENDAR_SPA_URL>/newEvent?attendee=<address>`) and "Chat" (a link to `CHAT_SPA_URL` with `{target}` the local part), both opening a new tab with `noopener`. — Twake Calendar `AttendeeActions` (no such action in tmail-flutter) (issue #132)
+- [x] `CRD-03` Even with `CALENDAR_SPA_URL` and `CHAT_SPA_URL` set, the card offers "Compose email" and no link: no "Invite to an event" nor "Chat". — web app (issue #132)
   - Spec: `tests/contact-card.spec.ts`.
 - [x] `CRD-04` The focus stays inside the card while tabbing; its close button closes it and gives the focus back to the address. — web app (RGAA 7.1, 12.8) (issue #132)
-  - Spec: `tests/contact-card.spec.ts`.
-- [x] `CRD-05` Without `CALENDAR_SPA_URL` and `CHAT_SPA_URL` the card offers "Compose email" and no link. — web app (issue #132)
   - Spec: `tests/contact-card.spec.ts`.
 - [x] `CRD-06` A recipient of an expanded message of a conversation (a `mailto:` link in its "To" line, which wraps with the text) opens its card too; Escape closes it and gives the focus back to the recipient. — web app (issue #132)
   - Spec: `tests/contact-card.spec.ts`.
 - [x] `LST-09` At 600, 720, 820, 1024, 1180, 1280 and 1440 px a list row (with a label) has its date clear of its subject and a subject more than 150 px wide: below the desktop size the rows are the two or three line rows of phones, with no permanent hover actions (tmail-flutter: the wide tile is for the web desktop only). — web app (tmail-flutter `thread_view.dart`, `EmailTileBuilder`)
   - Spec: `tests/list-rows.spec.ts`.
+- [x] `LST-10` A compact row draws its avatar at 40 px in its 48 px target. — design
+  - Spec: `tests/list-rows.spec.ts`.
+- [x] `LST-11` On a desktop, selecting a row or all of them and clearing the selection keeps a 65 px toolbar, the first row right under it. — design
+  - Spec: `tests/list-rows.spec.ts`.
+- [x] `LST-12` On a desktop, the previews of rows with and without an attachment end at the same place, and the subject starts 32 px after the 172 px name block. — design
+  - Spec: `tests/list-rows.spec.ts`.
+- [x] `LST-13` On a desktop, a row shows its labels first, then its state icons (answered or forwarded, event, important), then its subject. — design
+  - Spec: `tests/list-rows.spec.ts`.
+- [x] `LST-14` Where `position: relative` on a table row is ignored (Safari 18), a click on the sender of the first row opens that email, back shows the top of the list, and a click on a row one screen down opens that row. — web app (issue #1198)
+  - Spec: `tests/list-row-click.spec.ts`.
 - [x] `TRE-01` Each folder tree (the system folders, the folders of the user, a team mailbox) is one tab stop, on the selected folder (else the first), the links and the buttons of the other rows being out of the tab sequence; Down / Up go to the next / previous visible folder (the subfolders of the Inbox, then Starred, then Drafts), Home / End to the first / last, and stop at the ends; the focused row becomes the tab stop; axe. Desktop and folder drawer. — web app, WAI-ARIA APG tree view (issue #102)
   - Spec: `tests/folder-tree-keyboard.spec.ts`.
 - [x] `TRE-02` Right expands a collapsed folder (the focus stays on it), then goes to its first child; Left goes from a child to its parent, collapses an expanded folder; Right on a folder without children does nothing; `aria-level`, `aria-posinset`, `aria-setsize` and `aria-expanded` follow; Enter opens the folder and the drawer closes. — web app, WAI-ARIA APG tree view (issue #102)
   - Spec: `tests/folder-tree-keyboard.spec.ts`.
-- [x] `TRE-03` The actions of the focused folder stay reachable: Tab goes to its expand arrow then its menu button (Shift+Tab back to the row), Shift+F10 and the menu key open its menu with the focus in it, Escape gives the focus back to the row, the arrows work again. — web app (issue #102)
+- [x] `TRE-03` The actions of the focused folder stay reachable: Tab goes to its expand arrow then its menu button (none in the drawer of a phone or a tablet, below 1200 px, where a long press opens the menu; Shift+Tab back to the row), Shift+F10 and the menu key open its menu with the focus in it, Escape gives the focus back to the row, the arrows work again. — web app (issue #102)
   - Spec: `tests/folder-tree-keyboard.spec.ts`.
 - [x] `TRE-04` The folders of the user and the team mailboxes are trees of their own (one tab stop each, arrows stopping at their ends); Right and Left work in a team mailbox; from the field of the folder search, Down goes to the first result, a row of a tree. — web app (issue #102)
   - Spec: `tests/folder-tree-keyboard.spec.ts`.
@@ -940,6 +1013,8 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
   - Spec: `tests/labels.spec.ts`.
 - [x] `LBL-15` A label with a colour out of the palette opens with the custom swatch checked and its hexadecimal value; editing it is kept by the server; a coloured label has no "No color" (tmail-backend refuses `color: null` in `Label/set` update), a label without colour keeps it; the arrows reach the custom swatch and Tab goes to its field. — web app (issue #59, `@mobile`)
   - Spec: `tests/labels.spec.ts`.
+- [x] `LBL-16` Scrolling an email, its labels go under the bar of the reading view, as the rest of the email: in the middle of the bar, the point of a tag hits the bar (issue #1040). — web app (`@mobile`)
+  - Spec: `tests/labels.spec.ts`.
 
 - [x] `LOAD-01` The list shows skeleton rows of the geometry of the real ones while its emails load (a 44 px row with checkbox, avatar, sender, subject, date on a desktop; the narrow row of sender, subject and two lines of preview on a tablet and a phone), busy (`aria-busy`) and hidden to screen readers; when the emails land the first row, and the toolbar, are on the same boxes (±1 px, ±3 px of the narrow rows, which grow to their content) and the layout shift stays under 0.01. — web app (batch D8, `@mobile`)
   - Spec: `tests/loading-states.spec.ts`.
@@ -961,3 +1036,136 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
   - Spec: `tests/loading-states.spec.ts`.
 - [x] `LOAD-06` Framed, the facade of a team mailbox (no sidebar) shows the list skeleton (busy, "Loading" once) and the first row lands on its first row; offline, the banner never covers "New message" (above it while it floats, below 600 px; elsewhere once it is at the end of the list toolbar). — web app (batch D8, `@mobile`)
   - Spec: `tests/loading-states.spec.ts`.
+- [x] `CMP-105` A sending refused with `forbiddenToSend` (tmail-backend, domain whose mail DNS configuration is not validated yet) keeps the composer open, says the domain is still being activated, and the message stays in Drafts, nothing in Sent. — web app only, no Patrol test (the `EmailSubmission/set` answer is rewritten: the memory image cannot reach that state)
+  - Spec: `tests/composer-send.spec.ts`.
+- [x] `CMP-106` A sending refused with `invalidRecipients` flags the refused addresses as invalid chips ("invalid address" in their name) and names them in a toast and in the composer; once removed, the message is sent. — web app only, no Patrol test (the `EmailSubmission/set` answer is rewritten)
+  - Spec: `tests/composer-send.spec.ts`.
+- [x] `EML-39` An HTML body that fits in its frame (paragraphs whose lines add up to a fraction of a pixel over the frame height) has no scrollbar of its own: the wheel over it scrolls the reading pane, never the body. — web app only, no Patrol test
+  - Spec: `tests/email.spec.ts`.
+- [x] `EML-40` A link to an anchor of the email (`href="#closing"`) scrolls the reading pane to the element of that id, in the same tab: no new tab opens. — tmail-flutter `tf#4796`
+  - Spec: `tests/email.spec.ts`.
+- [x] `SET-16` In Settings → Preferences, the "Theme" radio group (Light checked by default): Dark turns the page dark at once (`color-scheme`, body background), without a reload, and stores `appearance.theme: "dark"` in the account; axe in dark. Auto follows `prefers-color-scheme` live; Light ignores it and restores the light look. Another browser of the user (empty storage) is dark once signed in, and dark from the first paint of the next page load (the inline script of `index.html`); another account signing in after it in that browser is light. — web app only (issue #527)
+  - Spec: `tests/preferences.spec.ts`.
+- [x] `SRCH-19` Given "Quarterly kept" (Inbox, "budget numbers"), "Quarterly excluded" (Inbox, "budget numbers confidential") and "Quarterly archived" (Archive, "budget numbers", January 2025), the advanced search with Subject "Quarterly", Has the words "budget", Doesn't have "confidential" and Folder "Inbox" lists "Quarterly kept" alone, the URL carrying `subject`, `q`, `not` and `in`. The dialog reopens on these criteria; without the excluded word, in "All email" over the custom range 2025-01-01 to 2025-01-31, it lists "Quarterly archived" alone and the date chip says "From 2025-01-01 to 2025-01-31". "Clear filter" empties the fields, and the search that follows has no criteria in its URL. axe on the dialog. — web app (issue #524)
+  - Spec: `tests/search.spec.ts`.
+- [x] `SRCH-20` In the advanced search, the space from a label to the next checkbox on its line is at least twice the space from a checkbox to its own label, so each checkbox reads as part of the label after it; desktop and phone (the row wraps). — web app (issue #1209)
+  - Spec: `tests/search.spec.ts`.
+- [x] `MBX-57` A personal folder ("Projects") dragged in the tree onto another ("Work") moves under it ("Moved to Work", Work now expands), and the toast's Undo puts it back at the top; Inbox is not draggable. — tmail-flutter `tf#1633`, `tf#2192` (issue #586)
+  - Spec: `tests/folder-menu.spec.ts`.
+- [x] `MBX-58` A dragged folder is not taken (no drop outline) by itself, one of its subfolders, its own parent, nor a folder already holding one of its name; a folder that takes it shows the outline, and the drop moves it. — tmail-flutter `tf#1633` (issue #586)
+  - Spec: `tests/folder-menu.spec.ts`.
+- [x] `CMP-107` With an email to "Bob Dupont" (To) and "Carol Petit" (Cc) open, Bob's address dragged onto To and Carol's onto Bcc of a message being written are added there; Bob dragged onto To again is not added twice, and the email still shows both, with no card opened. — web app (issue #577)
+  - Spec: `tests/recipient-dnd.spec.ts`.
+- [x] `CMP-108` In a reply, a line of the quote is edited where it is; Enter at the end of a quoted line cuts the quote and the text typed goes between its two halves, out of any quote, with no empty quoted line left; Enter at the end of the last quoted line writes after the quote. The message received has the same layout (the answer and the text after the quote out of any `<blockquote>`, in that order); axe. — tmail-flutter conformity (issue #471: Summernote cuts the quote the same way)
+  - Spec: `tests/composer-reply.spec.ts`.
+- [x] `SET-17` An identity without a display name (as James creates it: named after its address) shows by its address, once, in Settings → Profiles; its form leaves the name blank and saving it stores no name (`name: ""`), never the address; in the composer, From shows the bare address and the message received has `From: <address>` with no name; axe on the form. — web app
+  - Spec: `tests/settings.spec.ts`.
+- [x] `MBX-59` On a personal folder ("Projects" > "Mongolia"), the folder menu offers "Allow subaddressing" (not "Copy subaddress"); its dialog shows `user+Projects.Mongolia@domain` with a copy button that copies it (axe); once allowed, mail sent to that address lands in Mongolia, the menu offers "Copy subaddress" and "Disallow subaddressing"; once disallowed, mail to it lands in the Inbox. — tmail-flutter `TF-3189` (the e2e James runs `TMailSubAdressing`)
+  - Spec: `tests/folder-menu.spec.ts`.
+- [x] `MBX-60` A personal folder's menu opened by a right click (button pressed, then released apart) keeps the focus on its first item once the button is released; ArrowDown moves to the next item (axe); Escape closes it and gives the focus back to the folder row; "Allow subaddressing" chosen from a right-click menu opens its dialog, and Escape there gives the focus back to the folder row as well. — web app (issue #650)
+  - Spec: `tests/folder-menu.spec.ts`.
+- [x] `LOGIN-05` With no `AUTH_MODE` (the app discovers the SSO) and the WebFinger answering 503, `/` shows the `sso-unreachable` page: one `main` landmark holding the alert and its level-1 heading "Cannot reach the sign-in service", no unnamed image (the warning icon is hidden), Retry focused, the title "Cannot reach the sign-in service - Twake Mail"; axe. — web app (issue #652)
+  - Spec: `tests/login.spec.ts`.
+
+- [x] `EML-29d` "Block remote images and third-party content" in Settings → Preferences is off by default (kept in the account as `display.remote.images`, its opposite): an email from outside the domain shows its remote images without the banner; turned on, the next one asks and requests nothing. Axe on the preferences. — web app only (issues #342, #1085; tmail-flutter always loads remote images)
+
+- [x] `CMP-38b` The quote of a forward shows the remote images the reader shows (a sender of the domain of the user, even with "Block remote images" on; also a trusted sender, an email whose images were shown, or "Block remote images" off: unit tests): no `data-blocked-src`, no banner. Axe. — web app only (issue #651)
+- [x] `EML-41` A wide newsletter (a 1200 px image-less block, a 900 px table with a 900 px banner, two cells of `min-width: 700px`, a nowrap line, a 1000 px table, all in the folded quoted history) fits in the reading pane once the history is opened: no sideways scrolling in the frame (`scrollWidth <= clientWidth`), a frame exactly as high as its content (nothing cut, no blank); the block and the 900 px table are reflowed with their text size, the nowrap line wraps, the cells that cannot shrink are scaled down, and a narrower window fits it again; the mailto link of the scaled part opens a composer. axe. Desktop, phone and tablet. — tmail-flutter `tf#4799` (`TF-4799`, native mobile there, every width here), `tf#3863`, `tf#1743` (issue #653)
+- [x] `EML-41` A wide newsletter (a 1200 px image-less block, a 1200 px block with 8 px of padding, a 900 px table with a 900 px banner, a `min-width: 1400px` table of four `min-width: 350px` cells, two cells of `min-width: 700px`, a nowrap line, a 1000 px table, all in the folded quoted history) fits in the reading pane once the history is opened: no sideways scrolling of the body (`#tmail-content`: `scrollWidth <= clientWidth`, every part within its width), a frame exactly as high as its content (nothing cut, no blank); the blocks (padding included) and the 900 px table are reflowed with their text size, the nowrap line wraps, the cells that cannot shrink are scaled down, and a narrower window fits it again; the mailto link of the scaled part opens a composer. axe. Desktop, phone and tablet. — tmail-flutter `tf#4799` (`TF-4799`, native mobile there, every width here), `tf#3863`, `tf#1743` (issue #653)
+  - Spec: `tests/email.spec.ts`.
+- [x] `EML-42` A body the server cannot give is never an empty message: a `serverFail` on the `Email/get` of the reading view shows the error screen with Retry, like any view (#656): its level-1 heading in the main landmark, the page title "Error! An error occurred. Please try again later. - Twake Mail", Retry focused, the back button kept; its body parts without value show the headers and `email-body-error` ("The content of this message could not be loaded.", Retry), no frame; a body cut by the server (`isTruncated`) shows what there is under `email-body-truncated` ("This message is too long to be shown in full."), whose "Download message as EML" downloads `<subject>.eml`. The answers are changed in flight (`page.route`). axe at each step. — tmail-flutter `tf#3487`, `tf#3624` (issue #654)
+  - Spec: `tests/email.spec.ts`.
+- [x] `MBX-61` Two emails selected, a third opened by a click on its row (not its checkbox): back with the back button of the email, then with the browser's, the two are still selected ("2 selected", their checkboxes checked), the third is not; another folder, then the Inbox again: nothing selected (desktop only: on phones and tablets the selection bar takes the place of the bar holding the folder menu). Desktop only (`@desktop-only`): on a phone and a touch tablet a tap on a row selects it while emails are selected (#887). — web app (issue #351)
+- [x] `MBX-65` On a phone and a touch tablet, a long press on a row selects it and turns the list into selection mode: the search gives its place to "Select all", the rows staying put; a tap on another row selects it instead of opening it; "Select all" selects every row; the cross clears the selection and brings the search back; axe. — `mobile` and `tablet` projects (issue #887)
+  - Spec: `tests/actions.spec.ts`.
+- [x] `MBX-60` Two emails selected, a third opened by a click on its row (not its checkbox): back with the back button of the email, then with the browser's, the two are still selected ("2 selected", their checkboxes checked), the third is not; another folder, then the Inbox again: nothing selected (desktop only: on phones and tablets the selection bar takes the place of the bar holding the folder menu). Desktop, phone and tablet (`@mobile`): outside the side by side layout the open email replaces the list. — web app (issue #351)
+- [x] `PUSH-05` Opening an unread email from the Inbox marks it read (`Email/set`); the push of that change reads the folder counters again (`Mailbox/changes`) but sends no `Email/changes`: the app knows the state change is its own, even when the push comes before the answer of `Email/set`, as James sends it. — tmail-flutter `tf#3394` (issue #648)
+- [x] `EML-29e` An Outlook email whose `<style>` declares fonts without a remote source (`@font-face` with no `src`, as Outlook writes Cambria Math and Calibri, or `src: local(…)`) loads nothing from the Internet and shows no "Remote images hidden" banner. — web app only, no Patrol test (issue #658)
+  - Spec: `tests/email.spec.ts`.
+- [x] `CMP-109` In dark mode (the `appearance.theme` setting of the account), the contact suggestions of a recipient field stay dark and readable: the highlighted one and the hovered one darken the dark popup instead of showing a white one through their veil (axe). — web app only, no Patrol test (issue #659)
+  - Spec: `tests/composer.spec.ts`.
+- [x] `LOGIN-06` Signing out after a search from the top bar leaves no `twake-mail.search.recent.*` key (nor the searched term) in web storage, while the sort order (`twake-mail.search.sort-order`) stays. — web app (issue #657)
+- [x] `SET-18` In Settings → Forwarding, a contact of the domain is suggested as its name is typed and picked with Enter, a typed list becomes tags (the invalid one named "invalid address" and refused with "Incorrect email format", nothing added); without it one "Add recipient" adds the three addresses (one `Forward/set`, `localCopy` kept); two are selected (click, then Space), "2 selected" is announced, "Remove" and one confirmation leave the third. Axe. Desktop, phone and tablet (`@mobile`). — web app (issue #57), from tmail-flutter's `AutocompleteContactTextFieldWithTags` and `ListEmailForwardsWidget`
+  - Spec: `tests/forward.spec.ts`.
+- [x] `SET-20` The unread Spam reminder is the grey notice banner: its text, "View" and its close button stay on one line when they fit, on a phone too; a longer notice puts its actions on a row under the text. — web app (issue #1019)
+  - Spec: `tests/preferences.spec.ts`.
+- [x] `SET-19` In Settings → Profiles, the edit and delete buttons of a profile draw 16 px icons; with a pointer that hovers they show only while the row is hovered or holds the focus, still in the tab order; on a touch screen they always show. — web app (issues #889, #1020)
+  - Spec: `tests/settings.spec.ts`.
+- [x] `MBX-62` "Recover deleted messages" with the 15 days vault: the periods are styled dropdowns (combobox and listbox) named by their labels, the reception one opened with Enter lists All time, Last 7 days, Last 30 days, Last 6 months, Last 1 year, Custom range (axe), Escape closes it and gives the focus back; the deletion one lists Last 7 days, Last 15 days, Custom range. "Custom range" opens `recovery-range-dialog`: "Set date" with no dates says "The start date cannot be null." under the start date (its description, focused; axe), a start 30 days back is refused ("cannot be before" the first day of the horizon), an end before the start is refused under the end date; today to today is set, the field shows "From <today> to <today>" and gets the focus back; Restore sends `deletedAfter` and `deletedBefore` only, and the email emptied from the Trash today comes back in "Recovered". — tmail-flutter `EmailRecoveryController` / `DateRangePickerMixin` (issue #60)
+  - Spec: `tests/recovery.spec.ts`.
+- [x] `MBX-63` 60 emails (two pages), the list scrolled past the first page with the row opened off its middle: back from that email with the browser's back button, then with the back button of the email, the list has the same `scrollTop` as before and the row is in view. Desktop, phone and tablet (`@mobile`): outside the side by side layout the open email replaces the list. — web app (issue #1025)
+  - Spec: `tests/list-scroll-back.spec.ts`.
+- [x] `CMP-110` In dark mode (the `appearance.theme` setting of the account), the formatting toolbar of the composer is drawn on the dark paper, its font name and pressed toggles light, and each of its menus (text styles, sizes, fonts, alignments, lists) and colour popovers shows light entries on a dark paper (axe on each). — web app only, no Patrol test
+  - Spec: `tests/composer-format.spec.ts`.
+- [x] `CMP-111` From the More menu of a reply with folded recipients, Reply to unfolds them and takes the focus, and leaves the menu. — web app only, no Patrol test
+  - Spec: `tests/composer-reply.spec.ts`.
+- [x] `CMP-112` A double click (a double tap on phones and tablets) on "New message" opens one composer; on a desktop, full screen, no other window stays docked under it (issue #1003). — web app only, no Patrol test
+  - Spec: `tests/composer.spec.ts`.
+- [x] `CMP-113` A `mailto:` link with 300 recipients opens the composer with them folded ("+N"); unfolded, To shows its first recipients on three rows at most (two per row in a desktop window, whole addresses on a phone) and a "+N" chip, the input reading "300 recipients"; "+N" shows them all, the focus on the first it stood for, the bottom faded while more follow (issue #1062). — web app only, no Patrol test
+  - Spec: `tests/composer-templates.spec.ts`.
+- [x] `CMP-114` In dark mode, the composer casts the shadow of the dark scheme, edged with a light line, not the one of the light scheme, and the same shadow as the open search filters panel (issue #1043, decision of 2026-11-23). — web app only, no Patrol test
+  - Spec: `tests/composer-format.spec.ts`.
+- [x] `CMP-115` A click in the empty part of the body, below a short message (no signature), puts the caret in the editor: the editing area fills the body. — web app only, no Patrol test
+  - Spec: `tests/composer-geometry.spec.ts`.
+- [x] `CMP-116` A mouse click in the empty part of the body, below a short signature, puts the caret above the signature: the text typed goes before it. — web app only, no Patrol test
+  - Spec: `tests/composer-geometry.spec.ts`.
+- [x] `CMP-117` In a reply, a mouse click in the empty part of the body, below a short quote, puts the caret on a new line after the quote, out of it, with or without a signature. — web app only, no Patrol test
+  - Spec: `tests/composer-reply.spec.ts`.
+- [x] `CMP-118` A drag that selects text and is released in the empty part of the body keeps the selection and adds no line. — web app only, no Patrol test
+  - Spec: `tests/composer-geometry.spec.ts`.
+- [x] `CMP-119` In a reply, a click below the quote without typing saves no draft: the empty line it adds is no change. — web app only, no Patrol test
+  - Spec: `tests/composer-reply.spec.ts`.
+- [x] `ATT-12` A password-protected PDF (RC4 128 bits, built by the spec) asks its password in the viewer, the field focused; a wrong one keeps the form ("Incorrect password", `aria-invalid`, focused again); the right one draws the page and leaves the focus on the Close button of the viewer, not the body (axe); one Escape closes the viewer only, gives the focus back to the card and keeps the email open (issue #667). — tmail-flutter `PDFViewer` (no Patrol test)
+  - Spec: `tests/attachments.spec.ts`.
+- [x] `DLG-01` Settings → Delegation opens on "My delegates", empty ("No one has access yet", axe); "+ Add" opens "Delegate access", "Add" disabled; a contact of the domain picked by its name (the suggestions whole, below the field, not cut by the dialog) becomes a chip (axe), "Add", in one step, says "<name> has been added", lists the delegate, and the account is in the JMAP session of the delegate. — tmail-flutter#4977
+  - Spec: `tests/delegation.spec.ts`.
+- [x] `DLG-02` "Delegate access" refuses an address of another domain ("Only people of <domain> can be given access.") and the user's own address, "Add" staying disabled; Cancel closes it. — tmail-flutter#4977 (domain-scoped)
+- [x] `DLG-03` The trash of a delegate opens "Remove delegate access?" with their card (axe); "Remove access" says "… has been removed", shows the empty card again, and the account leaves the session of the delegate. — tmail-flutter#4977
+- [x] `DLG-04` A delegate's switcher shows "Viewing my email"; picking the owner's mailbox shows its emails only, "Viewing <owner>", no settings button, `/settings/…` leads back to the mail (axe); a reload stays there; the cross goes back to the delegate's own mailbox and its settings. — tmail-flutter#4977
+- [x] `DLG-05` In the owner's mailbox, the composer writes from the owner's identity; the recipient receives the email from the owner's address, filed in the owner's Sent. — tmail-flutter#4977
+- [x] `DLG-06` Settings → Delegation → "Delegated to me" lists the owner's mailbox (axe); "Remove your access?" then "Remove access" says "You no longer have access to the mailbox of <owner>", shows "No mailboxes shared with you", and the switcher is gone. — tmail-flutter#4977
+- [x] `DLG-07` A team mailbox picked in the switcher bounds the screens to it: "Viewing <team>", its emails only, its folders only (no Starred, no "Folders" section, axe); the composer preselects the identity of its address and the recipient receives the email from it; the cross gives the personal Inbox back. — web app (team mailboxes in the switcher)
+- [x] `DLG-08` The switcher with the keyboard: Enter opens it on the mailbox shown (focused), the arrows move, Escape gives the focus back to the pill, Enter on another mailbox shows it. — RGAA
+- [x] `DLG-09` "Delegated to me" lists the team mailboxes of the user (name, address); "Leave the team mailbox" asks "Leave this team mailbox?" (axe), "Remove access" (`TeamMailbox/revokeAccess`) says "You left the team mailbox <name>", the tab is empty, and back in the mail the switcher is gone. — tmail-flutter#4977
+- [x] `DLG-10` A delegate on the owner's mailbox whose access is taken back (WebAdmin): the next request on the account reads the session again, the app lands on the delegate's own Inbox with "You no longer have access to the mailbox of <owner>", no error screen, no switcher left. — tmail-flutter#4977
+- [x] `DLG-11` A delegate on the owner's mailbox signs out and in again in the same tab: "Viewing my email", their own Inbox, nothing of the owner's. — tmail-flutter#4977
+- [x] `ATT-13` A PDF laid out like a scan (built by the spec: a pale JPEG background and the ink as a 1-bit CCITT G4 image mask) draws the ink: more than a quarter of the page is dark, with no dialog nor request out of the app.
+  - Spec: `tests/attachments.spec.ts`.
+- [x] `ATT-14` A PDF whose image is a JPEG 2000 (`/JPXDecode`, an 8 x 8 fixture) draws it, without WebAssembly: more than a quarter of the page is dark, with no dialog nor request out of the app.
+  - Spec: `tests/attachments.spec.ts`.
+- [x] `EML-43` The body of an email is drawn with the Inter the app serves (`/fonts/InterVariable.ttf`), a web font and not a font of the system (`CSS.getPlatformFontsForNode`: `InterVariable`, `isCustomFont`), so it does not change on a machine without Inter. — web app only, no Patrol test
+  - Spec: `tests/email.spec.ts`.
+- [x] `EML-47` In a conversation, a long sender address without a hyphen breaks inside the header and stays clear of "Unsubscribe", the date and "To:" (no two line boxes overlap) at 1440, 1000 (list beside the email), 820 and 390 px. — web app only, no Patrol test (issue #1153)
+  - Spec: `tests/reading-view.spec.ts`.
+- [ ] `SHM-01` A folder another user shares (`Mailbox/set` `sharedWith`, namespace `Delegated[<owner>]`) shows in an "Other users" category below the team mailboxes, with the address of its owner, shown although the user is not subscribed to it; it opens and lists its emails, which have neither Archive nor Spam, and its menu offers neither move, rename, hide, delete nor filter. axe. CI to confirm. — web app only (issue #714), no Patrol test
+  - Spec: `tests/shared-mailboxes.spec.ts`.
+- [x] `DR-01` Without the `dr` label, an email carrying the restricted distribution header keeps Forward and shows no banner, and the composer offers no "Restricted distribution". — anfsi#69, web app only
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-02` "Restricted distribution" in the More menu of the composer: toast, chip, checked item (axe); the email reaches the recipient with the `dr` keyword and the `X-Twake-Restricted-Distribution` header, and the Sent copy has the label. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-03` The option turned on then off sends an ordinary email: no chip, no keyword, no header. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-04` A restricted email received: the label in its row, the banner, Reply but no Forward, and its More menu without Forward, Print nor Edit as new (Download as EML stays); axe. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-05` A restricted email: its context menu has no Forward nor Edit as new, and the `f` shortcut opens no composer. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-06` The `dr` label cannot be taken off (no remove button on its chip), is not offered in "Label as" (on a restricted or an ordinary email), and has no actions in the sidebar. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-07` Reply all to a restricted email: the chip says it is required, the option is checked and disabled (clicked, it stays on), no Print nor Save as template, no recipient input nor Bcc button, a recipient can be removed; the answer reaches the sender restricted, and not the recipient removed; axe. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-08` A saved draft of an answer to a restricted email has the keyword and the header, and reopened from Drafts keeps the required chip, no recipient input and the disabled option. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-09` A restricted email to a user of the platform and an address outside it: the user gets it with the label, the sender gets a bounce saying it cannot be sent outside the platform. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `DR-10` A conversation with an ordinary message and a restricted answer: the banner on the restricted one only, Forward in the menu of the ordinary one only; axe. — anfsi#69
+  - Spec: `tests/restricted-distribution.spec.ts`.
+- [x] `SND-01` A message sent with the identity of a team mailbox shows the read-only `Sent by` line under From, naming the user (none from the user's own address), and arrives with `Sender: <user>`. axe. — web app only (ANFSI #59), no Patrol test
+  - Spec: `tests/sender-header.spec.ts`.
+- [x] `SND-02` "Send anonymously" in the More menu (absent from the user's own address) hides the `Sent by` line, says so in a toast, and the message arrives without `Sender`. — web app only (ANFSI #59), no Patrol test
+  - Spec: `tests/sender-header.spec.ts`.
+- [x] `SND-03` The cross at the end of the `Sent by` line ("Send anonymously") hides it, moves the focus to the More button, checks "Send anonymously" in its menu, and the message arrives without `Sender`. — web app only (ANFSI #59), no Patrol test
+  - Spec: `tests/sender-header.spec.ts`.
+- [x] `SND-04` Settings > Preferences, "Always send anonymously as a team mailbox" stays checked while it is saved (no blink), and a new message as a team mailbox starts anonymous: no `Sent by` line, no `Sender`. axe. — web app only (ANFSI #59), no Patrol test
+  - Spec: `tests/sender-header.spec.ts`.
+- [x] `SND-05` An email whose `Sender` differs from its author shows "Sent by: Name <address>" under the sender; one whose `Sender` is its author does not. axe. — web app only (ANFSI #59), no Patrol test
+  - Spec: `tests/sender-header.spec.ts`.

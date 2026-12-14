@@ -1,11 +1,11 @@
+import { Identities } from '@linagora/twake-icons'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { ProfilesSettingsIcon } from '@/ds/SettingsIcons/SettingsIcons'
 import { renderDs } from '@/ds/testing/renderDs'
 
 import {
-  SettingsMenuDivider,
+  SettingsMenuGroups,
   SettingsMenuItem,
   SettingsMenuList,
   SettingsMenuTitle
@@ -16,20 +16,20 @@ describe('SettingsMenu', () => {
     const onClick = jest.fn()
     renderDs(
       <nav aria-labelledby="title">
-        <SettingsMenuTitle id="title">Manage account</SettingsMenuTitle>
-        <SettingsMenuList>
-          <SettingsMenuItem
-            icon={ProfilesSettingsIcon}
-            label="Profiles"
-            isSelected
-          />
-          <SettingsMenuItem
-            icon={ProfilesSettingsIcon}
-            label="Sign out"
-            onClick={onClick}
-          />
-        </SettingsMenuList>
-        <SettingsMenuDivider />
+        <SettingsMenuGroups>
+          <SettingsMenuTitle id="title">Manage account</SettingsMenuTitle>
+          <SettingsMenuList>
+            <SettingsMenuItem icon={Identities} label="Profiles" isSelected />
+          </SettingsMenuList>
+          <SettingsMenuTitle>More</SettingsMenuTitle>
+          <SettingsMenuList>
+            <SettingsMenuItem
+              icon={Identities}
+              label="Sign out"
+              onClick={onClick}
+            />
+          </SettingsMenuList>
+        </SettingsMenuGroups>
       </nav>
     )
 

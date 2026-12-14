@@ -1,3 +1,9 @@
+import {
+  elapsedMs,
+  randomTexts,
+  STRESS_TIME_LIMIT_MS
+} from '@common/testing/redos'
+
 import { scrubDeep, scrubText, scrubUrl } from './scrubSensitiveData'
 
 describe('scrubText', () => {
@@ -82,6 +88,20 @@ describe('scrubUrl, more', () => {
       'https://jmap.example.com/upload/acc/',
       'https://jmap.example.com/upload/[Filtered]'
     ],
+    [
+      'https://u.example.com/files/downloads/s3cr3t/report.pdf',
+      'https://u.example.com/files/downloads/[Filtered]'
+    ],
+    [
+      'https://u.example.com/sharings/drives/d1/downloads/s3cr3t/x.pdf',
+      'https://u.example.com/sharings/drives/d1/downloads/[Filtered]'
+    ],
+    [
+      'https://jmap.example.com/jmap/downloadAll/acc/email1',
+      'https://jmap.example.com/jmap/downloadAll/[Filtered]'
+    ],
+    ['data:image/png;base64,iVBORw0KGgo=', 'data:[Filtered]'],
+    ['blob:https://mail.example.com/0b5c-4e1f', 'blob:[Filtered]'],
     ['/search?q=bob%40example.com', '/search'],
     ['/settings/preferences', '/settings/preferences']
   ])('%s becomes %s', (url, expected) => {
@@ -158,5 +178,92 @@ describe('scrubDeep, the content of the mails', () => {
       from: '/mailbox/:id',
       to: '/search'
     })
+  })
+})
+
+describe('scrubSensitiveData against ReDoS', () => {
+  // The patterns scrubText and scrubUrl used to run, quadratic on a failing
+  // text (the two others did not change)
+  const ORIGINAL_EMAIL = /[A-Z0-9._%+-]+(?:@|%40)[A-Z0-9.-]+\.[A-Z]{2,}/gi
+  const ORIGINAL_URL_WITH_QUERY = /(\bhttps?:\/\/[^\s?#"'<>]+)[?#][^\s"'<>]*/gi
+  const ORIGINAL_JWT =
+    /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g
+  const UNCHANGED = scrubText('code=a ticket=b Bearer c')
+
+  function originalScrub(text: string): string {
+    return text
+      .replace(ORIGINAL_URL_WITH_QUERY, '$1')
+      .replace(ORIGINAL_JWT, '[Filtered]')
+      .replace(ORIGINAL_EMAIL, '[email]')
+  }
+
+  it('masks what the original patterns masked', () => {
+    // Without the parameters and credentials the patterns that did not
+    // change mask, so that the order of the replacements does not matter
+    expect(UNCHANGED).toBe(
+      'code=[Filtered] ticket=[Filtered] Bearer [Filtered]'
+    )
+    const texts = randomTexts(
+      [
+        'a',
+        'B',
+        '1',
+        '.',
+        '-',
+        '_',
+        '%',
+        '%40',
+        '@',
+        '+',
+        ' ',
+        '?',
+        '#',
+        '"',
+        '/',
+        'http://',
+        'HTTPS://',
+        'eyJ',
+        'abcde',
+        'x.io'
+      ],
+      { count: 5000, maxLength: 16 }
+    )
+    for (const text of texts) {
+      expect([text, scrubText(text)]).toEqual([text, originalScrub(text)])
+    }
+  })
+
+  it('masks what follows /download/ on the last line only', () => {
+    const original = (path: string): string =>
+      path.replace(
+        /\/(downloads?|uploads?|downloadAll)\/.*$/i,
+        '/$1/[Filtered]'
+      )
+    for (const path of randomTexts([
+      '/download/',
+      '/downloads/',
+      '/UPLOAD/',
+      'a',
+      '/',
+      '\n',
+      '\r',
+      ' '
+    ])) {
+      expect([path, scrubUrl(path)]).toEqual([path, scrubText(original(path))])
+    }
+  })
+
+  it.each([
+    ['an address without domain', 'A'.repeat(50_000) + 'AA.AA\x00.@-.AA'],
+    ['addresses without top-level domain', 'a@' + 'a.'.repeat(25_000)],
+    ['URLs without query', 'http://\x00'.repeat(7000)],
+    ['tokens without parts', 'eyJyyyy-'.repeat(7000)]
+  ])('scrubs %s in a linear time', (_, text) => {
+    expect(elapsedMs(() => scrubText(text))).toBeLessThan(STRESS_TIME_LIMIT_MS)
+  })
+
+  it('scrubs a path with many lines in a linear time', () => {
+    const path = '/upload/'.repeat(7000) + '\n/upload/'
+    expect(elapsedMs(() => scrubUrl(path))).toBeLessThan(STRESS_TIME_LIMIT_MS)
   })
 })

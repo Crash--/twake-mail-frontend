@@ -1,6 +1,14 @@
+import {
+  Eye,
+  EyeClosed,
+  Magnifier,
+  FolderOutlined,
+  Plus
+} from '@linagora/twake-icons'
 import { Box, ListItem, ListItemText } from '@linagora/twake-mui'
 import {
   Fragment,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -10,9 +18,6 @@ import {
 } from 'react'
 import { useMatch } from 'react-router'
 
-import { Eye, EyeClosed, Magnifier } from '@/ds/FlutterIcons/FlutterIcons'
-import { AddNewFolder } from '@/ds/NavIcons/NavIcons'
-import { DefaultFolderIcon } from '@/ds/FolderIcons/FolderIcons'
 import { NavCategory } from '@/ds/NavCategory/NavCategory'
 import { NavSectionAction } from '@/ds/NavSectionAction/NavSectionAction'
 import { NavSectionHeader } from '@/ds/NavSectionHeader/NavSectionHeader'
@@ -24,6 +29,7 @@ import {
 } from '@common/features/mailboxActions/FolderActionsMenu'
 import { useFolderActions } from '@common/features/mailboxActions/FolderActionsProvider'
 import { useAiNeedsActionEnabled } from '@common/features/ai/aiNeedsAction'
+import { useTeamMailboxScope } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
 import { useI18n } from '@common/i18n/useI18n'
 
 import {
@@ -119,21 +125,32 @@ function TreeRows({
   )
 }
 
+export interface MailboxTreeProps {
+  /** The folder search opens or closes: it takes the place of the labels */
+  onSearchChange?: (isOpen: boolean) => void
+}
+
 /**
  * The folder trees of the sidebar: the folders of the user (with the
  * Starred virtual folder after the Inbox), then, when the user belongs to
- * team mailboxes, a "Team-mailboxes" section. Folders are collapsed, except
+ * team mailboxes, a "Team-mailboxes" section, and, when other users share
+ * folders with the user, an "Other users" section. Folders are collapsed, except
  * the ones leading to the selected folder, until the user toggles them.
- * Hidden folders show on demand; "+" creates a folder.
+ * Hidden folders show on demand, in the folder search and in Settings >
+ * Folder visibility; "+" creates a folder.
  */
-export function MailboxTree(): ReactElement {
+export function MailboxTree({
+  onSearchChange
+}: MailboxTreeProps): ReactElement {
   const { t } = useI18n()
   const titleId = useId()
   const teamTitleId = useId()
+  const sharedTitleId = useId()
   const personalTitleId = useId()
   const personalContentId = useId()
   const foldersContentId = useId()
   const teamContentId = useId()
+  const sharedContentId = useId()
   const collapsible = useSidebarSections()
   const query = useMailboxes()
   const folderActions = useFolderActions()
@@ -144,7 +161,7 @@ export function MailboxTree(): ReactElement {
   const [showHidden, setShowHidden] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
   const searchButtonRef = useRef<HTMLButtonElement>(null)
-  const searchId = useId()
+  const isRefocusPending = useRef(false)
   const [menu, setMenu] = useState<{
     mailbox: MailboxSummary
     anchor: FolderMenuAnchor
@@ -154,6 +171,9 @@ export function MailboxTree(): ReactElement {
     () => buildMailboxSections(query.data ?? [], showHidden),
     [query.data, showHidden]
   )
+  // The eye goes with the last hidden folder: the next folder hidden must
+  // leave the tree, not stay in it under an eye already pressed
+  if (showHidden && sections.hiddenCount === 0) setShowHidden(false)
   const selectedAncestors = useMemo(
     () =>
       new Set(
@@ -170,6 +190,32 @@ export function MailboxTree(): ReactElement {
   const systemRows = listVisibleMailboxes(personal.system, isExpanded)
   const folderRows = listVisibleMailboxes(personal.folders, isExpanded)
   const teamRows = listVisibleMailboxes(sections.team, isExpanded)
+  const sharedRows = listVisibleMailboxes(sections.shared, isExpanded)
+  // Bound to a team mailbox by the mailbox switcher: its folders only, at
+  // the top level, without the virtual folders nor the other sections
+  const boundRootId = useTeamMailboxScope()
+  const boundRows =
+    boundRootId === null
+      ? null
+      : listVisibleMailboxes(
+          sections.team.find(node => node.mailbox.id === boundRootId)
+            ?.children ?? [],
+          isExpanded
+        )
+
+  // A folder moved under a collapsed one would vanish from the tree: its
+  // new parent expands to show it
+  const { onMovedUnder } = folderActions
+  useEffect(
+    () =>
+      onMovedUnder(parentIds => {
+        setToggled(previous => ({
+          ...previous,
+          ...Object.fromEntries(parentIds.map(id => [id, true]))
+        }))
+      }),
+    [onMovedUnder]
+  )
 
   const handleToggle = (mailboxId: string, expanded: boolean): void => {
     setToggled(previous => ({ ...previous, [mailboxId]: !expanded }))
@@ -186,12 +232,29 @@ export function MailboxTree(): ReactElement {
   const handleCreate = (): void => {
     folderActions.create(null)
   }
-  const handleToggleSearch = (): void => {
-    setIsSearching(searching => !searching)
+  // The magnifier mounts again with the header when the search closes
+  useEffect(() => {
+    if (isSearching || !isRefocusPending.current) return
+    isRefocusPending.current = false
+    searchButtonRef.current?.focus()
+  }, [isSearching])
+
+  // Also on unmount: a closed drawer unmounts the tree, not the sidebar that
+  // hides the labels
+  useEffect(() => {
+    if (!isSearching) return undefined
+    onSearchChange?.(true)
+    return () => {
+      onSearchChange?.(false)
+    }
+  }, [isSearching, onSearchChange])
+
+  const handleOpenSearch = (): void => {
+    setIsSearching(true)
   }
   const handleCloseSearch = (): void => {
+    isRefocusPending.current = true
     setIsSearching(false)
-    searchButtonRef.current?.focus()
   }
   const handleToggleHidden = (): void => {
     setShowHidden(shown => !shown)
@@ -203,6 +266,15 @@ export function MailboxTree(): ReactElement {
       <ListItem data-testid="mailbox-tree-error">
         <ListItemText secondary={t('common.errorOccurred')} />
       </ListItem>
+    )
+  } else if (boundRows !== null) {
+    systemContent = (
+      <TreeRows
+        rows={boundRows}
+        selectedId={selectedId}
+        onToggle={handleToggle}
+        onOpenMenu={handleOpenMenu}
+      />
     )
   } else {
     systemContent = (
@@ -234,7 +306,7 @@ export function MailboxTree(): ReactElement {
             data-testid="mailbox-tree-loading"
           />
         ) : null}
-        {isSearching || query.isPending ? null : (
+        {(isSearching && boundRows === null) || query.isPending ? null : (
           <NavTree
             role="tree"
             aria-label={t('sidebar.mailboxes')}
@@ -243,112 +315,135 @@ export function MailboxTree(): ReactElement {
             {systemContent}
           </NavTree>
         )}
-        <NavSectionHeader
-          title={t('sidebar.folders')}
-          titleId={titleId}
-          toggle={{
-            isExpanded: collapsible.isExpanded('folders'),
-            onToggle: () => {
-              collapsible.toggle('folders')
-            },
-            controlsId: isSearching ? searchId : foldersContentId,
-            'data-testid': 'folders-section-toggle'
-          }}
-          data-testid="mailbox-tree-title"
-          actions={
-            <>
-              {sections.hiddenCount > 0 ? (
-                <NavSectionAction
-                  label={hiddenLabel}
-                  icon={showHidden ? Eye : EyeClosed}
-                  aria-pressed={showHidden}
-                  onClick={handleToggleHidden}
-                  data-testid="show-hidden-folders-button"
-                />
-              ) : null}
-              <NavSectionAction
-                buttonRef={searchButtonRef}
-                label={searchLabel}
-                icon={Magnifier}
-                aria-expanded={isSearching}
-                aria-controls={isSearching ? searchId : undefined}
-                onClick={handleToggleSearch}
-                data-testid="mailbox-search-button"
-              />
-              <NavSectionAction
-                label={newFolderLabel}
-                icon={AddNewFolder}
-                onClick={handleCreate}
-                data-testid="add-new-folder-button"
-              />
-            </>
-          }
-        />
-        {isSearching ? (
+        {boundRows !== null ? null : isSearching ? (
           <MailboxSearch
-            id={searchId}
             selectedId={selectedId}
             onClose={handleCloseSearch}
             onOpenMenu={handleOpenMenu}
           />
         ) : (
-          <div
-            id={foldersContentId}
-            hidden={!collapsible.isExpanded('folders')}
-            className="u-pt-1"
-          >
-            {/* As tmail-flutter: the folders of the user and the team
-                mailboxes are two categories of the "Folders" section */}
-            {folderRows.length > 0 ? (
-              <NavCategory
-                title={t('sidebar.personalFolders')}
-                titleId={personalTitleId}
-                icon={DefaultFolderIcon}
-                isExpanded={collapsible.isExpanded('personalFolders')}
-                onToggle={() => {
-                  collapsible.toggle('personalFolders')
-                }}
-                controlsId={personalContentId}
-                toggleTestId="personal-folders-section-toggle"
-              >
-                <NavTree
-                  role="tree"
-                  aria-labelledby={personalTitleId}
-                  data-testid="mailbox-folders-tree"
+          <>
+            <NavSectionHeader
+              title={t('sidebar.folders')}
+              titleId={titleId}
+              toggle={{
+                isExpanded: collapsible.isExpanded('folders'),
+                onToggle: () => {
+                  collapsible.toggle('folders')
+                },
+                controlsId: foldersContentId,
+                'data-testid': 'folders-section-toggle'
+              }}
+              data-testid="mailbox-tree-title"
+              actions={
+                <>
+                  {sections.hiddenCount > 0 ? (
+                    <NavSectionAction
+                      label={hiddenLabel}
+                      icon={showHidden ? Eye : EyeClosed}
+                      aria-pressed={showHidden}
+                      onClick={handleToggleHidden}
+                      data-testid="show-hidden-folders-button"
+                    />
+                  ) : null}
+                  <NavSectionAction
+                    buttonRef={searchButtonRef}
+                    label={searchLabel}
+                    icon={Magnifier}
+                    onClick={handleOpenSearch}
+                    data-testid="mailbox-search-button"
+                  />
+                  <NavSectionAction
+                    label={newFolderLabel}
+                    icon={Plus}
+                    onClick={handleCreate}
+                    data-testid="add-new-folder-button"
+                  />
+                </>
+              }
+            />
+            <div
+              id={foldersContentId}
+              hidden={!collapsible.isExpanded('folders')}
+              className="u-pt-1"
+            >
+              {/* As tmail-flutter: the folders of the user and the team
+                  mailboxes are two categories of the "Folders" section; the
+                  folders other users share come last */}
+              {folderRows.length > 0 ? (
+                <NavCategory
+                  title={t('sidebar.personalFolders')}
+                  titleId={personalTitleId}
+                  icon={FolderOutlined}
+                  isExpanded={collapsible.isExpanded('personalFolders')}
+                  onToggle={() => {
+                    collapsible.toggle('personalFolders')
+                  }}
+                  controlsId={personalContentId}
+                  toggleTestId="personal-folders-section-toggle"
                 >
-                  <TreeRows
-                    rows={folderRows}
-                    selectedId={selectedId}
-                    onToggle={handleToggle}
-                    onOpenMenu={handleOpenMenu}
-                  />
-                </NavTree>
-              </NavCategory>
-            ) : null}
-            {teamRows.length > 0 ? (
-              <NavCategory
-                title={t('sidebar.teamMailboxes')}
-                titleId={teamTitleId}
-                icon={DefaultFolderIcon}
-                isExpanded={collapsible.isExpanded('teamMailboxes')}
-                onToggle={() => {
-                  collapsible.toggle('teamMailboxes')
-                }}
-                controlsId={teamContentId}
-                toggleTestId="team-mailboxes-section-toggle"
-                data-testid="team-mailboxes-section"
-              >
-                <NavTree role="tree" aria-labelledby={teamTitleId}>
-                  <TreeRows
-                    rows={teamRows}
-                    selectedId={selectedId}
-                    onToggle={handleToggle}
-                    onOpenMenu={handleOpenMenu}
-                  />
-                </NavTree>
-              </NavCategory>
-            ) : null}
-          </div>
+                  <NavTree
+                    role="tree"
+                    aria-labelledby={personalTitleId}
+                    data-testid="mailbox-folders-tree"
+                  >
+                    <TreeRows
+                      rows={folderRows}
+                      selectedId={selectedId}
+                      onToggle={handleToggle}
+                      onOpenMenu={handleOpenMenu}
+                    />
+                  </NavTree>
+                </NavCategory>
+              ) : null}
+              {teamRows.length > 0 ? (
+                <NavCategory
+                  title={t('sidebar.teamMailboxes')}
+                  titleId={teamTitleId}
+                  icon={FolderOutlined}
+                  isExpanded={collapsible.isExpanded('teamMailboxes')}
+                  onToggle={() => {
+                    collapsible.toggle('teamMailboxes')
+                  }}
+                  controlsId={teamContentId}
+                  toggleTestId="team-mailboxes-section-toggle"
+                  data-testid="team-mailboxes-section"
+                >
+                  <NavTree role="tree" aria-labelledby={teamTitleId}>
+                    <TreeRows
+                      rows={teamRows}
+                      selectedId={selectedId}
+                      onToggle={handleToggle}
+                      onOpenMenu={handleOpenMenu}
+                    />
+                  </NavTree>
+                </NavCategory>
+              ) : null}
+              {sharedRows.length > 0 ? (
+                <NavCategory
+                  title={t('sidebar.otherUsers')}
+                  titleId={sharedTitleId}
+                  icon={FolderOutlined}
+                  isExpanded={collapsible.isExpanded('otherUsers')}
+                  onToggle={() => {
+                    collapsible.toggle('otherUsers')
+                  }}
+                  controlsId={sharedContentId}
+                  toggleTestId="other-users-section-toggle"
+                  data-testid="other-users-section"
+                >
+                  <NavTree role="tree" aria-labelledby={sharedTitleId}>
+                    <TreeRows
+                      rows={sharedRows}
+                      selectedId={selectedId}
+                      onToggle={handleToggle}
+                      onOpenMenu={handleOpenMenu}
+                    />
+                  </NavTree>
+                </NavCategory>
+              ) : null}
+            </div>
+          </>
         )}
       </Box>
       <FolderActionsMenu

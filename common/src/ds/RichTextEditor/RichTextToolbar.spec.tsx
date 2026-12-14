@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import type { Editor } from '@tiptap/core'
 import userEvent from '@testing-library/user-event'
 
+import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
 import { renderDs } from '@/ds/testing/renderDs'
 
 import { RichTextEditor, type RichTextEditorProps } from './RichTextEditor'
@@ -57,7 +58,8 @@ const LABELS: RichTextEditorLabels = {
     url: 'URL',
     apply: 'Apply',
     cancel: 'Cancel',
-    remove: 'Remove link'
+    remove: 'Remove link',
+    invalidUrl: 'This link is not supported'
   },
   image: {
     toolbar: 'Image options',
@@ -169,6 +171,40 @@ describe('RichTextToolbar controls', () => {
     expect(screen.getByRole('button', { name: 'Text size 24' })).toBeVisible()
   })
 
+  it('says the size the text is shown in, 16 on a phone, without writing it into the message', async () => {
+    mockViewport({ width: 390, touch: true })
+    try {
+      const editor = await renderEditor()
+
+      expect(
+        screen.getByRole('button', { name: 'Text size 16' })
+      ).toBeInTheDocument()
+      expect(editor.getHTML()).toBe('<p>Hello</p>')
+    } finally {
+      resetViewport()
+    }
+  })
+
+  it.each([
+    // A phone held sideways, or a tablet: 16, as twake-mui's fields
+    { width: 874, touch: true, size: 16 },
+    { width: 1280, touch: false, size: 14 }
+  ])(
+    'says $size from md on a screen with touch $touch',
+    async ({ width, touch, size }) => {
+      mockViewport({ width, touch })
+      try {
+        await renderEditor()
+
+        expect(
+          screen.getByRole('button', { name: `Text size ${String(size)}` })
+        ).toBeInTheDocument()
+      } finally {
+        resetViewport()
+      }
+    }
+  )
+
   it('picks a text colour and a highlight in a popover, and resets them', async () => {
     const editor = await renderEditor()
 
@@ -232,6 +268,22 @@ describe('RichTextToolbar controls', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('draws the bar and its menus with the colours of the scheme, not light ones', async () => {
+    await renderEditor()
+
+    const toolbar = screen.getByRole('toolbar', { name: 'Formatting options' })
+    expect(getComputedStyle(toolbar).backgroundColor).not.toBe('#FFFFFF')
+    expect(
+      getComputedStyle(screen.getByRole('button', { name: 'Bold' })).color
+    ).toContain('var(--twake-palette-')
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Text style Normal' })
+    )
+    const normal = within(await screen.findByRole('menu')).getByText('Normal')
+    expect(getComputedStyle(normal).color).not.toBe('#000000')
+  })
+
   it('has the buttons of tmail-flutter in its boxed look, the image first', async () => {
     await renderEditor('<p>Hello</p>', {
       look: 'boxed',
@@ -245,6 +297,7 @@ describe('RichTextToolbar controls', () => {
       .map(button => button.getAttribute('aria-label'))
     expect(names).toEqual([
       'Insert image',
+      'Insert link',
       'Text style Normal',
       // tmail-flutter's signature is written in 16 px
       'Text size 16',
@@ -258,5 +311,46 @@ describe('RichTextToolbar controls', () => {
       'Paragraph',
       'Lists and indentation'
     ])
+  })
+
+  it('has the bar of the composer under a boxed text, still saying its 16 px', async () => {
+    await renderEditor('<p>Hello</p>', {
+      look: 'boxed',
+      isToolbarBelow: true,
+      hasInsertButtons: false,
+      onImageFiles: () => Promise.resolve([])
+    })
+
+    const toolbar = screen.getByRole('toolbar', { name: 'Formatting options' })
+    const names = within(toolbar)
+      .getAllByRole('button')
+      .map(button => button.getAttribute('aria-label'))
+    expect(names).toEqual([
+      'Text style Normal',
+      'Text size 16',
+      'Font Sans Serif',
+      'Text color',
+      'Highlight color',
+      'Bold',
+      'Italic',
+      'Underline',
+      'Strikethrough',
+      'Paragraph',
+      'Lists and indentation'
+    ])
+    // The composer's buttons, not the boxes of tmail-flutter's signature
+    expect(
+      within(toolbar).getByRole('button', { name: 'Text size 16' })
+    ).not.toHaveClass('RichTextToolbar-size')
+  })
+
+  it('opens the link dialog from its button in the boxed look', async () => {
+    await renderEditor('<p>Hello</p>', { look: 'boxed' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Insert link' }))
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Insert link' })
+    ).toBeInTheDocument()
   })
 })

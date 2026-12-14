@@ -7,6 +7,7 @@
     "retry": "Thử lại",
     "loading": "Đang tiến hành ...",
     "errorOccurred": "Lỗi! Đã xảy ra lỗi. Vui lòng thử lại sau.",
+    "errorTitle": "Lỗi",
     "unknownError": "Lỗi không xác định, xin hãy thử lại",
     "reconnect": "Đăng nhập lại",
     "back": "Quay lại",
@@ -43,6 +44,7 @@
     "newMessage": "Soạn thư",
     "folders": "Thư mục",
     "teamMailboxes": "Hộp thư nhóm",
+    "otherUsers": "Người dùng khác",
     "version": "phiên bản %{version}",
     "personalFolders": "Thư mục cá nhân"
   },
@@ -64,7 +66,7 @@
     "expand": "Mở rộng",
     "collapse": "Đóng",
     "emails": "Thư",
-    "starred": "Quan trọng",
+    "starred": "Đã gắn sao",
     "actionRequired": "Cần xử lý",
     "emptyActionRequired": "Bạn chưa có email nào cần xử lý.",
     "emptyStarred": "Bạn không có thư quan trọng.",
@@ -85,9 +87,11 @@
     "content": "Nội dung thư",
     "showTrimmedContent": "Hiển thị nội dung bị ẩn",
     "notFound": "Thư này không còn tồn tại",
+    "bodyLoadFailed": "Không thể tải nội dung của thư này.",
+    "bodyTruncated": "Thư này quá dài để hiển thị đầy đủ.",
     "markAsRead": "Đánh dấu đã đọc",
     "markAsUnread": "Đánh dấu chưa đọc",
-    "starred": "Quan trọng",
+    "starred": "Đã gắn sao",
     "noneSelected": "Chưa có email được lựa chọn",
     "remoteContent": {
       "hidden": "Hình ảnh từ xa đã bị ẩn để bảo vệ quyền riêng tư của bạn",
@@ -108,7 +112,10 @@
       "codes": {
         "suspiciousSender": "Thư này đến từ người gửi bên ngoài giả mạo những người dùng quen thuộc, hãy kiểm tra kỹ địa chỉ email.",
         "virus": "Tệp đính kèm của thư này có chứa vi-rút!",
-        "virusRemoved": "Tệp đính kèm của thư này từng chứa vi-rút và đã được chúng tôi gỡ bỏ để đảm bảo an toàn cho bạn."
+        "virusRemoved": "Tệp đính kèm của thư này từng chứa vi-rút và đã được chúng tôi gỡ bỏ để đảm bảo an toàn cho bạn.",
+        "calendarSenderMismatch": "Lời mời này tự nhận được tổ chức bởi %{organizer} nhưng lại được gửi bởi %{sender}. Chỉ chấp nhận nếu bạn tin tưởng người gửi.",
+        "calendarSenderMismatchNoOrganizer": "Lời mời này được gửi bởi %{sender}, không phải người tổ chức. Chỉ chấp nhận nếu bạn tin tưởng người gửi.",
+        "calendarSenderMismatchUnknown": "Lời mời này không được gửi bởi người tổ chức. Chỉ chấp nhận nếu bạn tin tưởng người gửi."
       },
       "notSpam": "Không phải thư rác",
       "dangerousMessage": "Thư nguy hiểm"
@@ -126,11 +133,8 @@
     "address": {
       "createRule": "Tạo một quy tắc với email này",
       "compose": "Soạn thư",
-      "invite": "Mời tham gia sự kiện",
-      "chat": "Trò chuyện",
       "copy": "Sao chép địa chỉ email",
-      "copied": "Đã sao chép địa chỉ email",
-      "close": "Đóng"
+      "copied": "Đã sao chép địa chỉ email"
     },
     "actionRequired": "Cần xử lý",
     "removeActionRequired": "Gỡ nhãn Cần xử lý",
@@ -149,11 +153,28 @@
       "passwordProtected": "Tệp PDF này được bảo vệ bằng mật khẩu",
       "password": "Mật khẩu",
       "wrongPassword": "Mật khẩu không đúng, hãy thử lại.",
-      "openPdf": "Mở"
+      "openPdf": "Mở",
+      "print": "In",
+      "printTooLong": "Tệp PDF này có hơn %{count} trang: hãy tải xuống để in."
     },
     "attachmentsMore": "Hiển thị +%{count}",
     "attachmentsHide": "Ẩn %{count}",
     "attachmentsTitle": "%{smart_count} tệp đính kèm (%{size})",
+    "drive": {
+      "saveToDrive": "Lưu vào Drive của tôi",
+      "saving": "Đang lưu vào Drive…",
+      "seeInDrive": "Xem trong Drive",
+      "fileSaved": "Đã lưu tệp vào Drive của bạn",
+      "saveAll": "Lưu tất cả vào Drive",
+      "savedOne": "Đã lưu “%{name}” vào Drive của bạn",
+      "saved": "Đã lưu %{smart_count} tệp vào Drive của bạn",
+      "organize": "Sắp xếp",
+      "saveTo": "Lưu vào",
+      "movedTo": "Đã chuyển đến %{path}",
+      "saveFailed": "Không thể xác nhận %{smart_count} tệp đã được lưu. Hãy kiểm tra Drive trước khi thử lại.",
+      "frameTitle": "Đang lưu vào Twake Drive",
+      "moveFrameTitle": "Bộ chọn thư mục Twake Drive"
+    },
     "replyTo": "Reply-To",
     "backTo": "Quay lại %{name}",
     "previousEmail": "Thư trước",
@@ -162,7 +183,12 @@
     "hideRecipients": "Ẩn địa chỉ",
     "replied": "Tin nhắn đã trả lời",
     "forwardedState": "Tin nhắn chuyển tiếp",
-    "repliedAndForwarded": "Tin nhắn được trả lời và chuyển tiếp"
+    "repliedAndForwarded": "Tin nhắn được trả lời và chuyển tiếp",
+    "smime": {
+      "good": "Tin nhắn đã được xác thực với chữ kí SMime.",
+      "bad": "Xác thực SMime không thành công."
+    },
+    "sentBy": "Gửi bởi"
   },
   "login": {
     "title": "Đăng nhập",
@@ -172,6 +198,9 @@
     "requiredPassword": "Thiếu mật khẩu",
     "badCredentials": "Tài khoản không hợp lệ",
     "connectionError": "Lỗi kết nối",
+    "startErrorTitle": "Lỗi",
+    "ssoUnreachableTitle": "Không thể kết nối đến dịch vụ đăng nhập",
+    "ssoUnreachableDescription": "Hãy kiểm tra kết nối của bạn, rồi thử lại.",
     "email": "Email",
     "password": "Mật khẩu",
     "pitch": {
@@ -206,11 +235,13 @@
     "messageActions": "Thao tác với thư từ %{name}, %{date}",
     "newMessage": "Thư mới từ %{name}",
     "empty": "Hội thoại này không còn tồn tại",
-    "archive": "Lưu trữ hội thoại",
-    "moveToTrash": "Chuyển hội thoại vào Thùng rác",
-    "markAsSpam": "Đánh dấu hội thoại là spam",
+    "archive": "Lưu trữ",
+    "moveToTrash": "Chuyển vào Thùng rác",
+    "markAsSpam": "Đánh dấu là spam",
+    "deletePermanently": "Xoá vĩnh viễn hội thoại",
+    "notSpam": "Xoá hội thoại khỏi thư mục Spam",
     "selection": {
-      "count": "Đã chọn %{count}",
+      "count": "Đã chọn %{smart_count}",
       "selectAll": "Chọn tất cả",
       "selectPage": "Chọn tất cả tin nhắn của trang này",
       "select": "Chọn %{subject}",
@@ -221,15 +252,16 @@
     },
     "toolbar": {
       "label": "Thao tác với danh sách",
-      "filter": "Lọc thư",
+      "filter": "Lọc",
       "clearFilter": "Xóa bộ lọc",
-      "selectPage": "Chọn tất cả tin nhắn của trang này",
+      "selectPage": "Chọn tất cả",
+      "selectPageTooltip": "Chọn tất cả tin nhắn của trang này",
       "filterOn": "Bạn vừa lọc các email \"%{name}\"",
       "filterOff": "Bộ lọc đã được huỷ bỏ",
       "filters": {
         "attachments": "Các tệp đính kèm",
         "unread": "Chưa đọc",
-        "starred": "Quan trọng"
+        "starred": "Đã gắn sao"
       }
     },
     "me": "Tôi",
@@ -242,8 +274,11 @@
       "deleteTo": "Xóa thư nháp gửi %{recipients}"
     },
     "row": {
-      "openInNewTab": "Mở trong tab mới"
-    }
+      "openInNewTab": "Mở trong tab mới",
+      "noRecipient": "Không có người nhận",
+      "noSender": "Không có người gửi"
+    },
+    "unavailable": "Thư này không khả dụng"
   },
   "push": {
     "newMessages": "Bạn có tin nhắn mới"
@@ -272,7 +307,7 @@
       "blockquote": "Trích dẫn",
       "clearFormatting": "Xóa định dạng",
       "name": "Nội dung thư",
-      "keyboardHelp": "Tab thụt lề mục danh sách hoặc rời trình soạn thảo. Alt+F10 chuyển đến thanh định dạng. Ctrl+K chèn liên kết. Với ảnh được chọn bằng phím mũi tên, Enter hiển thị tùy chọn kích thước.",
+      "keyboardHelp": "Tab chèn một tab hoặc thụt lề mục danh sách. Shift+Tab rời trình soạn thảo. Ctrl+Shift+M chuyển Tab giữa việc di chuyển tiêu điểm và chèn tab. Alt+F10 chuyển đến thanh định dạng. Ctrl+K chèn liên kết. Với ảnh được chọn bằng phím mũi tên, Enter hiển thị tùy chọn kích thước.",
       "colors": {
         "black": "Đen",
         "darkGrey": "Xám đậm",
@@ -334,10 +369,12 @@
       "apply": "Áp dụng",
       "cancel": "Hủy",
       "remove": "Gỡ liên kết",
-      "title": "Chèn liên kết"
+      "title": "Chèn liên kết",
+      "invalidUrl": "Liên kết này không được hỗ trợ. Hãy dùng địa chỉ web (https://…), mailto: hoặc tel:."
     },
     "quote": {
       "replyHeader": "Vào ngày %{sentDate}, từ %{emailAddress}",
+      "dateTime": "%{date} lúc %{time}",
       "forwarded": "Chuyển tiếp tin nhắn",
       "subject": "Tiêu đề",
       "from": "Từ",
@@ -345,13 +382,11 @@
       "cc": "Cc",
       "bcc": "Bcc",
       "replyTo": "Trả lời",
-      "frameTitle": "Thư được trích dẫn",
-      "edit": "Sửa thư được trích dẫn",
       "date": "Ngày"
     },
     "send": "Gửi",
     "saveAsDraft": "Lưu nháp",
-    "signature": "Chữ ký",
+    "print": "In",
     "fields": {
       "to": "Đến",
       "cc": "Cc",
@@ -360,7 +395,8 @@
       "from": "Từ",
       "subject": "Tiêu đề",
       "hide": "Ẩn %{field}",
-      "more": "Các trường người nhận khác"
+      "more": "Các trường người nhận khác",
+      "sentBy": "Gửi bởi"
     },
     "window": {
       "minimize": "Thu nhỏ",
@@ -398,14 +434,19 @@
       "removed": "Đã xóa %{address}",
       "added": "Đã thêm %{address}",
       "addedMany": "Đã thêm %{smart_count} người nhận",
+      "count": "%{smart_count} người nhận",
+      "showAll": "+%{smart_count}, hiển thị %{smart_count} người nhận khác",
       "suggestionCount": "%{smart_count} gợi ý",
       "summary": "Hiện tất cả người nhận:",
       "others": "+%{smart_count}",
-      "alreadyAdded": "đã thêm",
       "editEmail": "Sửa địa chỉ",
       "createRule": "Tạo quy tắc thư",
       "moveHelp": "Alt+Lên hoặc Alt+Xuống để chuyển sang trường phía trên hoặc phía dưới.",
-      "moved": "Đã chuyển %{address} sang %{field}"
+      "moved": "Đã chuyển %{address} sang %{field}",
+      "invalidLines": "%{file}: dòng %{lines} không phải là địa chỉ hợp lệ.",
+      "notAddressFile": "%{file} không phải là tệp văn bản chứa địa chỉ.",
+      "fileUnreadable": "Không thể đọc tệp đã thả.",
+      "chipHelpLocked": "Enter mở thẻ địa chỉ, Delete để xóa."
     },
     "limit": "Bạn có thể soạn %{smart_count} thư cùng lúc. Hãy đóng một thư để bắt đầu thư khác.",
     "sent": "Tin nhắn đã được gửi",
@@ -419,7 +460,13 @@
       "emptySubjectTitle": "Tiêu đề rỗng",
       "emptySubject": "Bạn có chắc chắn sẽ gửi tin nhắn không có tiêu đề?",
       "sendAnyway": "Tiếp tục gửi",
-      "uploading": "Không thể gửi tin nhắn khi đính kèm đang được tải lên"
+      "uploading": "Không thể gửi tin nhắn khi đính kèm đang được tải lên",
+      "failedUploadsTitle": "Tệp đính kèm chưa được tải lên",
+      "failedUploads": "Không thể đính kèm %{names}. Gửi thư mà không có tệp này, hay tải lên lại?",
+      "sendWithout": "Gửi không kèm tệp",
+      "retryUploads": "Thử lại",
+      "largeMessageTitle": "Thư có dung lượng lớn",
+      "largeMessage": "Thư của bạn lớn hơn kích thước thường được hệ thống email của bên thứ ba chấp nhận. Nếu bạn xác nhận đã gửi thư này, có nguy cơ nó sẽ bị hệ thống người nhận từ chối."
     },
     "gotIt": "Xác nhận",
     "sendErrors": {
@@ -428,6 +475,7 @@
       "invalidRecipients": "Không thể gửi thư của bạn vì những người nhận sau không hợp lệ: %{invalidRecipients}",
       "generic": "Gửi thư không thành công.\nCó lỗi trong quá trình gửi thư.",
       "forbiddenFrom": "Không thể gửi thư vì bạn không được phép gửi từ địa chỉ này.",
+      "forbiddenToSend": "Chưa thể gửi thư của bạn: tên miền của bạn đang được kích hoạt. Bạn có thể gửi thư sau khi cấu hình DNS thư của tên miền được xác thực. Thư của bạn được lưu trong Thư nháp.",
       "offline": "Bạn đang ngoại tuyến."
     },
     "attachments": {
@@ -459,7 +507,15 @@
       "importantDisabled": "Đã vô hiệu đánh dấu ưu tiên",
       "readReceipt": "Yêu cầu xác nhận đọc",
       "readReceiptEnabled": "Đã bật yêu cầu xác nhận đọc",
-      "readReceiptDisabled": "Đã tắt yêu cầu xác nhận đọc"
+      "readReceiptDisabled": "Đã tắt yêu cầu xác nhận đọc",
+      "restrictedDistributionEnabled": "Đã kích hoạt phân phối hạn chế",
+      "restrictedDistributionDisabled": "Đã vô hiệu phân phối hạn chế",
+      "sendAnonymously": "Gửi ẩn danh",
+      "anonymousEnabled": "Đã bật gửi ẩn danh",
+      "anonymousDisabled": "Đã tắt gửi ẩn danh",
+      "sendOnBehalf": "Gửi thay mặt",
+      "sendOnBehalfEnabled": "Địa chỉ của bạn sẽ hiển thị là người gửi",
+      "sendOnBehalfDisabled": "Thư sẽ được gửi dưới tên chủ hộp thư"
     },
     "attachmentReminder": {
       "title": "Có thể bạn đã quên đính kèm tệp?",
@@ -508,6 +564,13 @@
       "tooLarge": "%{name} quá lớn để đính kèm",
       "linked": "Đã chèn liên kết tới %{smart_count} tệp"
     },
+    "driveUpload": {
+      "title": "Đang đính kèm tệp",
+      "description": "Tệp của bạn lớn hơn %{maxSize}. Tệp sẽ được tải lên Twake Drive và đính kèm dưới dạng liên kết.",
+      "cancelFile": "Hủy %{name}",
+      "failed": "Không thể tải một số tệp lên Drive.",
+      "frameTitle": "Tải lên Twake Drive"
+    },
     "scribe": {
       "assistant": "Trợ lý AI",
       "correct": "Sửa ngữ pháp",
@@ -526,6 +589,10 @@
       "english": "Tiếng Anh",
       "russian": "Tiếng Nga",
       "vietnamese": "Tiếng Việt",
+      "mongolian": "Tiếng Mông Cổ",
+      "german": "Tiếng Đức",
+      "spanish": "Tiếng Tây Ban Nha",
+      "italian": "Tiếng Ý",
       "helpMeWrite": "Tuỳ chỉnh nội dung",
       "failed": "Tạo nội dung thất bại",
       "generating": "Tạo phản hồi",
@@ -558,14 +625,19 @@
     "sendingDialog": {
       "status": "Trạng thái",
       "progress": "Tiến trình",
-      "creating": "Tạo thư"
+      "creating": "Tạo thư",
+      "slow": "Máy chủ phản hồi lâu hơn bình thường. Bạn có thể đóng hộp thoại này: thư sẽ không được gửi lại, và bạn sẽ được thông báo khi việc gửi kết thúc.",
+      "stillSending": "Thư vẫn đang được gửi. Vui lòng chờ máy chủ phản hồi."
     },
     "images": {
       "inserting": "Đang chèn ảnh"
-    }
+    },
+    "hideSignature": "Ẩn chữ ký",
+    "showSignature": "Hiện chữ ký"
   },
   "layout": {
-    "navigation": "Điều hướng"
+    "navigation": "Điều hướng",
+    "resizeList": "Thay đổi kích thước danh sách thư"
   },
   "search": {
     "placeholder": "Tìm kiếm emails",
@@ -574,7 +646,7 @@
     "filters": {
       "hasAttachment": "Đính kèm",
       "fromMe": "Từ tôi",
-      "starred": "Quan trọng",
+      "starred": "Đã gắn sao",
       "unread": "Chưa đọc",
       "notIncludeEvents": "Không bao gồm các sự kiện"
     },
@@ -595,8 +667,6 @@
       "notWords": "Không chứa",
       "date": "Ngày",
       "sort": "Sắp xếp theo",
-      "startDate": "Bắt đầu",
-      "endDate": "Kết thúc",
       "folder": "Thư mục"
     },
     "scope": {
@@ -612,9 +682,6 @@
     },
     "clearFilter": "Xoá bộ lọc",
     "advanced": "Bộ lọc nâng cao",
-    "errors": {
-      "endBeforeStart": "Ngày kết thúc phải sau ngày bắt đầu"
-    },
     "sort": {
       "mostRecent": "Gần đây nhất",
       "oldest": "Cũ nhất",
@@ -643,11 +710,11 @@
     "wordsHint": "Phân tách các từ bằng dấu phẩy",
     "loading": "Đang tải gợi ý",
     "suggestionCount": "%{smart_count} gợi ý",
-    "searchWithFilters": "Tìm kiếm với các bộ lọc này",
     "quickFiltersOnly": "Không có gợi ý. Các bộ lọc nhanh nằm sau ô tìm kiếm.",
     "labels": {
       "all": "Tất cả nhãn",
-      "label": "Nhãn"
+      "label": "Nhãn",
+      "unknown": "Nhãn không xác định"
     },
     "addresses": {
       "chipHelp": "Enter hoặc F2 để sửa, Delete để xóa.",
@@ -697,8 +764,8 @@
       "markAsSpam": "Đánh dấu spam",
       "moveToTrash": "Di chuyển tới Thùng rác",
       "archive": "Lưu trữ tin nhắn",
-      "star": "Quan trọng",
-      "unstar": "Không quan trọng",
+      "star": "Gắn sao",
+      "unstar": "Gỡ sao",
       "label": "Thao tác với thư",
       "downloadAsEml": "Tải xuống email dưới dạng EML",
       "editAsNew": "Soạn lại dưới dạng email mới",
@@ -713,6 +780,7 @@
       "label": "Hành động trả lời"
     },
     "noRights": "Bạn không có quyền thực hiện thao tác này trong thư mục này.",
+    "notInTeamMailbox": "Thao tác này không khả dụng trong hộp thư nhóm.",
     "noRightsDestination": "Bạn không thể thêm thư vào thư mục này."
   },
   "shortcuts": {
@@ -721,6 +789,7 @@
       "compose": "Thư mới",
       "archive": "Lưu trữ tin nhắn",
       "delete": "Xoá thư",
+      "markAsRead": "Đánh dấu đã đọc",
       "markAsUnread": "Đánh dấu chưa đọc",
       "search": "Tìm kiếm",
       "next": "Thư tiếp theo",
@@ -732,6 +801,7 @@
     },
     "enable": "Bật phím tắt",
     "description": "Phím tắt một phím hoạt động bên ngoài ô nhập văn bản. Hãy tắt nếu chúng cản trở công nghệ hỗ trợ của bạn.",
+    "or": "hoặc",
     "key": "Phím",
     "action": "Thao tác",
     "composerTitle": "Trong thư đang soạn",
@@ -746,7 +816,7 @@
     "categories": {
       "navigation": "Điều hướng và Đóng",
       "reading": "Đọc và Trả lời email",
-      "management": "Quản lý và lựa chọn tin nhắn",
+      "management": "Tin nhắn & lựa chọn",
       "label": "Danh mục phím tắt",
       "navigationShort": "Điều hướng",
       "readingShort": "Đọc",
@@ -756,13 +826,14 @@
   "settings": {
     "title": "Cài đặt",
     "manageAccount": "Quản lý tài khoản",
+    "more": "Khác",
     "sections": {
       "profiles": {
         "title": "Hồ sơ",
         "description": "Chọn danh tính hoặc địa chỉ email mà bạn muốn sử dụng để gửi email"
       },
       "preferences": {
-        "title": "Cài đặt",
+        "title": "Tùy chọn",
         "description": "Hội thoại và cách ứng dụng hoạt động"
       },
       "keyboardShortcuts": {
@@ -792,25 +863,27 @@
       "storage": {
         "title": "Dung lượng lưu trữ",
         "description": "Kiểm tra dung lượng khả dụng."
+      },
+      "delegation": {
+        "title": "Ủy quyền",
+        "description": "Cho người khác truy cập hộp thư của bạn và mở các hộp thư được chia sẻ với bạn."
       }
     },
     "preferences": {
-      "thread": "Hội thoại",
       "threadDescription": "Xem các thư của cuộc hội thoại",
-      "readReceipts": "Xác nhận đã đọc tin nhắn",
       "readReceiptsDescription": "Xác nhận đã đọc là thông báo có thể được gửi đến và đi từ người dùng của bạn để xác minh rằng thư đã được đọc.",
       "readReceiptsToggle": "Luôn yêu cầu xác nhận đã đọc khi gửi tin nhắn",
-      "senderPriority": "Cờ ưu tiên",
       "senderPriorityDescription": "Cho phép hiển thị cờ đánh dấu email quan trọng trong hộp thư đến của bạn. Tính năng này do người gửi kiểm soát, do đó có thể bị lạm dụng.",
       "senderPriorityToggle": "Hiển thị cờ ưu tiên",
+      "remoteImagesDescription": "Hỏi trước khi hiển thị hình ảnh và nội dung khác mà email tải từ Internet. Khi đã tải, chúng cho người gửi biết bạn đọc email khi nào và ở đâu.",
+      "remoteImagesToggle": "Chặn hình ảnh từ xa và nội dung bên thứ ba",
       "threadToggle": "Kích hoạt tổng hợp thư của cuộc hội thoại",
-      "spamReports": "Báo cáo thư rác",
+      "splitViewDescription": "Trên máy tính, danh sách thư vẫn hiển thị khi bạn đọc thư.",
+      "splitViewToggle": "Ngăn đọc",
       "spamReportsDescription": "Nhắc định kỳ kiểm tra thư rác",
       "spamReportsToggle": "Bật báo cáo thư rác",
-      "labels": "Hiển thị nhãn",
       "labelsDescription": "Hiển thị các nhãn được gán cho email trực tiếp trong danh sách tin nhắn để phân loại dễ dàng hơn.",
       "labelsToggle": "Hiển thị nhãn",
-      "driveAttachment": "Tệp đính kèm Drive",
       "driveAttachmentDescription": "Hiển thị hoặc ẩn nút đính kèm Twake Drive trong trình soạn thư",
       "driveAttachmentToggle": "Bật nút đính kèm Drive",
       "accessibility": "Trợ năng",
@@ -821,20 +894,25 @@
       "themeLight": "Sáng",
       "themeDark": "Tối",
       "themeAuto": "Tự động",
-      "errorReporting": "Báo cáo lỗi",
       "errorReportingDescription": "Gửi báo cáo sự cố và lỗi để nhóm hỗ trợ có thể chẩn đoán các vấn đề bạn gặp phải. Email của bạn, nội dung và người nhận không bao giờ được đưa vào.",
       "errorReportingToggle": "Gửi báo cáo lỗi",
-      "aiLabelCategorization": "Nhãn phân loại tự động",
-      "aiLabelCategorizationDescription": "Gán nhãn tự động dựa trên nội dung mô tả của nhãn",
+      "aiLabelCategorizationDescription": "Mỗi email đến, cùng với nội dung của nó, được gửi tới dịch vụ AI của tổ chức bạn để gán nhãn dựa trên mô tả của nhãn. Tắt để dừng.",
       "aiLabelCategorizationToggle": "Kích hoạt nhãn phân loại tự động",
-      "aiScribe": "AI Scribe",
-      "aiScribeDescription": "Sử dụng AI để giúp soạn thảo và cải thiện email của bạn",
+      "aiScribeDescription": "Sử dụng AI để giúp soạn thảo và cải thiện email của bạn. Khi bạn sử dụng, đoạn văn bản bạn yêu cầu AI xử lý sẽ được gửi tới dịch vụ AI của tổ chức bạn.",
+      "aiPrivacyNotice": "Cách dữ liệu của bạn được xử lý",
       "aiScribeToggle": "Bật AI Scribe",
-      "newMailNotifications": "Thông báo email mới",
+      "groups": {
+        "privacy": "Quyền riêng tư",
+        "inbox": "Hộp thư đến",
+        "smartFeatures": "Tính năng thông minh",
+        "writing": "Soạn thư",
+        "teamMailboxes": "Hộp thư nhóm"
+      },
+      "anonymousTeamToggle": "Luôn gửi ẩn danh khi gửi từ hộp thư nhóm",
+      "anonymousTeamDescription": "Thư gửi từ hộp thư nhóm không có tiêu đề Sender: người nhận thấy địa chỉ của nhóm, không phải của bạn. Bạn vẫn có thể thay đổi cho từng thư trong trình soạn thư.",
       "newMailNotificationsDescription": "Hiển thị thông báo khi có email đến Hộp thư đến trong lúc Twake Mail chạy nền.",
       "newMailNotificationsToggle": "Hiển thị thông báo",
       "newMailNotificationsBlocked": "Thông báo đã bị chặn: hãy cho phép Twake Mail thông báo trong cài đặt của trình duyệt",
-      "newMailSound": "Âm thanh email mới",
       "newMailSoundDescription": "Phát âm thanh khi có email đến Hộp thư đến.",
       "newMailSoundToggle": "Phát âm thanh"
     },
@@ -844,7 +922,11 @@
         "en": "Tiếng Anh",
         "fr": "Tiếng Pháp",
         "ru": "Tiếng Nga",
-        "vi": "Tiếng Việt"
+        "vi": "Tiếng Việt",
+        "it": "Tiếng Ý",
+        "de": "Tiếng Đức",
+        "mn": "Tiếng Mông Cổ",
+        "es": "Tiếng Tây Ban Nha"
       },
       "label": "Ngôn ngữ"
     },
@@ -896,7 +978,10 @@
       "label": "Thao tác với thư mục",
       "openInNewTab": "Mở trong tab mới",
       "createFilter": "Tạo bộ lọc",
-      "moveContent": "Chuyển nội dung thư mục"
+      "moveContent": "Chuyển nội dung thư mục",
+      "allowSubaddressing": "Cho phép địa chỉ phụ",
+      "disallowSubaddressing": "Vô hiệu địa chỉ email phụ cho thư mục",
+      "copySubaddress": "Sao chép email phụ"
     },
     "newFolder": "Thư mục mới",
     "create": {
@@ -918,7 +1003,7 @@
       "spaces": "Dữ liệu không hợp lệ",
       "taken": "Tên thư mục đã tồn tại",
       "sameName": "Thư mục đã tồn tại",
-      "characters": "Tên thư mục không thể chứa kí tự đặc biệt"
+      "characters": "Tên thư mục không thể chứa . % * hoặc dấu xuống dòng, cũng không thể bắt đầu bằng #"
     },
     "delete": {
       "title": "Xoá thư mục",
@@ -942,12 +1027,14 @@
       "success": "Thư mục này đã được hiển thị lại"
     },
     "visibility": {
-      "hide": "Ẩn",
-      "show": "Hiển thị",
       "personal": "Thư mục cá nhân",
       "team": "Hộp thư nhóm",
       "hideOf": "Ẩn %{name}",
-      "showOf": "Hiển thị %{name}"
+      "showOf": "Hiển thị %{name}",
+      "visible": "Hiển thị",
+      "hidden": "Đã ẩn",
+      "alwaysVisible": "Luôn hiển thị",
+      "stateAction": "%{state}: %{action}"
     },
     "search": {
       "label": "Tìm kiếm thư mục",
@@ -959,9 +1046,19 @@
       "progress": "Đang chuyển thư: %{moved}/%{total}"
     },
     "clean": "Dọn dẹp",
+    "longPressHint": "Nhấn giữ để xem thao tác",
     "progress": {
       "markAsRead": "Đang đánh dấu tất cả thư trong \"%{folderName}\" là đã đọc",
       "empty": "Đang dọn sạch \"%{folderName}\""
+    },
+    "subaddressing": {
+      "confirm": "Cho phép thư được gửi trực tiếp đến thư mục \"%{nameMailbox}\" qua:",
+      "allow": "Cho phép",
+      "allowed": "Bạn đã kích hoạt thành công địa chỉ email phụ cho thư mục này",
+      "disallowed": "Bạn đã vô hiệu hoá địa chỉ email phụ cho thư mục này",
+      "failed": "Đã có lỗi",
+      "copied": "Địa chỉ email phụ đã được sao chép",
+      "addressFailed": "Lỗi truy xuất email phụ"
     }
   },
   "identities": {
@@ -970,6 +1067,7 @@
     "form": {
       "name": "Tên",
       "namePlaceholder": "Điền tên",
+      "nameHelp": "Người nhận sẽ thấy tên này là người gửi email của bạn",
       "replyTo": "Trả lời",
       "bcc": "Bcc",
       "addressPlaceholder": "Điền địa chỉ email",
@@ -979,7 +1077,6 @@
       "save": "Lưu",
       "email": "Địa chỉ email",
       "addressesHelp": "Phân tách nhiều địa chỉ bằng dấu phẩy",
-      "nameRequired": "Tên (yêu cầu)",
       "emailLabel": "Email"
     },
     "errors": {
@@ -988,7 +1085,7 @@
       "invalidAddress": "Địa chỉ email không hợp lệ",
       "imageUpload": "Tải lên hình ảnh không thành công. Hãy thử lại.",
       "delete": "Xoá thất bại",
-      "imageTooLarge": "Vui lòng chọn kích thước hình ảnh nhỏ hơn %{maxSize}KB",
+      "imageTooLarge": "Vui lòng chọn kích thước hình ảnh nhỏ hơn %{maxSize}",
       "save": "Không thể lưu định danh",
       "forbiddenFrom": "Bạn không thể gửi từ địa chỉ này",
       "load": "Không thể tải các định danh",
@@ -1018,7 +1115,7 @@
     "empty": {
       "title": "Chưa có bộ lọc nào được tạo",
       "message": "Tạo một bộ lọc thư để tự động phân loại thư",
-      "action": "Tạo bộ lọc thư"
+      "action": "Tạo quy tắc đầu tiên của bạn"
     },
     "delete": {
       "title": "Xoá bộ lọc",
@@ -1027,7 +1124,8 @@
     "toasts": {
       "created": "Bộ lọc mới đã được tạo",
       "updated": "Bộ lọc của bạn đã được cập nhật",
-      "deleted": "Bộ lọc đã được loại bỏ."
+      "deleted": "Bộ lọc đã được loại bỏ.",
+      "moved": "Đã chuyển quy tắc \"%{name}\" đến vị trí %{position} trên %{count}"
     },
     "errors": {
       "save": "Tạo bộ lọc không thành công",
@@ -1038,12 +1136,15 @@
       "noForwardAddress": "Vui lòng nhập ít nhất một người nhận",
       "invalidForwardAddress": "Email không đúng định dạng",
       "load": "Không thể tải các quy tắc",
-      "delete": "Không thể xóa quy tắc"
+      "delete": "Không thể xóa quy tắc",
+      "noHeaderName": "Vui lòng nhập tên trường tiêu đề",
+      "invalidHeaderName": "Tên trường tiêu đề không có dấu cách và dấu hai chấm",
+      "move": "Không thể di chuyển quy tắc"
     },
     "form": {
       "createTitle": "Tạo bộ lọc mới",
       "editTitle": "Sửa bộ lọc",
-      "create": "Tạo bộ lọc",
+      "create": "Tạo mới",
       "name": "Tên bộ lọc",
       "namePlaceholder": "Nhập tên bộ lọc",
       "conditions": "Điều kiện",
@@ -1070,7 +1171,9 @@
       "actionsPreview": "Hành động: %{actions}",
       "forwardAddresses": "Người nhận",
       "forwardPlaceholder": "Điền địa chỉ email",
-      "keepACopy": "Giữ một bản sao"
+      "keepACopy": "Giữ một bản sao",
+      "headerName": "Tên trường tiêu đề",
+      "headerNamePlaceholder": "ví dụ: List-Id"
     },
     "combiners": {
       "AND": "Tất cả",
@@ -1081,7 +1184,8 @@
       "to": "Đến",
       "cc": "Cc",
       "recipient": "Nguời nhận",
-      "subject": "Tiêu đề"
+      "subject": "Tiêu đề",
+      "header": "Trường tiêu đề thư"
     },
     "comparators": {
       "contains": "Bao gồm",
@@ -1105,7 +1209,12 @@
     "deleteOf": "Xóa %{name}",
     "listLabel": "Quy tắc",
     "count": "%{smart_count} quy tắc",
-    "nameOfRules": "Tên bộ lọc"
+    "nameOfRules": "Tên bộ lọc",
+    "moveUp": "Di chuyển lên",
+    "moveDown": "Di chuyển xuống",
+    "moveUpOf": "Di chuyển %{name} lên",
+    "moveDownOf": "Di chuyển %{name} xuống",
+    "moreOf": "Thao tác với %{name}"
   },
   "forward": {
     "localCopy": "Giữ bản sao trong thư mục Thư đến",
@@ -1125,7 +1234,8 @@
       "delete": "Xoá người nhận không thành công.",
       "localCopy": "Thay đổi lưu bản sao tin nhắn không thành công.",
       "load": "Không thể tải cài đặt chuyển tiếp",
-      "ownAddress": "Bạn không thể chuyển tiếp email đến chính địa chỉ của mình"
+      "ownAddress": "Bạn không thể chuyển tiếp email đến chính địa chỉ của mình",
+      "alreadyAdded": "Địa chỉ này đã có trong danh sách nhận"
     },
     "externalWarning": {
       "title": "Bạn đang chuyển email đến một tên miền khác.",
@@ -1133,17 +1243,22 @@
     },
     "toasts": {
       "added": "Email đã được thêm vào danh sách nhận.",
+      "addedMany": "Đã thêm %{smart_count} địa chỉ email vào danh sách nhận.",
       "deleted": "Địa chỉ email đã được xoá khỏi danh sách nhận.",
+      "deletedMany": "Đã xoá %{smart_count} địa chỉ email khỏi danh sách nhận.",
       "localCopyOn": "Giữ bản sao.",
       "localCopyOff": "Vô hiệu bản sao."
     },
     "externalBanner": "Bạn đang chuyển hướng email đến một tên miền khác. Đây có thể là một mối đe dọa bảo mật hoặc được coi là trích xuất dữ liệu bất hợp pháp.",
     "listLabel": "Địa chỉ chuyển tiếp",
     "removeOf": "Xóa %{email}",
-    "inputLabel": "Người nhận mới",
+    "inputLabel": "Thêm người nhận",
+    "pasteHint": "Dán nhiều địa chỉ",
+    "emptyTitle": "Chuyển tiếp đang tắt",
+    "emptyText": "Thêm một địa chỉ ở trên và mọi email mới bạn nhận được cũng sẽ được gửi đến đó.",
     "recipientCount": "%{smart_count} người nhận",
     "selectAll": "Chọn tất cả",
-    "selectedCount": "Chọn %{count}",
+    "selectedCount": "Chọn %{smart_count}",
     "deselectAll": "Bỏ chọn tất cả (%{count})",
     "remove": "Xóa",
     "deleteAll": {
@@ -1154,11 +1269,22 @@
   },
   "vacation": {
     "enable": "Tự động trả lời tin nhắn.",
+    "responder": "Trả lời tự động khi vắng mặt",
+    "starts": "Bắt đầu:",
+    "ends": "Kết thúc:",
+    "rightAway": "Ngay lập tức",
+    "pickTime": "Chọn thời gian",
+    "untilTurnedOff": "Khi tôi tắt",
+    "statusOn": "Bật",
+    "statusOff": "Tắt",
     "startDate": "Bắt đầu",
     "startTime": "Bắt đầu",
-    "stops": "Kết thúc kỳ nghỉ",
     "endDate": "Kết thúc",
     "endTime": "Kết thúc",
+    "selectStartDate": "Chọn ngày bắt đầu",
+    "selectStartTime": "Chọn giờ bắt đầu",
+    "selectEndDate": "Chọn ngày kết thúc",
+    "selectEndTime": "Chọn giờ kết thúc",
     "subject": "Tiêu đề",
     "subjectPlaceholder": "Tiêu đề",
     "message": "Tin nhắn",
@@ -1195,6 +1321,7 @@
       "description": "Mô tả (tuỳ chọn)",
       "descriptionPlaceholder": "Thêm thông tin mô tả cho Nhãn",
       "color": "Chọn màu nhãn",
+      "colorCurrent": "Màu nhãn: %{color}",
       "create": "Tạo nhãn"
     },
     "errors": {
@@ -1230,11 +1357,15 @@
       "emptyMessage": "Tạo nhãn để tổ chức thư dễ dàng hơn."
     },
     "more": "Tiếp",
+    "unnamed": "(Không có tên)",
     "menuOf": "Thao tác với %{name}",
     "edit": "Sửa",
     "colorNone": "Không màu",
     "colors": {
       "navyBlue": "Xanh hải quân",
+      "skyBlue": "Xanh da trời",
+      "brightBlue": "Xanh tươi",
+      "royalBlue": "Xanh hoàng gia",
       "purple": "Tím",
       "lavender": "Tím oải hương",
       "indigo": "Chàm",
@@ -1255,14 +1386,11 @@
       "darkGrey": "Xám đậm",
       "grey": "Xám"
     },
-    "colorCustom": "Màu tùy chỉnh",
-    "colorCustomNamed": "Màu tùy chỉnh %{color}",
     "colorHex": "Màu tùy chỉnh (mã thập lục phân)",
     "colorHexHint": "Định dạng #RRGGBB, ví dụ #1A2B3C",
     "colorHexInvalid": "Nhập màu theo định dạng #RRGGBB, ví dụ #1A2B3C",
-    "colorPicker": "Mở bộ chọn màu",
     "removeFromEmail": "Gỡ nhãn %{name}",
-    "moreNames": "%{count} nhãn khác: %{names}",
+    "moreNames": "%{smart_count} nhãn khác: %{names}",
     "listLabel": "Nhãn của email"
   },
   "quota": {
@@ -1288,7 +1416,7 @@
   },
   "recovery": {
     "title": "Khôi phục tin nhắn đã xóa",
-    "horizon": "Bạn có thể khôi phục các email đã xoá trong vòng %{period}",
+    "horizon": "Bạn có thể khôi phục các email đã được xoá trong vòng %{period} ngày. Tin nhắn sẽ được khôi phục vào thư mục Khôi Phục.",
     "deletionDate": "Ngày xóa",
     "receptionDate": "Ngày nhận",
     "ranges": {
@@ -1297,7 +1425,8 @@
       "last30Days": "30 ngày gần đây",
       "last6Months": "6 tháng gần đây",
       "last1Year": "1 năm qua",
-      "allTime": "Toàn bộ thời gian"
+      "allTime": "Toàn bộ thời gian",
+      "customRange": "Khoảng thời gian"
     },
     "recipients": "Người nhận",
     "sender": "Người gửi",
@@ -1318,7 +1447,29 @@
       "invalidAddress": "Địa chỉ email không hợp lệ",
       "start": "Không thể bắt đầu khôi phục"
     },
-    "days": "%{smart_count} ngày"
+    "rangeValue": "Từ %{startDate} đến %{endDate}"
+  },
+  "dateRange": {
+    "title": "Khoảng thời gian",
+    "selectDate": "Ngày",
+    "setDate": "Ngày",
+    "startDate": "Bắt đầu",
+    "endDate": "Kết thúc",
+    "dateHint": "dd/mm/yyyy",
+    "previousMonth": "Tháng trước",
+    "nextMonth": "Tháng sau",
+    "ranges": {
+      "last7Days": "7 ngày gần đây",
+      "last30Days": "30 ngày gần đây",
+      "last6Months": "6 tháng gần đây",
+      "last1Year": "1 năm qua"
+    },
+    "errors": {
+      "startMissing": "Ngày bắt đầu rỗng.",
+      "endMissing": "Ngày kết thúc rỗng.",
+      "reversed": "Thời gian kết thúc trước thời gian bắt đầu.",
+      "beforeHorizon": "Ngày bắt đầu không thể trước %{date}."
+    }
   },
   "calendar": {
     "banner": {
@@ -1356,6 +1507,8 @@
       "no": "Bạn sẽ không tham gia sự kiện"
     },
     "replyFailed": "Hồi đáp sự kiện không thành công!",
+    "alreadyAnswered": "Bạn đã gửi câu trả lời này cho lời mời",
+    "eventCanceled": "Sự kiện này đã bị hủy",
     "counterAccepted": "Bạn đã chấp nhận một đề xuất thời gian mới cho cuộc họp này",
     "eventLabel": "Sự kiện: %{title}",
     "allDay": "Cả ngày",
@@ -1377,6 +1530,10 @@
       "onDays": "vào %{days}",
       "count": "%{smart_count} lần",
       "until": "đến %{date}"
+    },
+    "occurrence": {
+      "only": "Chỉ lần lặp này",
+      "originally": "Chỉ lần lặp này (ban đầu %{date})"
     },
     "untitled": "(Không có tiêu đề)",
     "eventMark": "Lời mời sự kiện"
@@ -1427,6 +1584,95 @@
       "title": "Không thể mở Twake Mail trong trang này",
       "description": "Một trang khác đang hiển thị ứng dụng này: hãy mở trực tiếp Twake Mail để soạn thư của bạn."
     }
+  },
+  "delegation": {
+    "tabs": {
+      "delegates": "Người được tôi ủy quyền",
+      "delegated": "Được ủy quyền cho tôi"
+    },
+    "delegates": {
+      "intro": "Cho người khác truy cập hộp thư của bạn. Họ sẽ nhận được email khi bạn thêm họ.",
+      "emptyTitle": "Chưa có ai có quyền truy cập",
+      "emptyText": "Thêm ai đó bên dưới để chia sẻ quyền truy cập hộp thư đến của bạn.",
+      "listTitle": "Ai có quyền truy cập hộp thư của tôi"
+    },
+    "delegated": {
+      "intro": "Các hộp thư mà người khác đã cấp quyền cho bạn, và các hộp thư nhóm của bạn. Bạn có thể chuyển sang chúng từ bộ chọn hộp thư và gỡ quyền truy cập của mình bất cứ lúc nào.",
+      "emptyTitle": "Không có hộp thư nào được chia sẻ với bạn",
+      "emptyText": "Khi ai đó cho bạn truy cập hộp thư đến của họ, nó sẽ xuất hiện ở đây.",
+      "listTitle": "Hộp thư được ủy quyền cho tôi (%{smart_count})"
+    },
+    "teams": {
+      "listTitle": "Hộp thư nhóm (%{smart_count})"
+    },
+    "add": {
+      "open": "Thêm",
+      "title": "Ủy quyền truy cập",
+      "text": "Cấp cho người này toàn quyền truy cập hộp thư của bạn. Họ sẽ nhận được thông báo qua email.",
+      "field": "Địa chỉ email",
+      "placeholder": "ten@congty.com",
+      "submit": "Thêm"
+    },
+    "remove": {
+      "submit": "Gỡ quyền truy cập",
+      "delegateTitle": "Gỡ quyền của người được ủy quyền?",
+      "delegateText": "%{email} sẽ không thể xem hoặc quản lý hộp thư đến của bạn nữa. Bạn có thể thêm lại bất cứ lúc nào.",
+      "ownTitle": "Gỡ quyền truy cập của bạn?",
+      "ownText": "Bạn sẽ không thể xem hoặc quản lý %{email} nữa. Họ sẽ cần chia sẻ lại quyền truy cập nếu bạn cần.",
+      "delegateOf": "Gỡ quyền truy cập của %{name}",
+      "ownOf": "Gỡ quyền truy cập của bạn vào hộp thư của %{name}",
+      "teamTitle": "Rời hộp thư nhóm này?",
+      "teamText": "Bạn sẽ không thể xem hay quản lý %{email} nữa. Quản trị viên sẽ phải thêm lại bạn nếu bạn cần.",
+      "teamOf": "Rời hộp thư nhóm %{name}"
+    },
+    "toasts": {
+      "added": "Đã thêm %{name}",
+      "addedMany": "Đã thêm %{smart_count} người được ủy quyền",
+      "removed": "Đã gỡ %{name}",
+      "left": "Bạn không còn quyền truy cập hộp thư của %{name}",
+      "leftTeam": "Bạn đã rời hộp thư nhóm %{name}",
+      "lostAccess": "Bạn không còn quyền truy cập hộp thư này"
+    },
+    "errors": {
+      "load": "Không thể tải các ủy quyền.",
+      "add": "Không thể cấp quyền truy cập cho %{addresses}.",
+      "remove": "Không thể gỡ quyền truy cập.",
+      "invalid": "Địa chỉ email này không hợp lệ.",
+      "ownAddress": "Bạn đã có quyền truy cập hộp thư của chính mình.",
+      "otherDomain": "Chỉ người thuộc %{domain} mới có thể được cấp quyền.",
+      "alreadyDelegate": "Người này đã có quyền truy cập.",
+      "teamMailbox": "Không thể cấp quyền truy cập cho hộp thư nhóm.",
+      "empty": "Nhập địa chỉ của người cần cấp quyền.",
+      "sendAs": "Không thể thay đổi cài đặt."
+    },
+    "switcher": {
+      "own": "Hộp thư của bạn",
+      "delegated": "Được ủy quyền cho bạn",
+      "team": "Hộp thư nhóm",
+      "me": "email của tôi",
+      "viewing": "Đang xem %{name}",
+      "open": "Đổi hộp thư, đang xem %{name}",
+      "back": "Quay lại hộp thư của bạn"
+    },
+    "banner": {
+      "delegated": "Bạn đang ở hộp thư của %{name} (%{email}). Email bạn gửi từ đây sẽ được gửi dưới tên %{name}.",
+      "team": "Bạn đang ở hộp thư nhóm %{name} (%{email}). Email bạn gửi từ đây sẽ được gửi từ địa chỉ này.",
+      "delegatedOnBehalf": "Bạn đang ở hộp thư của %{name} (%{email}). Email bạn gửi từ đây được gửi thay mặt %{name} và ghi bạn là người gửi."
+    },
+    "sendAs": {
+      "label": "Gửi với tư cách tôi",
+      "of": "Cho phép %{name} gửi với tư cách bạn; khi tắt, thư của họ cho biết được gửi thay mặt bạn",
+      "asOwner": "Bạn gửi với tư cách người này",
+      "onBehalf": "Bạn gửi thay mặt người này",
+      "addAsYou": "Người này có thể gửi email với tư cách bạn.",
+      "addOnBehalf": "Người này chỉ có thể gửi email thay mặt bạn: email của họ ghi họ là người gửi."
+    }
+  },
+  "restrictedDistribution": {
+    "name": "Phân phối hạn chế",
+    "required": "Bắt buộc theo thư gốc",
+    "chipRequired": "Phân phối hạn chế, bắt buộc theo thư gốc",
+    "bannerDescription": "Thư này không thể chuyển tiếp hay in. Thư trả lời cũng được gửi ở chế độ phân phối hạn chế, chỉ tới những người tham gia cuộc hội thoại."
   },
   "newMail": {
     "unknownSender": "Người gửi không xác định",

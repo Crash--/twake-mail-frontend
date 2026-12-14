@@ -1,19 +1,20 @@
 import type { Page } from '@playwright/test'
 
-import { ComposerPage, MailboxPage } from '../pages'
+import { ComposerPage, LoginPage, MailboxPage } from '../pages'
 import { expectNoA11yViolations } from '../support/a11y'
 import { env } from '../support/env'
 import { expect, test } from '../support/fixtures'
 
 /**
- * The Twake Drive picker of the composer (`TDRIVE_ENABLED`), against the fake
- * Drive of the stack (docker/drive-picker.html and docker/nginx/default.conf:
- * token exchange, intent, a picker speaking the cozy-interapp protocol, a
- * file to download). The picker trades the ID token of the session: the app
- * must run in OIDC mode (Dex), with docker/app-env-oidc.js.
+ * The Twake Drive picker of the composer (`TDRIVE_ENABLED`), against the fake Twake Workplace of
+ * the stack (docker/drive-picker.html and docker/nginx/sso.conf: token
+ * exchange, apps with Drive, intent, a picker speaking the cozy-interapp
+ * protocol, a file to download). The app signs in to the Workplace with the ID
+ * token of the session: it must run in OIDC mode (Dex), with
+ * docker/app-env-oidc.js and its WORKPLACE_FQDN_FALLBACK.
  *
  *   E2E_OIDC=1 E2E_APP_ENV=docker/app-env-oidc.js ./scripts/start.sh
- *   npx playwright test tests/drive.spec.ts
+ *   E2E_SUITE=oidc npx playwright test tests/drive.spec.ts
  *
  * The account is Dex's static alice: each spec deletes the draft it made.
  */
@@ -23,24 +24,12 @@ async function appRunsInOidcMode(): Promise<boolean> {
     const config = await (await fetch(`${env.baseUrl}/.env.js`)).text()
     return (
       /AUTH_MODE\s*=\s*'oidc'/.test(config) &&
+      /WORKPLACE_FQDN_FALLBACK\s*=\s*'https:/.test(config) &&
       /TDRIVE_ENABLED\s*=\s*true/.test(config)
     )
   } catch {
     return false
   }
-}
-
-async function signInWithDex(page: Page): Promise<MailboxPage> {
-  await page.goto('/')
-  await page.waitForURL(url => url.pathname.startsWith('/dex/'))
-  await page.getByRole('textbox', { name: /email/i }).fill('alice@example.com')
-  await page.getByRole('textbox', { name: /password/i }).fill('secret')
-  await page.getByRole('button', { name: /login/i }).click()
-  const grant = page.getByRole('button', { name: /grant access/i })
-  if (await grant.isVisible().catch(() => false)) await grant.click()
-  const mailbox = new MailboxPage(page)
-  await mailbox.expectLoaded()
-  return mailbox
 }
 
 async function openDrivePicker(
@@ -51,7 +40,7 @@ async function openDrivePicker(
   await composer.root.getByTestId('composer-drive-button').click()
   const dialog = page.getByRole('dialog', { name: 'Twake Drive' })
   await expect(dialog).toBeVisible()
-  const picker = page.frameLocator('[data-testid="drive-picker-frame"]')
+  const picker = page.frameLocator('[data-testid="drive-picker-frame"] iframe')
   await expect(
     picker.getByRole('button', { name: 'Add as link' })
   ).toBeEnabled()
@@ -68,7 +57,7 @@ async function openDrivePicker(
 /** The options the app sent to the picker (Drive's FilePickerConfig) */
 async function pickerOptions(page: Page): Promise<Record<string, unknown>> {
   const text = await page
-    .frameLocator('[data-testid="drive-picker-frame"]')
+    .frameLocator('[data-testid="drive-picker-frame"] iframe')
     .locator('#options')
     .textContent()
   const parsed: unknown = JSON.parse(text ?? '{}')
@@ -78,23 +67,29 @@ async function pickerOptions(page: Page): Promise<Record<string, unknown>> {
 }
 
 async function deleteDraft(composer: ComposerPage): Promise<void> {
-  await composer.deleteDraftButton.click()
+  if (await composer.deleteDraftButton.isVisible()) {
+    await composer.deleteDraftButton.click()
+  } else {
+    // On a phone, no footer: "Delete draft" is in the More menu
+    const items = await composer.openMoreMenu()
+    await items.filter({ hasText: 'Delete draft' }).click()
+  }
   await expect(composer.root).toBeHidden()
 }
 
 test.describe('DRIVE Twake Drive picker', () => {
   test.beforeAll(async () => {
-    test.skip(
-      !(await appRunsInOidcMode()),
-      'needs the app in OIDC mode with the fake Drive: E2E_OIDC=1 E2E_APP_ENV=docker/app-env-oidc.js ./scripts/start.sh'
-    )
+    expect(
+      await appRunsInOidcMode(),
+      'needs the app in OIDC mode with the fake Workplace: E2E_OIDC=1 E2E_APP_ENV=docker/app-env-oidc.js ./scripts/start.sh'
+    ).toBe(true)
   })
 
   test(
     'DRIVE-01 "Attach from Drive" opens the picker in a named dialog (full screen on phones); "Add as link" inserts a Drive card, the focus back in the message',
     { tag: '@mobile' },
     async ({ page }) => {
-      const mailbox = await signInWithDex(page)
+      const mailbox = await new LoginPage(page).loginWithDex()
       const composer = await openDrivePicker(page, mailbox)
       await expectNoA11yViolations(page)
       // Both actions, as tmail-flutter: the user chooses in Drive
@@ -104,7 +99,7 @@ test.describe('DRIVE Twake Drive picker', () => {
       expect(options).not.toHaveProperty('displayCloseButton')
 
       await page
-        .frameLocator('[data-testid="drive-picker-frame"]')
+        .frameLocator('[data-testid="drive-picker-frame"] iframe')
         .getByRole('button', { name: 'Add as link' })
         .click()
 
@@ -114,7 +109,7 @@ test.describe('DRIVE Twake Drive picker', () => {
       const card = composer.editor.locator('a.tmail-file-link-card')
       await expect(card).toHaveAttribute(
         'href',
-        `http://localhost:${new URL(env.baseUrl).port}/e2e/drive/share/report`
+        `${new URL(env.oidcIssuer).origin}/e2e/drive/share/report`
       )
       await expect(card).toContainText('report.txt')
       // Back in the message, after the card
@@ -126,11 +121,11 @@ test.describe('DRIVE Twake Drive picker', () => {
   test('DRIVE-02 "Add as attachment" downloads the file and attaches it', async ({
     page
   }) => {
-    const mailbox = await signInWithDex(page)
+    const mailbox = await new LoginPage(page).loginWithDex()
     const composer = await openDrivePicker(page, mailbox)
 
     await page
-      .frameLocator('[data-testid="drive-picker-frame"]')
+      .frameLocator('[data-testid="drive-picker-frame"] iframe')
       .getByRole('button', { name: 'Add as attachment' })
       .click()
 
@@ -146,11 +141,11 @@ test.describe('DRIVE Twake Drive picker', () => {
   test('DRIVE-03 The close button of the picker closes it, the message unchanged', async ({
     page
   }) => {
-    const mailbox = await signInWithDex(page)
+    const mailbox = await new LoginPage(page).loginWithDex()
     const composer = await openDrivePicker(page, mailbox)
 
     await page
-      .frameLocator('[data-testid="drive-picker-frame"]')
+      .frameLocator('[data-testid="drive-picker-frame"] iframe')
       .getByRole('button', { name: 'Close Drive' })
       .click()
     await expect(page.getByRole('dialog', { name: 'Twake Drive' })).toBeHidden()
@@ -158,7 +153,9 @@ test.describe('DRIVE Twake Drive picker', () => {
     // With the keyboard: Drive does not handle Escape, but one Shift+Tab out
     // of its first control lands on the dialog, where Escape closes it
     await composer.root.getByTestId('composer-drive-button').click()
-    const picker = page.frameLocator('[data-testid="drive-picker-frame"]')
+    const picker = page.frameLocator(
+      '[data-testid="drive-picker-frame"] iframe'
+    )
     await expect(
       picker.getByRole('button', { name: 'Add as link' })
     ).toBeEnabled()
@@ -181,14 +178,24 @@ test.describe('DRIVE Twake Drive picker', () => {
     await composer.close()
   })
   test(
-    'DRIVE-04 The picker fills a centred dialog at the size it asks for, within the screen (full screen on phones); it can ask for the close button of the dialog',
+    'DRIVE-04 The picker fills a centred dialog at the size it asks for, within the screen (full screen on phones); it says when the dialog may close',
     { tag: '@mobile' },
     async ({ page }) => {
-      const mailbox = await signInWithDex(page)
+      const mailbox = await new LoginPage(page).loginWithDex()
       await openDrivePicker(page, mailbox)
       const dialog = page.getByRole('dialog', { name: 'Twake Drive' })
-      const frame = page.getByTestId('drive-picker-frame')
-      const picker = page.frameLocator('[data-testid="drive-picker-frame"]')
+      // The picker says by a message whether the dialog may close: Escape
+      // waits until the app has it
+      const expectClosable = async (isClosable: boolean): Promise<void> => {
+        await expect(page.getByTestId('drive-picker-dialog')).toHaveAttribute(
+          'data-closable',
+          String(isClosable)
+        )
+      }
+      const frame = page.getByTestId('drive-picker-frame').locator('iframe')
+      const picker = page.frameLocator(
+        '[data-testid="drive-picker-frame"] iframe'
+      )
       const viewport = page.viewportSize()
       if (viewport === null) throw new Error('No viewport')
       const isPhone = viewport.width < 600
@@ -234,21 +241,66 @@ test.describe('DRIVE Twake Drive picker', () => {
         isPhone ? viewport.height : 480
       )
 
-      await picker
-        .getByRole('button', { name: 'Ask for the dialog close button' })
-        .click()
-      const close = dialog.getByRole('button', { name: 'Close', exact: true })
-      await expect(close).toBeVisible()
-      await picker
-        .getByRole('button', { name: 'Hide the dialog close button' })
-        .click()
-      await expect(close).toHaveCount(0)
-      await picker
-        .getByRole('button', { name: 'Ask for the dialog close button' })
-        .click()
-      await close.click()
+      // Drive draws its own cross: allowing to close adds none
+      await picker.getByRole('button', { name: 'Allow closing' }).click()
+      await expect(
+        dialog.getByRole('button', { name: 'Close', exact: true })
+      ).toHaveCount(0)
+      // Busy: Escape, outside the frame, leaves the dialog open
+      await picker.getByRole('button', { name: 'Forbid closing' }).click()
+      await expectClosable(false)
+      await dialog.focus()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeVisible()
+      await picker.getByRole('button', { name: 'Allow closing' }).click()
+      await expectClosable(true)
+      await dialog.focus()
+      await page.keyboard.press('Escape')
       await expect(dialog).toBeHidden()
       await expect(page.getByTestId('composer-drive-button')).toBeFocused()
     }
   )
+
+  test('DRIVE-05 Until the picker is ready, the dialog shows its skeleton, which the picker then replaces in the same box', async ({
+    page
+  }) => {
+    // The picker page waits until the test lets it through
+    let release: () => void = () => undefined
+    const released = new Promise<void>(resolve => {
+      release = resolve
+    })
+    await page.route('**/e2e/drive/picker.html', async route => {
+      await released
+      await route.continue()
+    })
+    const mailbox = await new LoginPage(page).loginWithDex()
+    const composer = await mailbox.compose()
+    await composer.root.getByTestId('composer-drive-button').click()
+
+    const dialog = page.getByRole('dialog', { name: 'Twake Drive' })
+    const box = page.getByTestId('drive-picker-frame')
+    const skeleton = page.getByTestId('drive-picker-skeleton')
+    await expect(skeleton).toBeVisible()
+    await expect(box).toHaveAttribute('aria-busy', 'true')
+    await expect(
+      dialog.getByRole('status').filter({ hasText: 'Opening Twake Drive' })
+    ).toBeAttached()
+    const loadingBox = await box.boundingBox()
+    await expectNoA11yViolations(page)
+
+    release()
+    const picker = page.frameLocator(
+      '[data-testid="drive-picker-frame"] iframe'
+    )
+    await expect(
+      picker.getByRole('button', { name: 'Add as link' })
+    ).toBeEnabled()
+    await expect(skeleton).toHaveCount(0)
+    await expect(box).toHaveAttribute('aria-busy', 'false')
+    // No jump: the picker takes the box of the skeleton
+    expect(await box.boundingBox()).toEqual(loadingBox)
+    await picker.getByRole('button', { name: 'Close Drive' }).click()
+    await expect(dialog).toBeHidden()
+    await deleteDraft(composer)
+  })
 })

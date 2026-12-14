@@ -2,7 +2,7 @@ import type {
   CalendarEvent,
   CalendarEventAttendanceStatus,
   CalendarEventParticipant
-} from 'jmap-client-ts/linagora'
+} from '@linagora/jmap-client-ts/linagora'
 
 import type { IsSelf } from '@common/features/composer/replyRecipients'
 
@@ -323,11 +323,25 @@ export function videoConferenceLinks(event: CalendarEvent): string[] {
   return [...new Set(links)]
 }
 
-const VIDEO_CONFERENCE_SECTION = /-_-_-_-_-_-_-_-[\s\S]*?-_-_-_-_-_-_-_-/g
+const VIDEO_CONFERENCE_SECTION =
+  /-_-_-_-_-_-_-_-[\s\S]*?-_-_-_-_-_-_-_-|-::~:~::~(?::~){0,200}::~:~::-[\s\S]*?-::~:~::~(?::~){0,200}::~:~::-/g
+
+/** `Join online meeting<https://…>` (Outlook, Teams): a URL, not a tag */
+const BRACKETED_URL = /<((?:https?|mailto):[^\s<>]*)>/gi
+
+/**
+ * Whether a text holds a tag, as `/<[a-z][^>]*>/i` tells, in a linear time
+ * (ReDoS): the first `<letter` is followed by a `>` when any is
+ */
+function hasMarkup(text: string): boolean {
+  const start = text.search(/<[a-z]/i)
+  return start !== -1 && text.includes('>', start + 2)
+}
 
 /**
  * The description as text: without the video conference section Twake
- * Calendar and Google add between `-_-_-_-…` markers, nor any HTML markup
+ * Calendar and Google add between `-_-_-_-…` markers, or the `-::~:~…::-`
+ * ones of Google and older Twake Calendar versions, nor any HTML markup
  * (read as text, never rendered), its blank lines squeezed.
  */
 export function descriptionText(
@@ -337,17 +351,23 @@ export function descriptionText(
     VIDEO_CONFERENCE_SECTION,
     ''
   )
-  const text = /<[a-z][^>]*>/i.test(withoutSection)
+  const text = hasMarkup(withoutSection.replace(BRACKETED_URL, ''))
     ? new DOMParser().parseFromString(
-        withoutSection.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n'),
+        withoutSection
+          .replace(BRACKETED_URL, '&lt;$1&gt;')
+          .replace(/<br\s*\/?>/gi, '\n')
+          .replace(/<\/p>/gi, '\n'),
         'text/html'
       ).body.textContent
     : withoutSection
-  return text
-    .replace(/\r\n?/g, '\n')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  return (
+    text
+      .replace(/\r\n?/g, '\n')
+      // (?<!…): a run is tried from its first character only (ReDoS)
+      .replace(/(?<![ \t])[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  )
 }
 
 /**

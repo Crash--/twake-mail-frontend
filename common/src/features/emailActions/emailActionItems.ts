@@ -1,4 +1,19 @@
-import { type IconProps } from '@linagora/twake-icons'
+import {
+  type IconProps,
+  Archive,
+  Download,
+  Email,
+  EmailNotification,
+  EmailOpen,
+  Printer,
+  Spam,
+  Star,
+  StarOutline,
+  Tag,
+  Trash,
+  Filter,
+  Moveto
+} from '@linagora/twake-icons'
 
 import {
   DRAFT,
@@ -12,22 +27,8 @@ import {
   findTemplatesMailboxId,
   isPersonalMailbox
 } from '@common/features/mailbox/mailboxTree'
-import {
-  Archive,
-  Download,
-  Email,
-  EmailNotification,
-  EmailOpen,
-  MoveEmail,
-  NotSpam,
-  Pen,
-  Printer,
-  Spam,
-  Star,
-  StarOutline,
-  Tag,
-  Trash
-} from '@/ds/FlutterIcons/FlutterIcons'
+import { NotSpam } from '@/ds/FlutterIcons/FlutterIcons'
+import { EditOutlineIcon } from '@/ds/ListIcons/ListIcons'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
 import type { TranslationKey } from '@common/i18n/useI18n'
 
@@ -48,6 +49,7 @@ export type EmailActionId =
   | 'move'
   | 'mark-as-spam'
   | 'label-as'
+  | 'create-rule'
   | 'unsubscribe'
   | 'print'
   | 'download-eml'
@@ -114,7 +116,7 @@ const ITEMS: Record<EmailActionId, Omit<EmailActionItem, 'id'>> = {
   },
   move: {
     label: 'emailActions.menu.moveMessage',
-    icon: MoveEmail,
+    icon: Moveto,
     isDestructive: false,
     group: 2
   },
@@ -129,6 +131,12 @@ const ITEMS: Record<EmailActionId, Omit<EmailActionItem, 'id'>> = {
     icon: Tag,
     isDestructive: false,
     group: 2
+  },
+  'create-rule': {
+    label: 'email.address.createRule',
+    icon: Filter,
+    isDestructive: false,
+    group: 3
   },
   unsubscribe: {
     label: 'unsubscribe.action',
@@ -150,7 +158,7 @@ const ITEMS: Record<EmailActionId, Omit<EmailActionItem, 'id'>> = {
   },
   'edit-as-new': {
     label: 'emailActions.menu.editAsNew',
-    icon: Pen,
+    icon: EditOutlineIcon,
     isDestructive: false,
     group: 3
   }
@@ -162,9 +170,16 @@ const ITEMS: Record<EmailActionId, Omit<EmailActionItem, 'id'>> = {
  * Drafts and Templates nowhere)
  */
 export const SINGLE_EMAIL_ACTIONS: readonly EmailActionId[] = [
+  'create-rule',
   'unsubscribe',
   'print',
   'download-eml',
+  'edit-as-new'
+]
+
+/** What a restricted email does not offer (`docs/restricted-distribution.md`) */
+export const RESTRICTED_ACTIONS: readonly EmailActionId[] = [
+  'print',
   'edit-as-new'
 ]
 
@@ -190,9 +205,16 @@ export function availableEmailActions(
   mailboxes: readonly MailboxSummary[],
   {
     canLabel = false,
-    extras = []
+    extras = [],
+    isRestricted = () => false
   }: {
     canLabel?: boolean
+    /**
+     * Whether an email is in restricted distribution
+     * (`useIsRestrictedEmail`): neither printed nor edited as new, which
+     * would send its content to new recipients
+     */
+    isRestricted?: (email: TargetEmail) => boolean
     /**
      * Actions of `SINGLE_EMAIL_ACTIONS` to add for one email, the caller
      * knowing what it has (Unsubscribe needs a link, Print the body…)
@@ -203,8 +225,9 @@ export function availableEmailActions(
   if (emails.length === 0) return []
   const role = mailbox?.role ?? null
   const isSpam = role === 'junk'
-  // Team mailboxes have neither Archive nor Spam (tmail-flutter)
-  // (out of a folder, in a search, the emails say where they are)
+  // Team mailboxes have neither Archive nor Spam (tmail-flutter), nor the
+  // folders other users share (out of a folder, in a search, the emails say
+  // where they are)
   const isTeam =
     mailbox === null
       ? emails.some(email => findTeamHomeId(mailboxes, email) !== null)
@@ -241,8 +264,13 @@ export function availableEmailActions(
           hasKeyword(email, DRAFT) ||
           (templatesId !== null && templatesId in email.mailboxIds)
       )
+    const isRestrictedEmail = emails.some(email => isRestricted(email))
     for (const id of SINGLE_EMAIL_ACTIONS) {
-      if (extras.includes(id) && !(id === 'edit-as-new' && isEdited)) {
+      if (
+        extras.includes(id) &&
+        !(id === 'edit-as-new' && isEdited) &&
+        !(isRestrictedEmail && RESTRICTED_ACTIONS.includes(id))
+      ) {
         ids.push(id)
       }
     }

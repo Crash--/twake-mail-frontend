@@ -1,5 +1,5 @@
 import { VirtuosoMockContext } from '@linagora/twake-mui'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { useParams } from 'react-router'
@@ -13,6 +13,7 @@ import {
   makeEmail,
   makeFakeJmapServer,
   makeMailbox,
+  makeTeamMailboxes,
   type FakeEmail,
   type FakeJmapServer
 } from '@common/testing/fakeJmapServer'
@@ -20,6 +21,7 @@ import { renderWithProviders } from '@common/testing/renderWithProviders'
 import { listEmailsOneByOne } from '@common/testing/emailsOneByOne'
 
 import { EmailList } from './EmailList'
+import { ListFilterProvider } from './ListFilterProvider'
 import { EMAIL_LIST_PAGE_SIZE } from './queries'
 import { DRAGGED_EMAILS_TYPE } from './useEmailListActions'
 
@@ -115,6 +117,10 @@ function emailSets(server: FakeJmapServer): Record<string, unknown>[] {
   )
 }
 
+// Selecting a whole folder renders two pages and more of rows (30 each) in jsdom: about
+// 3.5 s on an idle machine, past the default 5 s on a loaded one
+jest.setTimeout(15_000)
+
 describe('Acting on emails of the list', () => {
   listEmailsOneByOne()
 
@@ -206,6 +212,83 @@ describe('Acting on emails of the list', () => {
     })
   })
 
+  it('selects only the emails matching the list filter in the whole folder', async () => {
+    const unread = EMAIL_LIST_PAGE_SIZE + 5
+    const read = makeEmails(3).map((email, index) => ({
+      ...email,
+      id: `read${index}`,
+      subject: `Read ${index}`,
+      receivedAt: `2025-01-0${index + 1}T00:00:00Z`,
+      keywords: { $seen: true as const }
+    }))
+    const server = makeServer([...makeEmails(unread), ...read])
+    renderWithProviders(
+      <ListFilterProvider>
+        <ListPage viewportHeight={560} />
+      </ListFilterProvider>,
+      {
+        route: '/mailbox/mailbox-inbox',
+        path: '/mailbox/:mailboxId',
+        withJmapSession: true,
+        jmapServer: server
+      }
+    )
+    await screen.findAllByTestId('email-list-item')
+    await userEvent.click(screen.getByTestId('list-filter-button'))
+    await userEvent.click(await screen.findByTestId('quick-filter-unread'))
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Select all messages of this page'
+      })
+    )
+
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: `Select all ${unread} messages in this folder`
+      })
+    )
+    await userEvent.click(
+      screen.getByTestId('selected-email-action-move-to-trash')
+    )
+
+    await waitFor(() => {
+      expect(
+        server.emails.filter(email => 'mailbox-trash' in email.mailboxIds)
+      ).toHaveLength(unread)
+    })
+    expect(
+      server.emails
+        .filter(email => email.id.startsWith('read'))
+        .map(email => Object.keys(email.mailboxIds))
+    ).toEqual([['mailbox-inbox'], ['mailbox-inbox'], ['mailbox-inbox']])
+  })
+
+  it('focuses the selection toolbar once the page is selected from the toolbar of the list', async () => {
+    await renderList(makeServer())
+    const user = userEvent.setup()
+    screen
+      .getByRole('button', { name: 'Select all messages of this page' })
+      .focus()
+
+    await user.keyboard('{Enter}')
+
+    expect(screen.getByTestId('selection-toolbar-count')).toHaveTextContent(
+      '4 selected'
+    )
+    expect(
+      screen.getByRole('button', { name: 'Clear the selection' })
+    ).toHaveFocus()
+  })
+
+  it('keeps the focus on the row ticked to select it', async () => {
+    await renderList(makeServer())
+    const user = userEvent.setup()
+
+    await user.click(checkbox('Email 1'))
+
+    expect(checkbox('Email 1')).toHaveFocus()
+  })
+
   it('focuses the list once the selection is cleared from the toolbar', async () => {
     await renderList(makeServer())
     const user = userEvent.setup()
@@ -233,8 +316,8 @@ describe('Acting on emails of the list', () => {
         .map(item => item.textContent)
     ).toEqual([
       'Reply',
-      'Reply all',
       'Forward',
+      'Reply all',
       'Move to trash',
       'Archive message',
       'Mark as read',
@@ -285,6 +368,96 @@ describe('Acting on emails of the list', () => {
     expect(await screen.findByTestId('toast')).toHaveTextContent(
       'Moved to Work'
     )
+  })
+
+  it('focuses the row taking the place of the one moved to the Trash from its button', async () => {
+    await renderList(makeServer())
+    const user = userEvent.setup()
+    act(() => {
+      within(row('Email 1'))
+        .getByRole('button', { name: 'Move to trash' })
+        .focus()
+    })
+
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(within(row('Email 2')).getByRole('link')).toHaveFocus()
+    })
+  })
+
+  it('focuses the previous row when the last one leaves from its button', async () => {
+    await renderList(makeServer())
+    await userEvent.click(
+      within(row('Email 3')).getByRole('button', { name: 'Move to trash' })
+    )
+
+    await waitFor(() => {
+      expect(within(row('Email 2')).getByRole('link')).toHaveFocus()
+    })
+  })
+
+  it('focuses the row taking the place of the one moved from its button', async () => {
+    const server = makeServer()
+    await renderList(server)
+
+    await userEvent.click(
+      within(row('Email 1')).getByRole('button', { name: 'Move message' })
+    )
+    await screen.findByRole('dialog', { name: 'Move To' })
+    await userEvent.keyboard('wor{Enter}')
+
+    await waitFor(() => {
+      expect(
+        server.emails.find(email => email.id === 'e1')?.mailboxIds
+      ).toEqual({ work: true })
+    })
+    await waitFor(() => {
+      expect(within(row('Email 2')).getByRole('link')).toHaveFocus()
+    })
+  })
+
+  it('offers neither the Outbox nor Drafts as a destination', async () => {
+    const server = makeFakeJmapServer({
+      mailboxes: [
+        ...makeDefaultMailboxes(),
+        makeMailbox({ id: 'mailbox-outbox', name: 'Outbox', role: 'outbox' })
+      ],
+      emails: makeEmails(1)
+    })
+    await renderList(server)
+
+    await userEvent.click(
+      within(row('Email 0')).getByRole('button', { name: 'Message actions' })
+    )
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'Move message' })
+    )
+    const picker = await screen.findByRole('dialog', { name: 'Move To' })
+
+    expect(within(picker).getByRole('option', { name: 'Sent' })).toBeVisible()
+    expect(within(picker).queryByRole('option', { name: 'Outbox' })).toBe(null)
+    expect(within(picker).queryByRole('option', { name: 'Drafts' })).toBe(null)
+  })
+
+  it('offers not the root of a team mailbox, a container, as a destination', async () => {
+    const server = makeFakeJmapServer({
+      mailboxes: [...makeDefaultMailboxes(), ...makeTeamMailboxes()],
+      emails: makeEmails(1)
+    })
+    await renderList(server)
+
+    await userEvent.click(
+      within(row('Email 0')).getByRole('button', { name: 'Message actions' })
+    )
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'Move message' })
+    )
+    const picker = await screen.findByRole('dialog', { name: 'Move To' })
+
+    expect(
+      within(picker).getByRole('option', { name: /^team\b/ })
+    ).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('deletes forever from the Trash after a confirmation', async () => {
@@ -345,6 +518,29 @@ describe('Acting on emails of the list', () => {
     })
   })
 
+  it('refuses the emails dropped on the Outbox or Drafts', async () => {
+    const server = makeFakeJmapServer({
+      mailboxes: [
+        ...makeDefaultMailboxes(),
+        makeMailbox({ id: 'mailbox-outbox', name: 'Outbox', role: 'outbox' })
+      ],
+      emails: makeEmails(1)
+    })
+    await renderList(server)
+    const dataTransfer = { types: [DRAGGED_EMAILS_TYPE] }
+
+    for (const name of ['Outbox', 'Drafts']) {
+      fireEvent.dragEnter(within(folder(name)).getByRole('link'), {
+        dataTransfer
+      })
+      expect(folder(name).querySelector('[data-drop-over]')).toBe(null)
+    }
+    fireEvent.dragEnter(within(folder('Sent')).getByRole('link'), {
+      dataTransfer
+    })
+    expect(folder('Sent').querySelector('[data-drop-over]')).not.toBe(null)
+  })
+
   it('acts on every email of a conversation from its menu and the selection', async () => {
     window.localStorage.setItem('twake-mail.preferences.thread', 'true')
     const server = makeServer([
@@ -378,12 +574,13 @@ describe('Acting on emails of the list', () => {
         (await screen.findAllByRole('menuitem'))
           .slice(0, 3)
           .map(item => item.textContent)
-      ).toEqual(['Reply', 'Reply all', 'Forward'])
+      ).toEqual(['Reply', 'Forward', 'Reply all'])
       await userEvent.click(
         await screen.findByRole('menuitem', { name: 'Archive message' })
       )
 
-      // tmail-flutter ADR 0068: a thread action reaches all its emails
+      // tmail-flutter ADR 0068: a thread action reaches all its emails of
+      // the folder; the one the user sent stays in Sent
       await waitFor(() => {
         expect(
           server.emails
@@ -391,7 +588,7 @@ describe('Acting on emails of the list', () => {
             .map(email => email.mailboxIds)
         ).toEqual([
           { 'mailbox-archive': true },
-          { 'mailbox-archive': true },
+          { 'mailbox-sent': true },
           { 'mailbox-archive': true }
         ])
       })
@@ -412,4 +609,50 @@ describe('Acting on emails of the list', () => {
       window.localStorage.clear()
     }
   })
+
+  it.each([
+    ['Trash', 'mailbox-trash', {}],
+    ['Spam', 'mailbox-spam', {}],
+    ['Drafts', 'mailbox-drafts', { $draft: true as const }]
+  ])(
+    'deletes forever only the emails in %s of a conversation shown there',
+    async (_folder, mailboxId, keywords) => {
+      window.localStorage.setItem('twake-mail.preferences.thread', 'true')
+      const server = makeServer([
+        makeEmail({
+          id: 'deleted',
+          threadId: 'plan',
+          subject: 'Plan',
+          mailboxIds: { [mailboxId]: true },
+          keywords,
+          receivedAt: '2026-01-01T08:00:00Z'
+        }),
+        makeEmail({
+          id: 'reply',
+          threadId: 'plan',
+          subject: 'Re: Plan',
+          receivedAt: '2026-01-02T08:00:00Z'
+        })
+      ])
+      try {
+        await renderList(server, mailboxId)
+
+        fireEvent.contextMenu(row('Plan'), { clientX: 120, clientY: 80 })
+        await userEvent.click(
+          await screen.findByRole('menuitem', { name: 'Delete permanently' })
+        )
+        await userEvent.click(
+          within(await screen.findByRole('dialog')).getByRole('button', {
+            name: 'Delete'
+          })
+        )
+
+        await waitFor(() => {
+          expect(server.emails.map(email => email.id)).toEqual(['reply'])
+        })
+      } finally {
+        window.localStorage.clear()
+      }
+    }
+  )
 })

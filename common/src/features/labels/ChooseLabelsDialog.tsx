@@ -1,4 +1,4 @@
-import { Icon } from '@linagora/twake-icons'
+import { Icon, Label as LabelGlyph, Plus } from '@linagora/twake-icons'
 import {
   Box,
   Button,
@@ -13,18 +13,19 @@ import {
   ListItem,
   Typography
 } from '@linagora/twake-mui'
-import type { Label } from 'jmap-client-ts/linagora'
+import type { Label } from '@linagora/jmap-client-ts/linagora'
 import { useId, useState, type ReactElement } from 'react'
 
-import { Label as LabelGlyph, Plus } from '@/ds/FlutterIcons/FlutterIcons'
 import { SecondaryText } from '@/ds/SecondaryText/SecondaryText'
 import type { TargetEmail } from '@common/features/emailActions/planEmailChanges'
 import { LoadingListSkeleton } from '@common/features/loading/LoadingListSkeleton'
 import { useI18n } from '@common/i18n/useI18n'
 
+import { labelDisplayName } from './labelDisplayName'
 import { LabelDialog } from './LabelDialog'
 import { LabelIcon } from './LabelIcon'
 import { useLabels } from './queries'
+import { isRestrictedDistributionLabel } from './restrictedDistribution'
 
 export interface LabelChoice {
   added: Label[]
@@ -54,6 +55,9 @@ export function ChooseLabelsDialog({
   const { t } = useI18n()
   const query = useLabels()
   const labels = query.data?.list ?? []
+  // Restricted distribution is the server's to put: never added nor taken
+  // off by hand (kept as it is on the emails)
+  const choices = labels.filter(label => !isRestrictedDistributionLabel(label))
   const titleId = useId()
   const subtitleId = useId()
   const [checked, setChecked] = useState<ReadonlySet<string> | null>(null)
@@ -79,8 +83,8 @@ export function ChooseLabelsDialog({
   const createButton = (
     <Button
       // Inherited, the grey of `Empty` lacks contrast
-      variant={labels.length === 0 ? 'contained' : 'text'}
-      color={labels.length === 0 ? 'primary' : 'inherit'}
+      variant={choices.length === 0 ? 'contained' : 'text'}
+      color={choices.length === 0 ? 'primary' : 'inherit'}
       startIcon={<Icon icon={Plus} />}
       onClick={() => {
         setIsCreating(true)
@@ -108,7 +112,7 @@ export function ChooseLabelsDialog({
           </SecondaryText>
           {query.isPending ? (
             <LoadingListSkeleton count={3} />
-          ) : labels.length === 0 ? (
+          ) : choices.length === 0 ? (
             <Empty
               icon={LabelGlyph}
               // The title of `Empty` lacks contrast (docs/twake-mui-gaps.md)
@@ -131,7 +135,7 @@ export function ChooseLabelsDialog({
           ) : (
             <>
               <List data-testid="choose-label-list">
-                {labels.map(label => (
+                {choices.map(label => (
                   <ListItem
                     key={label.id}
                     disablePadding
@@ -150,7 +154,9 @@ export function ChooseLabelsDialog({
                       label={
                         <Box className="u-flex u-flex-items-center">
                           <LabelIcon color={label.color} />
-                          <span className="u-ml-half">{label.displayName}</span>
+                          <span className="u-ml-half">
+                            {labelDisplayName(label, t)}
+                          </span>
                         </Box>
                       }
                     />

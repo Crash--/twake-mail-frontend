@@ -1,3 +1,9 @@
+import { SESSION_REQUEST_TIMEOUT_MS } from '@common/features/auth/basicSessionSharing'
+import {
+  parseAllowedLanguages,
+  type SupportedLanguage
+} from '@common/i18n/languages'
+
 export type AuthMode = 'oidc' | 'basic'
 
 export interface OidcConfig {
@@ -17,8 +23,9 @@ export interface IssuerDiscovery {
   /** `SERVER_URL`, without trailing slash: WebFinger is asked there */
   serverUrl: string
   /**
-   * Sign in with the Basic form when no SSO is found, as tmail-flutter does.
-   * Off when `AUTH_MODE=oidc` is explicit: the SSO is then required.
+   * Sign in with the Basic form when the server says it has no SSO, as
+   * tmail-flutter does. Off when `AUTH_MODE=oidc` is explicit: the SSO is
+   * then required.
    */
   fallbackToBasic: boolean
 }
@@ -56,6 +63,11 @@ export interface AppConfig {
   ecosystemUrl: string
   debug: boolean
   defaultLanguage: string | null
+  /**
+   * The languages offered, in the order of the picker (tmail-flutter
+   * `ALLOWED_LANGUAGES`); every supported language when unset
+   */
+  allowedLanguages: readonly SupportedLanguage[]
   calendarSpaUrl: string | null
   chatSpaUrl: string | null
   workplaceFqdnFallback: string | null
@@ -72,16 +84,46 @@ export interface AppConfig {
    */
   workplaceEmbedding: boolean
   /**
-   * The Twake Drive picker of the composer: the URI template of the Drive
-   * (cozy-stack) of the user, null when `TDRIVE_ENABLED` is off
+   * The Twake Drive picker of the composer (`TDRIVE_ENABLED`), offered on
+   * the Workplace of the user when Drive is installed there
    */
-  tdriveIntentUrl: string | null
+  tdriveEnabled: boolean
   /**
-   * The URI template of the cozy-stack of the user, for the intent services
-   * of the `/intents` page: `TDRIVE_INTENT_URL`, read even when
-   * `TDRIVE_ENABLED` is off, `https://{workplaceFqdn}` by default
+   * "Save to my Drive" on the attachments of an email
+   * (`SAVE_TO_DRIVE_ENABLED`), with the Drive of `tdriveEnabled`
    */
-  cozyStackUrl: string
+  saveToDriveEnabled: boolean
+  /**
+   * "See in Drive" on a saved attachment opens the Drive viewer in Mail
+   * (`DRIVE_VIEWER_ENABLED`, the OPEN intent of Drive) instead of a tab
+   */
+  driveViewerEnabled: boolean
+  /**
+   * Off the Workplace, the apps grid lists the apps of
+   * `app_dashboard.json` (`APP_GRID_AVAILABLE=supported`, as tmail-flutter web)
+   */
+  appGridAvailable: boolean
+  /**
+   * Reads `/version.json` and offers a reload when it names another build
+   * than the bundle's (`NEW_VERSION_CHECK_ENABLED`)
+   */
+  newVersionCheckEnabled: boolean
+  /**
+   * Where users read every change, linked under the release notes of the
+   * new version dialog (`RELEASE_NOTES_URL`); no link when null
+   */
+  releaseNotesUrl: string | null
+  /**
+   * The privacy notice of the deployment (`PRIVACY_NOTICE_URL`), linked
+   * next to the AI features that send emails to an AI service; no link
+   * when null
+   */
+  privacyNoticeUrl: string | null
+  /**
+   * In Basic mode, how long a new tab waits for a signed-in tab to share its
+   * session before showing the login form (`BASIC_SESSION_SHARING_TIMEOUT_MS`)
+   */
+  basicSessionSharingTimeoutMs: number
   appVersion: string
 }
 
@@ -95,7 +137,9 @@ export type FlutterConfigKey =
   | 'WEB_OIDC_CLIENT_ID'
   | 'OIDC_SCOPES'
   | 'FORWARD_WARNING_MESSAGE'
+  | 'ALLOWED_LANGUAGES'
   | 'COZY_INTEGRATION'
+  | 'APP_GRID_AVAILABLE'
   | 'SENTRY_ENABLED'
   | 'SENTRY_DSN'
   | 'SENTRY_ENVIRONMENT'
@@ -119,7 +163,12 @@ export type RuntimeConfigKey =
   | 'WORKPLACE_EMBEDDING'
   | 'SENTRY_FEEDBACK_ENABLED'
   | 'TDRIVE_ENABLED'
-  | 'TDRIVE_INTENT_URL'
+  | 'SAVE_TO_DRIVE_ENABLED'
+  | 'DRIVE_VIEWER_ENABLED'
+  | 'NEW_VERSION_CHECK_ENABLED'
+  | 'RELEASE_NOTES_URL'
+  | 'PRIVACY_NOTICE_URL'
+  | 'BASIC_SESSION_SHARING_TIMEOUT_MS'
   | 'APP_VERSION'
 
 /**
@@ -149,9 +198,6 @@ const JMAP_SESSION_WELL_KNOWN_PATH = '/.well-known/jmap'
 /** The Linagora ecosystem document of a server, next to its JMAP session */
 const ECOSYSTEM_WELL_KNOWN_PATH = '/.well-known/linagora-ecosystem'
 
-/** The instance of the user is its Workplace host */
-const DEFAULT_COZY_STACK_URL = 'https://{workplaceFqdn}'
-
 function normalizeString(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const trimmed = value.trim()
@@ -167,6 +213,45 @@ function isAbsoluteHttpUrl(value: string): boolean {
   }
 }
 
+/** An http(s) URL only: it ends up in the href of a link */
+function resolveLinkUrl(
+  source: RuntimeConfigSource,
+  key: 'RELEASE_NOTES_URL' | 'PRIVACY_NOTICE_URL',
+  warn: DeprecationWarner
+): string | null {
+  const url = normalizeString(source[key])
+  if (url === null || isAbsoluteHttpUrl(url)) return url
+  warn(`${key} must be an absolute http(s) URL, no link is shown`)
+  return null
+}
+
+/** The longest wait that still makes sense before the login form */
+const MAX_SESSION_SHARING_TIMEOUT_MS = 10_000
+
+/** A whole number of milliseconds, else the default with a warning */
+function resolveSessionSharingTimeout(
+  source: RuntimeConfigSource,
+  warn: DeprecationWarner
+): number {
+  const raw = source.BASIC_SESSION_SHARING_TIMEOUT_MS
+  if (raw === undefined || raw === null || raw === '') {
+    return SESSION_REQUEST_TIMEOUT_MS
+  }
+  const value = typeof raw === 'string' ? Number(raw.trim()) : raw
+  if (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= MAX_SESSION_SHARING_TIMEOUT_MS
+  ) {
+    return value
+  }
+  warn(
+    `BASIC_SESSION_SHARING_TIMEOUT_MS must be a whole number of milliseconds from 0 to ${MAX_SESSION_SHARING_TIMEOUT_MS}, ${SESSION_REQUEST_TIMEOUT_MS} is used`
+  )
+  return SESSION_REQUEST_TIMEOUT_MS
+}
+
 function toAuthMode(value: unknown): AuthMode | null {
   const raw = normalizeString(value) ?? 'oidc'
   return (AUTH_MODES as readonly string[]).includes(raw)
@@ -179,7 +264,8 @@ function toBoolean(value: unknown): boolean {
 }
 
 function removeTrailingSlashes(value: string): string {
-  return value.replace(/\/+$/, '')
+  // (?<!…): a run is tried from its first character only (ReDoS)
+  return value.replace(/(?<!\/)\/+$/, '')
 }
 
 /**
@@ -401,6 +487,9 @@ export function resolveConfig(
           : `${removeTrailingSlashes(serverUrl)}${ECOSYSTEM_WELL_KNOWN_PATH}`,
       debug: toBoolean(source.DEBUG),
       defaultLanguage: normalizeString(source.LANG),
+      allowedLanguages: parseAllowedLanguages(
+        normalizeString(source.ALLOWED_LANGUAGES)
+      ),
       calendarSpaUrl: normalizeString(source.CALENDAR_SPA_URL),
       chatSpaUrl: normalizeString(source.CHAT_SPA_URL),
       workplaceFqdnFallback: normalizeString(source.WORKPLACE_FQDN_FALLBACK),
@@ -408,11 +497,14 @@ export function resolveConfig(
       workplaceEmbedding:
         toBoolean(source.WORKPLACE_EMBEDDING) ||
         toBoolean(source.COZY_INTEGRATION),
-      tdriveIntentUrl: toBoolean(source.TDRIVE_ENABLED)
-        ? normalizeString(source.TDRIVE_INTENT_URL)
-        : null,
-      cozyStackUrl:
-        normalizeString(source.TDRIVE_INTENT_URL) ?? DEFAULT_COZY_STACK_URL,
+      tdriveEnabled: toBoolean(source.TDRIVE_ENABLED),
+      saveToDriveEnabled: toBoolean(source.SAVE_TO_DRIVE_ENABLED),
+      driveViewerEnabled: toBoolean(source.DRIVE_VIEWER_ENABLED),
+      appGridAvailable: source.APP_GRID_AVAILABLE === 'supported',
+      newVersionCheckEnabled: toBoolean(source.NEW_VERSION_CHECK_ENABLED),
+      releaseNotesUrl: resolveLinkUrl(source, 'RELEASE_NOTES_URL', warn),
+      privacyNoticeUrl: resolveLinkUrl(source, 'PRIVACY_NOTICE_URL', warn),
+      basicSessionSharingTimeoutMs: resolveSessionSharingTimeout(source, warn),
       appVersion: normalizeString(source.APP_VERSION) ?? 'dev'
     }
   }

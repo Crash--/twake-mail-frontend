@@ -1,10 +1,125 @@
 import {
+  elapsedMs,
+  randomTexts,
+  STRESS_TIME_LIMIT_MS
+} from '@common/testing/redos'
+
+import {
   formatRecipient,
   hasRecipient,
   isValidEmail,
   mergeRecipients,
-  parseRecipients
+  parseRecipients,
+  uniqueByAddress,
+  withTypedAddressFirst
 } from './recipients'
+
+describe('withTypedAddressFirst', () => {
+  const typed = (email: string): { id: string } => ({ id: email })
+
+  it('lists a complete address missing from the suggestions first', () => {
+    expect(
+      withTypedAddressFirst(
+        [{ id: 'smtp-newcomer@example.com' }],
+        ' newcomer@example.com ',
+        typed
+      )
+    ).toEqual([
+      { id: 'newcomer@example.com' },
+      { id: 'smtp-newcomer@example.com' }
+    ])
+  })
+
+  it('moves the suggestion of the typed address first, whatever its case', () => {
+    const match = { id: 'Newcomer@example.com', label: 'Newcomer' }
+    expect(
+      withTypedAddressFirst(
+        [{ id: 'smtp-newcomer@example.com', label: 'Smtp' }, match],
+        'newcomer@EXAMPLE.com',
+        email => ({ id: email, label: email })
+      )
+    ).toEqual([match, { id: 'smtp-newcomer@example.com', label: 'Smtp' }])
+  })
+
+  it.each([
+    ['an incomplete address', [{ id: 'newcomer@example.com' }], 'newcomer'],
+    ['no suggestions', [], 'newcomer@example.com']
+  ])('keeps the suggestions as they are with %s', (_, suggestions, text) => {
+    expect(withTypedAddressFirst(suggestions, text, typed)).toEqual(suggestions)
+  })
+
+  it('leaves out the excluded addresses, whatever their case', () => {
+    expect(
+      withTypedAddressFirst(
+        [{ id: 'Bob@example.com' }, { id: 'bob-guests@example.com' }],
+        'bob',
+        typed,
+        email => email.toLowerCase() === 'bob@example.com'
+      )
+    ).toEqual([{ id: 'bob-guests@example.com' }])
+  })
+
+  it('lists nothing when the typed complete address is excluded (#1229)', () => {
+    expect(
+      withTypedAddressFirst(
+        [{ id: 'bob-guests@example.com' }],
+        'BOB@example.com',
+        typed,
+        email => email.toLowerCase() === 'bob@example.com'
+      )
+    ).toEqual([])
+  })
+
+  it('keeps the typed complete address first when only other addresses are excluded', () => {
+    expect(
+      withTypedAddressFirst(
+        [{ id: 'bob@example.com' }, { id: 'bob-guests@example.com' }],
+        'bob-qa@example.com',
+        typed,
+        email => email === 'bob@example.com'
+      )
+    ).toEqual([{ id: 'bob-qa@example.com' }, { id: 'bob-guests@example.com' }])
+  })
+
+  it.each([
+    ['an incomplete address', 'alice'],
+    ['a complete address', 'alice@example.com']
+  ])(
+    'lists an address returned twice once, whatever its case, with %s',
+    (_, text) => {
+      const first = { id: 'alice@example.com', label: 'Alice' }
+      expect(
+        withTypedAddressFirst(
+          [
+            first,
+            { id: 'Alice@Example.com', label: 'Alice again' },
+            { id: 'alice@example.com', label: 'Alice once more' }
+          ],
+          text,
+          email => ({ id: email, label: email })
+        )
+      ).toEqual([first])
+    }
+  )
+})
+
+describe('uniqueByAddress', () => {
+  it('keeps the first item of each address, whatever its case, in order', () => {
+    expect(
+      uniqueByAddress(
+        [
+          { emailAddress: 'bob@example.com', name: 'Bob' },
+          { emailAddress: 'alice@example.com', name: 'Alice' },
+          { emailAddress: 'BOB@example.com', name: 'Bob again' }
+        ],
+        contact => contact.emailAddress
+      )
+    ).toEqual([
+      { emailAddress: 'bob@example.com', name: 'Bob' },
+      { emailAddress: 'alice@example.com', name: 'Alice' }
+    ])
+  })
+})
 
 describe('parseRecipients', () => {
   it.each([
@@ -53,7 +168,9 @@ describe('isValidEmail', () => {
   it.each([
     ['alice@example.com', true],
     ['alice.martin+news@mail.example.co.uk', true],
-    ['alice@localhost', false],
+    ['alice@localhost', true],
+    ['bob@intranet', true],
+    ['alice@-localhost', false],
     ['alice', false],
     ['alice@', false],
     ['@example.com', false],
@@ -107,5 +224,79 @@ describe('hasRecipient', () => {
         'Alice@Example.com'
       )
     ).toBe(true)
+  })
+})
+
+describe('parseRecipients against ReDoS', () => {
+  // The pattern parseRecipients used to run, cubic on a failing text
+  const ORIGINAL_TOKEN =
+    /(?:"([^"]*)"\s*|'([^']*)'\s*|([^,;<>"'@\n\r\t]*?)\s*)<([^<>]*)>|([^\s,;<>]+)/g
+
+  function originalParseRecipients(
+    text: string
+  ): { name: string | null; email: string }[] {
+    const clean = (email: string): string =>
+      email.trim().replace(/^mailto:/i, '')
+    const recipients: { name: string | null; email: string }[] = []
+    for (const match of text.matchAll(ORIGINAL_TOKEN)) {
+      const [, doubleQuoted, singleQuoted, unquoted, bracketed, bare] = match
+      if (bracketed !== undefined) {
+        const email = clean(bracketed)
+        const name = (doubleQuoted ?? singleQuoted ?? unquoted ?? '').trim()
+        if (email !== '') recipients.push({ name: name || null, email })
+      } else if (bare !== undefined) {
+        const email = clean(bare)
+        if (email !== '') recipients.push({ name: null, email })
+      }
+    }
+    return recipients
+  }
+
+  it('reads every text as the original pattern did', () => {
+    const texts = randomTexts(
+      [
+        '"',
+        "'",
+        '<',
+        '>',
+        ',',
+        ';',
+        '@',
+        ' ',
+        '\t',
+        '\n',
+        '\r',
+        '\v',
+        ' ',
+        'a',
+        'b.c',
+        'x@y.z',
+        'mailto:'
+      ],
+      { count: 5000 }
+    )
+    for (const text of texts) {
+      expect([text, parseRecipients(text)]).toEqual([
+        text,
+        originalParseRecipients(text)
+      ])
+    }
+  })
+
+  it.each([
+    ['spaces', ' '.repeat(50_000) + 'x'],
+    ['vertical tabs before a quote', '\v'.repeat(50_000) + '\'<>"<>'],
+    ['tabs', '\t'.repeat(50_000) + 'x'],
+    ['spaces and tabs', ' \t'.repeat(25_000) + 'x'],
+    ['words', 'a '.repeat(25_000) + '\n'],
+    ['words before an unclosed bracket', 'a '.repeat(25_000) + '<x'],
+    ['quotes', '"'.repeat(50_000)],
+    ['brackets', '<'.repeat(50_000)],
+    ['an unclosed bracket', '<' + 'a'.repeat(50_000)],
+    ['named addresses', 'Name <a@b.c>, '.repeat(5000)]
+  ])('reads %s in a linear time', (_, text) => {
+    expect(elapsedMs(() => parseRecipients(text))).toBeLessThan(
+      STRESS_TIME_LIMIT_MS
+    )
   })
 })

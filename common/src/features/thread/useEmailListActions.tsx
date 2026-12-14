@@ -22,12 +22,14 @@ import {
 } from '@common/features/emailActions/useRemoveEmails'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
 import { EmptyFolderBanner } from '@common/features/mailboxActions/EmptyFolderBanner'
+import { useTeamMailboxEmbed } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
 import { useI18n } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
 import { isEmailRow } from './EmailCell'
 import { EmailListToolbar } from './EmailListToolbar'
+import { listFilterCondition, type ListFilter } from './listFilter'
 import type { EmailListItemData } from './queries'
 import { SpamReportBanner } from './SpamReportBanner'
 import type { EmailSelection } from './useEmailSelection'
@@ -93,26 +95,33 @@ export function useEmailListActions({
   selection,
   mailbox,
   mailboxId,
+  filter,
   total,
   expandTargets = rows => [...rows],
-  onFocusList
+  onFocusList,
+  keepFocusAfterRow
 }: {
   emails: readonly EmailListItemData[]
   selection: EmailSelection
   /** The folder shown, null for search results */
   mailbox: MailboxSummary | null
   mailboxId: string | null
+  /** The filter of the list: selecting the whole folder keeps to it */
+  filter: ListFilter
   total: number | null
   /** The emails rows act on: all the emails of a conversation */
   expandTargets?: (rows: readonly EmailListItemData[]) => TargetEmail[]
   /** Gives the focus back to the list once the selection went */
   onFocusList: () => void
+  /** Keeps the focus in the list while a row acted on leaves it */
+  keepFocusAfterRow: (emailId: string, action: Promise<boolean>) => void
 }): EmailListActions {
   const { t } = useI18n()
   const client = useJmapClient()
   const { accountId, extraCapabilities } = useJmapSession()
   const removeEmails = useRemoveEmails()
   const runEmailAction = useRunEmailAction()
+  const isFramed = useTeamMailboxEmbed() !== null
   const [menu, setMenu] = useState<{
     anchor: EmailActionsMenuAnchor
     emails: readonly TargetEmail[]
@@ -152,12 +161,14 @@ export function useEmailListActions({
       return selectedTargets
     }
     return fetchMailboxEmails(client, accountId, mailboxId, {
-      extraCapabilities
+      extraCapabilities,
+      filter: listFilterCondition(filter)
     })
   }, [
     selection.isAllInFolder,
     selectedTargets,
     mailboxId,
+    filter,
     client,
     accountId,
     extraCapabilities
@@ -168,24 +179,40 @@ export function useEmailListActions({
     onFocusList()
   }, [selection, onFocusList])
 
+  /**
+   * Runs the action of a row button: on the selection the row is in, the
+   * focus then goes back to the list; on the row alone, to the row taking
+   * its place
+   */
+  const actOnRow = useCallback(
+    (
+      email: EmailListItemData,
+      act: (targets: readonly TargetEmail[]) => Promise<boolean>
+    ): void => {
+      const action = act(targetsOf(email))
+      if (selection.isSelected(email.id) && selection.selected.length > 1) {
+        void action.then(done => {
+          if (done) handleDone()
+        })
+      } else {
+        keepFocusAfterRow(email.id, action)
+      }
+    },
+    [targetsOf, selection, handleDone, keepFocusAfterRow]
+  )
+
   const onRemove = useCallback(
     (email: EmailListItemData): void => {
-      const targets = targetsOf(email)
-      void removeEmails(targets, mailboxId).then(done => {
-        if (done && targets.length > 1) handleDone()
-      })
+      actOnRow(email, targets => removeEmails(targets, mailboxId))
     },
-    [targetsOf, removeEmails, mailboxId, handleDone]
+    [actOnRow, removeEmails, mailboxId]
   )
 
   const onMove = useCallback(
     (email: EmailListItemData): void => {
-      const targets = targetsOf(email)
-      void runEmailAction('move', targets, mailboxId).then(done => {
-        if (done && targets.length > 1) handleDone()
-      })
+      actOnRow(email, targets => runEmailAction('move', targets, mailboxId))
     },
-    [targetsOf, runEmailAction, mailboxId, handleDone]
+    [actOnRow, runEmailAction, mailboxId]
   )
 
   const onOpenMenu = useCallback(
@@ -251,7 +278,8 @@ export function useEmailListActions({
     // Whatever the selection: the rows must not move under the pointer
     banner: (
       <>
-        <SpamReportBanner mailbox={mailbox} />
+        {/* The facade of a team mailbox cannot show the user's own Spam */}
+        {isFramed ? null : <SpamReportBanner mailbox={mailbox} />}
         {mailbox === null ? null : <EmptyFolderBanner mailbox={mailbox} />}
       </>
     ),

@@ -1,0 +1,4 @@
+- Read emails are easier to tell apart: their sender, subject and date are grey in the list.
+- A message you send from a team mailbox names you as its sender ("Sent by"). "Send anonymously" in the composer menu leaves your name out.
+- The managers of a team mailbox can allow subaddressing on its folders.
+- Your lists stay up to date even when the server sends no live updates.

@@ -1,8 +1,14 @@
-import { Icon } from '@linagora/twake-icons'
 import {
+  Icon,
+  type IconProps,
+  Forward,
+  Reply,
+  ReplyAll
+} from '@linagora/twake-icons'
+import {
+  Checkbox,
   Divider,
   ListItemIcon,
-  ListItemText,
   Menu,
   MenuItem,
   useMediaQuery,
@@ -11,27 +17,25 @@ import {
 import type { ReactElement } from 'react'
 
 import { ActionSheet } from '@/ds/ActionSheet/ActionSheet'
-import {
-  CheckboxOff,
-  CheckboxOn,
-  Reply,
-  Share
-} from '@/ds/FlutterIcons/FlutterIcons'
+import { MenuItemLabel } from '@/ds/MenuItemLabel/MenuItemLabel'
 import { MenuSubmenuItem } from '@/ds/MenuSubmenu/MenuSubmenu'
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
 import { useComposer } from '@common/features/composer/ComposerProvider'
 import type { ReplyAction } from '@common/features/composer/replyRecipients'
 import type { EmailDetail } from '@common/features/email/queries'
 import {
   useRunViewedEmailAction,
-  viewedEmailExtras
+  useViewedEmailExtras
 } from '@common/features/email/useRunViewedEmailAction'
-import { useUnsubscribe } from '@common/features/email/useUnsubscribe'
 import { REPLY_LABELS } from '@common/features/email/useReplyOptions'
 import { isDraftsMailbox } from '@common/features/mailbox/mailboxTree'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { useLabelActions } from '@common/features/labels/LabelActionsProvider'
+import { labelDisplayName } from '@common/features/labels/labelDisplayName'
 import { useLabels, useLabelsAvailable } from '@common/features/labels/queries'
+import {
+  isRestrictedDistributionLabel,
+  useIsRestrictedEmail
+} from '@common/features/labels/restrictedDistribution'
 import { useI18n } from '@common/i18n/useI18n'
 
 import {
@@ -42,16 +46,28 @@ import {
 import type { TargetEmail } from './planEmailChanges'
 import { useRunEmailAction } from './useRunEmailAction'
 
-/** tmail-flutter's ticked box (`primaryMain`) and empty box (`steelGrayA540`) */
-const LABEL_ON_COLOR = TMAIL.primary0A
-const LABEL_OFF_COLOR = TMAIL.steel
-
 const REPLY_MENU_IDS: Record<ReplyAction, string> = {
   reply: 'reply',
   replyAll: 'reply-all',
   replyToList: 'reply-to-list',
   forward: 'forward'
 }
+
+/** The icons of the answers */
+const REPLY_ICONS: Record<ReplyAction, IconProps['icon']> = {
+  reply: Reply,
+  replyAll: ReplyAll,
+  replyToList: Reply,
+  forward: Forward
+}
+
+/** tmail-flutter's order of the answers in a menu: Forward before Reply all */
+const REPLY_MENU_ORDER: readonly ReplyAction[] = [
+  'reply',
+  'forward',
+  'replyAll',
+  'replyToList'
+]
 
 /** Where the menu opens: under a button or row, or at the mouse pointer */
 export type EmailActionsMenuAnchor =
@@ -69,8 +85,8 @@ export interface EmailActionsMenuProps {
   /** After an action ran (e.g. to clear the selection) */
   onAction?: (id: EmailActionId) => void
   /**
-   * The answers offered first, for one email: by default reply, reply all
-   * and forward, none in Drafts
+   * The answers offered first, for one email: by default reply, forward
+   * and reply all, none in Drafts; shown in tmail-flutter's order
    */
   replies?: readonly ReplyAction[]
   /**
@@ -117,28 +133,43 @@ export function EmailActionsMenu({
   const canLabel = useLabelsAvailable()
   const runAction = useRunEmailAction()
   const runViewedAction = useRunViewedEmailAction()
-  const { canUnsubscribe } = useUnsubscribe()
+  const viewedEmailExtras = useViewedEmailExtras()
   const { openComposer } = useComposer()
   const mailbox =
     mailboxes.find(candidate => candidate.id === mailboxId) ?? null
+  const isRestricted = useIsRestrictedEmail()
   const single = emails.length === 1 ? emails[0] : undefined
   const answered = answerEmailId ?? single?.id ?? null
-  const answers: readonly ReplyAction[] =
+  // A restricted email is never forwarded: the one answered is judged on
+  // its own keywords (a conversation row: its newest email); unknown, the
+  // emails the menu acts on stand for it
+  const answeredEmail =
+    (detail?.id === answered ? detail : undefined) ??
+    emails.find(email => email.id === answered)
+  const isAnsweredRestricted =
+    answeredEmail === undefined
+      ? emails.some(isRestricted)
+      : isRestricted(answeredEmail)
+  const offered: readonly ReplyAction[] =
     anchor === null || answered === null
       ? []
       : (replies ??
         (mailbox !== null && isDraftsMailbox(mailbox)
           ? []
-          : ['reply', 'replyAll', 'forward']))
+          : ['reply', 'forward', 'replyAll']))
+  const answers = REPLY_MENU_ORDER.filter(
+    action =>
+      offered.includes(action) &&
+      !(action === 'forward' && isAnsweredRestricted)
+  )
   const items =
     anchor === null
       ? []
       : availableEmailActions(emails, mailbox, mailboxes, {
           canLabel,
           extras:
-            detail !== undefined
-              ? viewedEmailExtras(detail, canUnsubscribe(detail))
-              : ['edit-as-new']
+            detail !== undefined ? viewedEmailExtras(detail) : ['edit-as-new'],
+          isRestricted
         }).filter(item => !exclude.includes(item.id))
 
   const handleReply = (action: ReplyAction): void => {
@@ -156,16 +187,19 @@ export function EmailActionsMenu({
       data-testid={`email-action-${REPLY_MENU_IDS[action]}`}
     >
       <ListItemIcon>
-        <Icon icon={action === 'forward' ? Share : Reply} />
+        <Icon icon={REPLY_ICONS[action]} />
       </ListItemIcon>
-      <ListItemText primary={t(REPLY_LABELS[action])} />
+      <MenuItemLabel label={t(REPLY_LABELS[action])} />
     </MenuItem>
   ))
 
   // As tmail-flutter with a pointer: "Label as" opens the labels beside it,
   // each one ticked when every email has it; a touch screen keeps the dialog
   const labelActions = useLabelActions()
-  const labels = useLabels().data?.list ?? []
+  // The label of restricted distribution is the server's to put
+  const labels = (useLabels().data?.list ?? []).filter(
+    label => !isRestrictedDistributionLabel(label)
+  )
   const canHover = useMediaQuery('(hover: hover) and (pointer: fine)')
   const hasLabelSubmenu = canHover && !asSheet
   const labelSubmenu = (item: EmailActionItem): ReactElement => (
@@ -197,13 +231,18 @@ export function EmailActionsMenu({
               }}
               data-testid="email-action-label-item"
             >
+              {/* The item is the checkbox: this one only shows its state */}
               <ListItemIcon>
-                <Icon
-                  icon={isOn ? CheckboxOn : CheckboxOff}
-                  color={isOn ? LABEL_ON_COLOR : LABEL_OFF_COLOR}
+                <Checkbox
+                  checked={isOn}
+                  size="small"
+                  tabIndex={-1}
+                  disableRipple
+                  aria-hidden="true"
+                  slotProps={{ input: { tabIndex: -1 } }}
                 />
               </ListItemIcon>
-              <ListItemText primary={label.displayName} />
+              <MenuItemLabel label={labelDisplayName(label, t)} />
             </MenuItem>
           )
         }),
@@ -217,7 +256,7 @@ export function EmailActionsMenu({
           }}
           data-testid="email-action-create-label"
         >
-          <ListItemText primary={t('labels.form.createTitle')} />
+          <MenuItemLabel label={t('labels.form.createTitle')} />
         </MenuItem>
       ]}
     </MenuSubmenuItem>
@@ -260,13 +299,9 @@ export function EmailActionsMenu({
             <ListItemIcon>
               <Icon icon={item.icon} />
             </ListItemIcon>
-            <ListItemText
-              primary={t(item.label)}
-              slotProps={{
-                primary: {
-                  color: item.isDestructive ? 'error.dark' : 'inherit'
-                }
-              }}
+            <MenuItemLabel
+              label={t(item.label)}
+              color={item.isDestructive ? 'error.dark' : 'inherit'}
             />
           </MenuItem>
         )

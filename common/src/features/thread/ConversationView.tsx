@@ -1,4 +1,13 @@
-import { Box, Empty } from '@linagora/twake-mui'
+import {
+  Archive,
+  Email,
+  EmailOpen,
+  Spam,
+  Star,
+  StarOutline,
+  Trash
+} from '@linagora/twake-icons'
+import { Box } from '@linagora/twake-mui'
 import { useQuery } from '@tanstack/react-query'
 import {
   useEffect,
@@ -9,24 +18,17 @@ import {
   type ReactElement
 } from 'react'
 
-import {
-  Archive,
-  Email as EmailIcon,
-  EmailOpen,
-  Star,
-  StarOutline,
-  Trash,
-  Warning
-} from '@/ds/FlutterIcons/FlutterIcons'
+import { NotSpam } from '@/ds/FlutterIcons/FlutterIcons'
 import { EmailSubject } from '@/ds/EmailSubject/EmailSubject'
 import { EmailSubjectBar } from '@/ds/EmailSubject/EmailSubjectBar'
-import { ErrorScreen } from '@/ds/ErrorScreen/ErrorScreen'
 import { MessageThread } from '@/ds/MessageThread/MessageThread'
 import { SecondaryText } from '@/ds/SecondaryText/SecondaryText'
 import { ReadingPane } from '@/ds/ReadingPane/ReadingPane'
 import { useDocumentTitle } from '@common/app/DocumentTitleProvider'
 import { formatAddressName } from '@common/features/email/addresses'
+import { ReadingErrorView } from '@common/features/email/ReadingErrorView'
 import { ReadingLoadingView } from '@common/features/email/ReadingLoadingView'
+import { ReadingNotFoundView } from '@common/features/email/ReadingNotFoundView'
 import { ReadingToolbar } from '@common/features/email/ReadingToolbar'
 import type { EmailViewNavigation } from '@common/features/email/useEmailViewShortcuts'
 import { FLAGGED, hasKeyword, SEEN } from '@common/features/email/keywords'
@@ -34,13 +36,21 @@ import {
   findMailboxIdByRole,
   findTeamHomeId
 } from '@common/features/mailbox/mailboxTree'
+import type { MailboxSummary } from '@common/features/mailbox/queries'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import type { EmailActionId } from '@common/features/emailActions/emailActionItems'
 import {
   useEmailActions,
   type EmailActionName
 } from '@common/features/emailActions/useEmailActions'
+import {
+  deletesForever,
+  useRemoveEmails
+} from '@common/features/emailActions/useRemoveEmails'
 import { EmailLabels } from '@common/features/labels/EmailLabels'
+import { useSpaceScrollRef } from '@common/features/teamMailboxEmbed/SpaceScrollContext'
+import { useTeamMailboxRoot } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
+import { hasTeamFolder } from '@common/features/teamMailboxEmbed/teamMailbox'
 import { useI18n } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
@@ -51,9 +61,13 @@ import { ConversationReplyBar } from './ConversationReplyBar'
 import { pickTargetMessageId } from './conversationTarget'
 import { conversationQueryOptions, type EmailListItemData } from './queries'
 import {
+  getFolderSides,
   getTeamMailboxIds,
   isOwnSentCopy,
   isReceivedFromOthers,
+  onSide,
+  sideOfEmail,
+  withoutSentAndDrafts,
   withoutTeamCopies
 } from './threadSummary'
 
@@ -78,9 +92,17 @@ const NO_NAVIGATION: EmailViewNavigation = {
 
 interface ConversationContentProps {
   emails: EmailListItemData[]
+  /**
+   * The messages a move of the conversation takes: its messages of the
+   * folder (useEmailActions); out of a folder, all but those the user sent
+   * and the drafts, which stay in Sent and Drafts
+   */
+  movedEmails: EmailListItemData[]
   openedId: string
   /** The folder it is open from, null from search results */
   mailboxId: string | null
+  /** That folder, null from search results or before the folders load */
+  mailbox: MailboxSummary | null
   /** Opened from the row of a list, not from a result or a link */
   fromList: boolean
   /** The Sent mailbox and the address of the user: their own are not news */
@@ -94,8 +116,10 @@ interface ConversationContentProps {
 
 function ConversationContent({
   emails,
+  movedEmails,
   openedId,
   mailboxId,
+  mailbox,
   fromList,
   sentId,
   ownAddress,
@@ -104,6 +128,7 @@ function ConversationContent({
   navigation = NO_NAVIGATION
 }: ConversationContentProps): ReactElement {
   const { t } = useI18n()
+  const spaceScrollRef = useSpaceScrollRef()
   const [expanded, setExpanded] = useState(() =>
     initiallyExpanded(emails, openedId)
   )
@@ -119,7 +144,9 @@ function ConversationContent({
   const countId = `${headerId}-count`
   const subjectRef = useRef<HTMLHeadingElement>(null)
   const { run } = useEmailActions()
+  const removeEmails = useRemoveEmails()
   const subject = emails[emails.length - 1]?.subject ?? ''
+  const isSingle = emails.length === 1
   useDocumentTitle(subject)
   // Announced: the messages received since, not the replies the user sent
   const arrived = emails.filter(
@@ -153,8 +180,9 @@ function ConversationContent({
   }, [])
 
   // Once none of its messages is left in the folder (moved by the actions of
-  // a message, or by another client), back to the list; a message moved
-  // elsewhere stays in the conversation with its new folder
+  // a message, or by another client), back to the list; a message moved to
+  // a folder of the same side stays in the conversation, one moved to
+  // another side (Trash, Spam) leaves it
   const isInMailbox =
     mailboxId === null || emails.some(email => mailboxId in email.mailboxIds)
   const wasInMailboxRef = useRef(isInMailbox)
@@ -206,8 +234,9 @@ function ConversationContent({
     if (id === 'delete-permanently') handleFocusSubject()
   }
 
-  // The actions apply to every message of the conversation (tmail-flutter
-  // ADR 0068), with the toasts, undo and retry of the email actions
+  // The actions apply to every message the conversation shows, its side
+  // (tmail-flutter ADR 0068), with the toasts, undo and retry of the email
+  // actions
   const runOnAll = (action: EmailActionName): void => {
     void run({ action, emails, mailboxId: null })
   }
@@ -227,42 +256,71 @@ function ConversationContent({
   const handleMove = (action: EmailActionName) => (): void => {
     // Leaves once, not again when the messages leave the folder
     wasInMailboxRef.current = false
-    runOnAll(action)
+    void run({ action, emails: movedEmails, mailboxId })
     onBack()
   }
 
-  // Team mailboxes have neither Archive nor Spam, as in the menus of a
-  // message: a shared email does not go to the personal folders of a member.
-  // Their Trash is the one of their team mailbox (useEmailActions)
-  const teamExcluded: readonly EmailActionName[] = isTeam
-    ? ['archive', 'markAsSpam']
-    : []
-  const moves: {
-    action: EmailActionName
-    label: string
-    icon: typeof Archive
-    testId: string
-  }[] = [
-    {
-      action: 'archive',
-      label: t('thread.archive'),
-      icon: Archive,
-      testId: 'conversation-archive'
-    },
-    {
-      action: 'moveToTrash',
-      label: t('thread.moveToTrash'),
-      icon: Trash,
-      testId: 'conversation-move-to-trash'
-    },
-    {
-      action: 'markAsSpam',
-      label: t('thread.markAsSpam'),
-      icon: Warning,
-      testId: 'conversation-mark-as-spam'
-    }
+  // In the folder it is shown from, as the menus of a message: out of Spam
+  // there, deleted forever in Trash, Spam and Drafts (with a confirmation),
+  // to Spam from neither Spam nor Drafts. Team mailboxes have neither
+  // Archive nor Spam: a shared email does not go to the personal folders of
+  // a member. Their Trash is the one of their team mailbox (useEmailActions)
+  const role = mailbox?.role ?? null
+  const isSpam = role === 'junk'
+  const handleDeleteForever = (): void => {
+    // Once deleted, the conversation is gone: ConversationView goes back
+    void removeEmails(emails, mailboxId)
+  }
+  const moves: ConversationMenuItem[] = [
+    ...(isSpam
+      ? [
+          {
+            id: 'not-spam',
+            label: t('thread.notSpam'),
+            icon: NotSpam,
+            onSelect: handleMove('markAsNotSpam'),
+            'data-testid': 'conversation-not-spam'
+          }
+        ]
+      : []),
+    ...(isTeam
+      ? []
+      : [
+          {
+            id: 'archive',
+            label: t('thread.archive'),
+            icon: Archive,
+            onSelect: handleMove('archive'),
+            'data-testid': 'conversation-archive'
+          }
+        ]),
+    deletesForever(mailbox)
+      ? {
+          id: 'delete-permanently',
+          label: t('thread.deletePermanently'),
+          icon: Trash,
+          onSelect: handleDeleteForever,
+          'data-testid': 'conversation-delete-permanently'
+        }
+      : {
+          id: 'moveToTrash',
+          label: t('thread.moveToTrash'),
+          icon: Trash,
+          onSelect: handleMove('moveToTrash'),
+          'data-testid': 'conversation-move-to-trash'
+        },
+    ...(isTeam || isSpam || role === 'drafts'
+      ? []
+      : [
+          {
+            id: 'markAsSpam',
+            label: t('thread.markAsSpam'),
+            icon: Spam,
+            onSelect: handleMove('markAsSpam'),
+            'data-testid': 'conversation-mark-as-spam'
+          }
+        ])
   ]
-  const offeredMoves = moves.filter(move => !teamExcluded.includes(move.action))
 
   const readLabel = t(isRead ? 'email.markAsUnread' : 'email.markAsRead')
   const starLabel = t(isStarred ? 'email.unstar' : 'email.star')
@@ -270,7 +328,7 @@ function ConversationContent({
     {
       id: 'toggle-seen',
       label: readLabel,
-      icon: isRead ? EmailIcon : EmailOpen,
+      icon: isRead ? Email : EmailOpen,
       onSelect: handleToggleRead,
       'data-testid': 'conversation-toggle-seen'
     },
@@ -281,13 +339,7 @@ function ConversationContent({
       onSelect: handleToggleStar,
       'data-testid': 'conversation-toggle-star'
     },
-    ...offeredMoves.map(move => ({
-      id: move.action,
-      label: move.label,
-      icon: move.icon,
-      onSelect: handleMove(move.action),
-      'data-testid': move.testId
-    }))
+    ...moves
   ]
   const lastSender = lastArrived?.from?.[0] ?? null
 
@@ -305,9 +357,12 @@ function ConversationContent({
         </ReadingToolbar>
       }
       replyBar={<ConversationReplyBar emails={emails} />}
+      scrollRef={spaceScrollRef}
       data-testid="conversation-view"
     >
       <EmailSubjectBar
+        // The labels of the conversation, shown once: not again in its
+        // expanded messages, as tmail-flutter (issue #668)
         end={
           <EmailLabels
             emails={emails}
@@ -340,13 +395,16 @@ function ConversationContent({
           <ConversationMessage
             key={email.id}
             email={email}
-            isExpanded={expanded.has(email.id)}
+            // Alone, a message stays expanded, even marked unread
+            isExpanded={isSingle || expanded.has(email.id)}
             onToggle={handleToggle}
+            isCollapsible={!isSingle}
             openedMailboxId={mailboxId}
             onAction={handleMessageAction}
             onRemoteContentShown={handleFocusSubject}
             isTarget={email.id === targetId}
             describedById={`${subjectId} ${countId}`}
+            revealedHeading={email.id === emails[0]?.id ? subjectRef : null}
           />
         ))}
       </MessageThread>
@@ -390,7 +448,8 @@ export interface ConversationViewProps {
  * Unread messages, the last one and the one opened are expanded (and the
  * unread ones marked read, in one request), the others collapsed; a reply
  * arriving while it is open joins it collapsed (push) and is announced.
- * It opens scrolled to, and focused on, the header of the message to read.
+ * It opens scrolled to, and focused on, the header of the message to read;
+ * on the first message, the subject stays in view above it.
  */
 export function ConversationView({
   threadId,
@@ -402,26 +461,77 @@ export function ConversationView({
 }: ConversationViewProps): ReactElement {
   const { t } = useI18n()
   const client = useJmapClient()
-  const { accountId, session } = useJmapSession()
+  const { accountId, mailAddress } = useJmapSession()
   const query = useQuery(
     conversationQueryOptions(client, accountId, threadId, emailId)
   )
   const mailboxes = useMailboxes()
   const mailboxList = mailboxes.data ?? []
+  const teamRoot = useTeamMailboxRoot()
   const sentId = findMailboxIdByRole(mailboxList, 'sent')
-  const emails = useMemo(
-    () =>
-      withoutTeamCopies(
-        query.data?.emails ?? [],
-        emailId,
-        getTeamMailboxIds(mailboxes.data ?? [])
-      ).filter(
-        email =>
-          email.id === emailId ||
-          !isOwnSentCopy(email, sentId, session.username)
-      ),
-    [query.data, emailId, mailboxes.data, sentId, session.username]
+  const sides = useMemo(
+    () => getFolderSides(mailboxes.data ?? []),
+    [mailboxes.data]
   )
+  // Out of a folder (a search result, a link), the side is the one of the
+  // opened message when it opened, so moving it to Trash does not switch the
+  // conversation to its Trash side
+  const openedEmailSide = sideOfEmail(
+    query.data?.emails.find(email => email.id === emailId),
+    sides
+  )
+  const [openedSide, setOpenedSide] = useState<{
+    emailId: string
+    side: string | null
+  } | null>(null)
+  if (
+    query.data !== undefined &&
+    mailboxes.data !== undefined &&
+    openedSide?.emailId !== emailId
+  ) {
+    setOpenedSide({ emailId, side: openedEmailSide })
+  }
+  const side =
+    mailboxId === null
+      ? openedSide?.emailId === emailId
+        ? openedSide.side
+        : openedEmailSide
+      : (sides.sideOf.get(mailboxId) ?? null)
+  // Failed once, the folders are not waited for again: each component
+  // reading them asks again, and the conversation would go back to loading
+  const hasNoFolders =
+    mailboxes.data === undefined && mailboxes.errorUpdateCount > 0
+  const emails = useMemo(() => {
+    const loaded = query.data?.emails ?? []
+    // Without the folders, the sides are unknown: the opened message alone
+    if (hasNoFolders) return loaded.filter(email => email.id === emailId)
+    // Bound to a team mailbox (facade, switcher), its messages only: never
+    // a personal reply of the same conversation
+    const all =
+      teamRoot === null
+        ? loaded
+        : loaded.filter(email =>
+            hasTeamFolder(email.mailboxIds, mailboxes.data ?? [], teamRoot)
+          )
+    return onSide(
+      withoutTeamCopies(all, emailId, getTeamMailboxIds(mailboxes.data ?? [])),
+      side,
+      sides
+    ).filter(
+      email =>
+        email.id === emailId || !isOwnSentCopy(email, sentId, mailAddress)
+    )
+  }, [
+    query.data,
+    hasNoFolders,
+    emailId,
+    mailboxes.data,
+    teamRoot,
+    side,
+    sides,
+    sentId,
+    mailAddress
+  ])
 
   // Its last message deleted, the conversation is gone: back to the list
   const hasEmails = emails.length > 0
@@ -435,48 +545,43 @@ export function ConversationView({
     }
   }, [hasEmails, onBack])
 
-  if (query.isPending) return <ReadingLoadingView onBack={onBack} />
+  // The folders tell the sides apart: the conversation waits for them, and
+  // shows the opened message alone if they fail to load
+  if (query.isPending || (mailboxes.data === undefined && !hasNoFolders)) {
+    return <ReadingLoadingView onBack={onBack} />
+  }
   if (query.isError) {
     const handleRetry = (): void => {
       void query.refetch()
     }
     return (
-      <ErrorScreen
-        title={t('common.errorOccurred')}
-        actionLabel={t('common.retry')}
-        onAction={handleRetry}
-        data-testid="email-view-error"
+      <ReadingErrorView
+        onBack={onBack}
+        onRetry={handleRetry}
+        navigation={navigation}
       />
     )
   }
   // The way back to the list stays, as while it loads
   if (emails.length === 0) {
-    return (
-      <ReadingPane
-        toolbar={
-          <ReadingToolbar
-            onBack={onBack}
-            navigation={NO_NAVIGATION}
-            label={t('thread.actions')}
-          />
-        }
-      >
-        <Empty
-          icon={EmailOpen}
-          title={t('thread.empty')}
-          data-testid="email-not-found"
-        />
-      </ReadingPane>
-    )
+    return <ReadingNotFoundView title={t('thread.empty')} onBack={onBack} />
   }
   return (
     <ConversationContent
       emails={emails}
+      movedEmails={
+        mailboxId === null
+          ? withoutSentAndDrafts(emails, emailId, mailboxList)
+          : emails
+      }
       openedId={emailId}
       mailboxId={mailboxId}
+      mailbox={
+        mailboxList.find(candidate => candidate.id === mailboxId) ?? null
+      }
       fromList={fromList}
       sentId={sentId}
-      ownAddress={session.username}
+      ownAddress={mailAddress}
       isTeam={emails.some(email => findTeamHomeId(mailboxList, email) !== null)}
       onBack={onBack}
       navigation={navigation}

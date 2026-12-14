@@ -1,4 +1,8 @@
 import { clearComposerStorage } from '@common/features/composer/composerStorage'
+import { clearTrustedSenders } from '@common/features/email/trustedSenders'
+import { clearIdentityFormStorage } from '@common/features/identities/identityFormStorage'
+import { clearRecentSearches } from '@common/features/search/searchStorage'
+import { clearMailboxViews } from '@common/jmap/mailboxView'
 
 import type { AuthServiceBase, AuthState } from './types'
 
@@ -18,10 +22,18 @@ type LocalSession = Pick<AuthServiceBase, 'clearLocalSession' | 'getState'>
 
 /**
  * The composers kept in the browser (`features/composer/composerStorage.ts`)
- * go when the session ends, as tmail-flutter does (ADR 0112)
+ * go when the session ends, as tmail-flutter does (ADR 0112), and so do
+ * the identity form kept for a reload, the recent searches, the
+ * senders whose remote content always shows and the mailbox shown (a
+ * delegated one: the next sign-in opens on the user's own). The preferences of the device (theme, focus indicator, sort
+ * order) stay.
  */
-function forgetComposers(): void {
+function forgetUserData(): void {
   void clearComposerStorage()
+  clearIdentityFormStorage()
+  clearRecentSearches()
+  clearTrustedSenders()
+  clearMailboxViews()
 }
 
 function openChannel(): BroadcastChannel | null {
@@ -77,8 +89,8 @@ export function endLocalSession(session: LocalSession): void {
     type: SESSION_ENDED,
     email: emailOf(session.getState())
   }
-  session.clearLocalSession()
-  forgetComposers()
+  session.clearLocalSession('signed-out')
+  forgetUserData()
   const channel = openChannel()
   channel?.postMessage(message)
   channel?.close()
@@ -100,8 +112,8 @@ export function onSessionEndedElsewhere(session: LocalSession): () => void {
       isSessionEndedMessage(event.data) &&
       concernsThisTab(event.data, session.getState())
     ) {
-      forgetComposers()
-      session.clearLocalSession()
+      forgetUserData()
+      session.clearLocalSession('signed-out')
     }
   }
   return () => channel.close()

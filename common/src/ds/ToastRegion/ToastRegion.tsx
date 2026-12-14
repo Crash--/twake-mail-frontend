@@ -4,8 +4,9 @@
 // pausing on focus, and has no notion of a polite message. A notification
 // region with both live regions always mounted, pause on hover and focus,
 // and an action button would serve every Twake app.
-import { Icon } from '@linagora/twake-icons'
+import { Icon, Cross } from '@linagora/twake-icons'
 import {
+  Alert,
   Box,
   Button,
   Fade,
@@ -19,6 +20,7 @@ import {
 import type { SystemStyleObject } from '@mui/system'
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -27,7 +29,18 @@ import {
   type KeyboardEvent,
   type ReactElement
 } from 'react'
-import { Cross } from '@/ds/FlutterIcons/FlutterIcons'
+import { createPortal } from 'react-dom'
+import { useTopModalHost } from '@/ds/useTopModalHost/useTopModalHost'
+
+import {
+  isSamePlacement,
+  placeToast,
+  TOAST_AVOID,
+  TOAST_AVOID_BAR,
+  TOAST_MAX_WIDTH,
+  type AvoidedBox,
+  type ToastPlacement
+} from './toastPlacement'
 
 /** `error` is announced at once (`role="alert"`), the others politely */
 export type ToastSeverity = 'info' | 'success' | 'error'
@@ -122,64 +135,99 @@ const LIVE_REGIONS_STYLE: SystemStyleObject<Theme> = {
 
 function regionStyle(
   theme: Theme,
-  bottomOffset: number
+  bottomOffset: number,
+  placement: ToastPlacement
 ): SystemStyleObject<Theme> {
-  return {
+  const base: SystemStyleObject<Theme> = {
     position: 'fixed',
-    left: '50%',
-    transform: 'translateX(-50%)',
     zIndex: theme.zIndex.snackbar,
     width: 'max-content',
-    maxWidth: `min(424px, calc(100vw - ${theme.spacing(4)}))`,
+    maxWidth: `min(${TOAST_MAX_WIDTH}px, calc(100vw - ${theme.spacing(4)}))`,
     bottom: `calc(${theme.spacing(3)} + ${bottomOffset}px + env(safe-area-inset-bottom))`
   }
-}
-
-const SEVERITY_STYLES: Record<
-  ToastSeverity,
-  (theme: Theme) => SystemStyleObject<Theme>
-> = {
-  // The dark surface of a snackbar: white on Grey 900, 15:1; the other way
-  // round in the dark scheme, where a dark toast would melt into the page
-  info: theme => ({
-    backgroundColor: theme.palette.grey[900],
-    color: theme.palette.common.white,
-    ...theme.applyStyles('dark', {
-      backgroundColor: theme.palette.grey[100],
-      color: theme.palette.grey[900]
-    })
-  }),
-  success: theme => ({
-    backgroundColor: theme.palette.grey[900],
-    color: theme.palette.common.white,
-    ...theme.applyStyles('dark', {
-      backgroundColor: theme.palette.grey[100],
-      color: theme.palette.grey[900]
-    })
-  }),
-  // White on error.dark (#c62828 in MUI), 5.6:1; in the dark scheme Grey
-  // 900 on the light error of the palette (#ff939d), 5.2:1
-  error: theme => ({
-    backgroundColor: theme.vars.palette.error.dark,
-    color: theme.palette.common.white,
-    ...theme.applyStyles('dark', {
-      backgroundColor: '#ff939d',
-      color: theme.palette.grey[900]
-    })
-  })
-}
-
-/** Light controls on the dark surface, with a visible focus */
-function controlStyle(theme: Theme): SystemStyleObject<Theme> {
-  return {
-    color: 'inherit',
-    flexShrink: 0,
-    '--focus-ring-color': theme.palette.common.white,
-    ...theme.applyStyles('dark', {
-      '--focus-ring-color': theme.palette.grey[900]
-    })
+  switch (placement.kind) {
+    case 'beside':
+      return {
+        ...base,
+        right: placement.right,
+        maxWidth: placement.maxWidth,
+        ...(placement.bottom === null ? {} : { bottom: placement.bottom })
+      }
+    case 'above':
+      return {
+        ...base,
+        left: placement.centerX,
+        transform: 'translateX(-50%)',
+        bottom: placement.bottom
+      }
+    default:
+      return { ...base, left: '50%', transform: 'translateX(-50%)' }
   }
 }
+
+const CENTER: ToastPlacement = { kind: 'center' }
+
+function findAvoidedBoxes(isBar: boolean): AvoidedBox[] {
+  return Array.from(document.querySelectorAll(`[${TOAST_AVOID}]`))
+    .filter(
+      element =>
+        (element.getAttribute(TOAST_AVOID) === TOAST_AVOID_BAR) === isBar
+    )
+    .map(element => element.getBoundingClientRect())
+}
+
+/**
+ * Where the toast goes while it is shown, kept up to date as docked
+ * windows open, close, change mode, a reader shows its answers, or the
+ * screen is resized
+ */
+function useToastPlacement(isShown: boolean): ToastPlacement {
+  const [placement, setPlacement] = useState<ToastPlacement>(CENTER)
+  useEffect(() => {
+    if (!isShown) return
+    const update = (): void => {
+      const next = placeToast(
+        findAvoidedBoxes(false),
+        { width: window.innerWidth, height: window.innerHeight },
+        findAvoidedBoxes(true)
+      )
+      // The page changes a lot meanwhile: render again on a move only
+      setPlacement(current => (isSamePlacement(current, next) ? current : next))
+    }
+    update()
+    const observer = new MutationObserver(update)
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributeFilter: [TOAST_AVOID]
+    })
+    window.addEventListener('resize', update)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [isShown])
+  // Not kept up to date meanwhile (in a dialog): never the place of before
+  return isShown ? placement : CENTER
+}
+
+/**
+ * The standard `Alert` of the theme (text.primary on a tint), on an opaque
+ * `Paper` since that tint lets the page through: the toast takes its look,
+ * not its role
+ */
+const ALERT_SEVERITY = {
+  info: 'primary',
+  success: 'success',
+  error: 'error'
+} as const
+
+/** Controls in the colour of the alert, with a visible focus */
+const CONTROL_SX = {
+  color: 'inherit',
+  flexShrink: 0,
+  '--focus-ring-color': 'currentColor'
+} as const
 
 /**
  * Where the app tells about what just happened (a message moved, an error),
@@ -194,6 +242,10 @@ function controlStyle(theme: Theme): SystemStyleObject<Theme> {
  *   hidden: anyone has the time to reach its action (WCAG 2.2.1).
  * - Escape closes it while it has the focus. No animation when the user
  *   asks for reduced motion.
+ * - While a dialog or a modal drawer is open (MUI hides the rest of the
+ *   page from assistive technologies and keeps the focus inside), it is
+ *   drawn inside it: still announced, its action reached with Tab. Over a
+ *   popover (a contact card), it stays out of it, only announced from it.
  */
 interface ToastCardProps {
   toast: ToastItem
@@ -241,57 +293,123 @@ const ToastCard = forwardRef<HTMLDivElement, ToastCardProps>(function ToastCard(
   }
 
   return (
-    <Paper
-      {...transitionProps}
-      ref={ref}
-      elevation={6}
-      className="u-flex u-flex-items-center u-pl-1 u-pr-half u-pv-half"
-      sx={theme => ({ ...SEVERITY_STYLES[toast.severity](theme), gap: 1 })}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
-      onKeyDown={handleKeyDown}
-      data-testid={testId}
-      data-severity={toast.severity}
-    >
-      {/* Read by the live regions of the region, not twice */}
-      <Typography
-        id={messageId}
-        variant="body2"
-        aria-hidden="true"
-        className="u-flex-auto u-pv-half"
-        sx={{ color: 'inherit' }}
+    <Paper {...transitionProps} ref={ref} elevation={6}>
+      <Alert
+        variant="standard"
+        severity={ALERT_SEVERITY[toast.severity]}
+        // Not a live region of its own: the regions of `ToastRegion` announce it
+        role="presentation"
+        action={
+          <>
+            {toast.action ? (
+              <Button
+                size="small"
+                variant="text"
+                onClick={handleAction}
+                aria-describedby={messageId}
+                data-testid={toast.action['data-testid']}
+                sx={{ ...CONTROL_SX, fontWeight: 'bold' }}
+              >
+                {toast.action.label}
+              </Button>
+            ) : null}
+            <Tooltip title={closeLabel}>
+              <IconButton
+                size="small"
+                aria-label={closeLabel}
+                aria-describedby={messageId}
+                onClick={handleClose}
+                data-testid={testId ? `${testId}-close-button` : undefined}
+                sx={CONTROL_SX}
+              >
+                <Icon icon={Cross} size={12} />
+              </IconButton>
+            </Tooltip>
+          </>
+        }
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        onKeyDown={handleKeyDown}
+        data-testid={testId}
+        data-severity={toast.severity}
       >
-        {toast.message}
-      </Typography>
-      {toast.action ? (
-        <Button
-          size="small"
-          variant="text"
-          onClick={handleAction}
-          aria-describedby={messageId}
-          data-testid={toast.action['data-testid']}
-          sx={theme => ({ ...controlStyle(theme), fontWeight: 'bold' })}
+        {/* Read by the live regions of the region, not twice */}
+        <Typography
+          id={messageId}
+          variant="body2"
+          aria-hidden="true"
+          sx={{ color: 'inherit' }}
         >
-          {toast.action.label}
-        </Button>
-      ) : null}
-      <Tooltip title={closeLabel}>
-        <IconButton
-          size="small"
-          aria-label={closeLabel}
-          aria-describedby={messageId}
-          onClick={handleClose}
-          data-testid={testId ? `${testId}-close-button` : undefined}
-          sx={controlStyle}
-        >
-          <Icon icon={Cross} size={12} />
-        </IconButton>
-      </Tooltip>
+          {toast.message}
+        </Typography>
+      </Alert>
     </Paper>
   )
 })
+
+/**
+ * Time live regions just added to the page are left empty, for assistive
+ * technologies to know them before a message goes in
+ */
+export const LIVE_REGIONS_SETTLE_DURATION = 250
+/**
+ * A toast younger than this when its live regions move (a modal opened or
+ * closed) or show again (the modal over theirs closed) is announced again:
+ * it may have been hidden, or removed, before it was read
+ */
+const FRESH_TOAST_DURATION = 1_000
+
+interface LiveRegionsProps {
+  toast: ToastItem | null
+  /** Whether the toast was shown recently enough to be announced again */
+  isFresh: (id: string) => boolean
+}
+
+/**
+ * The polite and the assertive live regions. Mounted again when they move:
+ * the toast they find is announced, after `LIVE_REGIONS_SETTLE_DURATION`,
+ * only when it is fresh; the next ones are, at once.
+ */
+function LiveRegions({ toast, isFresh }: LiveRegionsProps): ReactElement {
+  const [toastAtMount] = useState(toast)
+  const [isSettled, setIsSettled] = useState(toastAtMount === null)
+
+  useEffect(() => {
+    if (toastAtMount === null || !isFresh(toastAtMount.id)) return
+    const timer = setTimeout(() => {
+      setIsSettled(true)
+    }, LIVE_REGIONS_SETTLE_DURATION)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [toastAtMount, isFresh])
+
+  const announced =
+    toast === null || (toast.id === toastAtMount?.id && !isSettled)
+      ? null
+      : toast
+  const isAlert = announced?.severity === 'error'
+
+  return (
+    // Fixed, so the visually hidden regions (absolute, without offset) do
+    // not sit at the end of the page, a pixel under the viewport, and make
+    // the document scroll
+    <Box sx={LIVE_REGIONS_STYLE}>
+      <Box role="status" className="u-visuallyhidden">
+        {announced === null || isAlert ? null : (
+          <span key={announced.id}>{announced.message}</span>
+        )}
+      </Box>
+      <Box role="alert" className="u-visuallyhidden">
+        {announced !== null && isAlert ? (
+          <span key={announced.id}>{announced.message}</span>
+        ) : null}
+      </Box>
+    </Box>
+  )
+}
 
 export function ToastRegion({
   toast,
@@ -301,40 +419,56 @@ export function ToastRegion({
   'data-testid': testId
 }: ToastRegionProps): ReactElement {
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const isAlert = toast?.severity === 'error'
-  const politeMessage = toast !== null && !isAlert ? toast.message : null
-  const alertMessage = toast !== null && isAlert ? toast.message : null
+  // The live regions go where assistive technologies can reach (a popover
+  // too: it hides the page); the toast itself never in a popover
+  const modalHost = useTopModalHost()
+  const cardHost = useTopModalHost(false)
+  // In a dialog, the toast stays at its bottom centre
+  const placement = useToastPlacement(toast !== null && cardHost === null)
+  const shownAt = useRef<{ id: string; at: number } | null>(null)
+  const toastId = toast?.id ?? null
+
+  useEffect(() => {
+    if (toastId !== null) shownAt.current = { id: toastId, at: Date.now() }
+  }, [toastId])
+
+  // A toast not recorded yet was shown in this very render
+  const isFresh = useCallback(
+    (id: string): boolean =>
+      shownAt.current?.id !== id ||
+      Date.now() - shownAt.current.at < FRESH_TOAST_DURATION,
+    []
+  )
+
+  // Always mounted: a live region only announces what changes in it.
+  // Mounted again once the modal they are in is no longer hidden
+  const liveRegions = (
+    <LiveRegions
+      key={modalHost?.isHidden === true ? 'hidden' : 'shown'}
+      toast={toast}
+      isFresh={isFresh}
+    />
+  )
+  const card =
+    toast === null ? null : (
+      <Box sx={theme => regionStyle(theme, bottomOffset, placement)}>
+        <Fade key={toast.id} in appear timeout={reducedMotion ? 0 : 200}>
+          <ToastCard
+            toast={toast}
+            onClose={onClose}
+            closeLabel={closeLabel}
+            data-testid={testId}
+          />
+        </Fade>
+      </Box>
+    )
 
   return (
     <>
-      {/* Always mounted: a live region only announces what changes in it.
-          Fixed, so the visually hidden regions (absolute, without offset)
-          do not sit at the end of the page, a pixel under the viewport, and
-          make the document scroll */}
-      <Box sx={LIVE_REGIONS_STYLE}>
-        <Box role="status" className="u-visuallyhidden">
-          {politeMessage === null ? null : (
-            <span key={toast?.id}>{politeMessage}</span>
-          )}
-        </Box>
-        <Box role="alert" className="u-visuallyhidden">
-          {alertMessage === null ? null : (
-            <span key={toast?.id}>{alertMessage}</span>
-          )}
-        </Box>
-      </Box>
-      {toast === null ? null : (
-        <Box sx={theme => regionStyle(theme, bottomOffset)}>
-          <Fade key={toast.id} in appear timeout={reducedMotion ? 0 : 200}>
-            <ToastCard
-              toast={toast}
-              onClose={onClose}
-              closeLabel={closeLabel}
-              data-testid={testId}
-            />
-          </Fade>
-        </Box>
-      )}
+      {modalHost === null
+        ? liveRegions
+        : createPortal(liveRegions, modalHost.element)}
+      {cardHost === null ? card : createPortal(card, cardHost.element)}
     </>
   )
 }

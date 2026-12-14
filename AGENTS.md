@@ -3,26 +3,32 @@
 React rewrite of the web version of [tmail-flutter](https://github.com/linagora/tmail-flutter):
 a standalone webmail (not a Cozy app) talking JMAP to tmail-backend / James.
 
+- Decisions: `docs/decisions.md`, mandatory. Search it before asking a question or proposing a change; record every decision there, in the commit that applies it (skill `twake-decisions`).
+
 ## Stack (decided, do not re-discuss)
 
 - npm workspaces: `apps/private` (the application) and `common` (shared
   code). Node 24 (`nvm use 24`), npm.
-- Rsbuild, React 19, TypeScript strict, react-router 7.
-- UI: `@linagora/twake-mui` 12.x, `@linagora/twake-icons`,
-  `@linagora/twake-css` utility classes, `twake-i18n`, `@linagora/twake-utils`.
+- Rsbuild, React 19, TypeScript 7 strict, react-router 7.
+- UI: `@linagora/twake-mui` 23.x, `@linagora/twake-icons`,
+  `@linagora/twake-css` 1.4+ utility classes, `twake-i18n`, `@linagora/twake-utils`.
 - Data: TanStack Query v5. No Redux.
-- JMAP: `jmap-client-ts` v2 (contract: `jmap-client-ts/docs/v2-api.md`),
-  installed from `github:Crash--/jmap-client-ts#v2` until it is published.
-- Auth: OIDC (`openid-client` v6) by default, HTTP Basic as an option.
-- Tests: Jest 30 + ts-jest + Testing Library. End-to-end tests (Playwright)
+- JMAP: `@linagora/jmap-client-ts` v2 from npm (contract:
+  [`docs/v2-api.md`](https://github.com/linagora/jmap-client-ts/blob/v2/docs/v2-api.md)
+  of linagora/jmap-client-ts).
+- Auth: OIDC (`@linagora/twake-oidc`, `openid-client` v6) by default, HTTP
+  Basic as an option.
+- Tests: Jest 30 + @swc/jest + Testing Library. End-to-end tests (Playwright)
   live in `e2e/`, a separate npm package outside the workspaces: never add
   anything there from this package, and keep it out of lint and Jest.
 
 ## UI rules
 
+- Before changing a screen, read [`UX.md`](UX.md) (Mail's own UX rules) on
+  top of the rules shared by every Twake app in the `twake-ux` skill.
 - **Never use cozy-ui.**
 - Import components from `@linagora/twake-mui` only. Never import
-  `@mui/material`, `@mui/lab` or `@mui/icons-material` directly (ESLint
+  `@mui/material`, `@mui/lab` or `@mui/icons-material` directly (Rslint
   enforces it): twake-mui re-exports MUI. Icons come from
   `@linagora/twake-icons`.
 - Outside `@/ds/`: no `sx`, no `style`, no `styled`, no local MUI override,
@@ -36,8 +42,8 @@ a standalone webmail (not a Cozy app) talking JMAP to tmail-backend / James.
   Rules: [`common/src/ds/README.md`](common/src/ds/README.md). Record the
   gap in `docs/twake-mui-gaps.md` (component, variant, intended usage, where
   it is implemented, the twake-ui change it calls for).
-- All user-facing strings are translated from the start, in the four locales
-  (en, fr, ru, vi). Reuse tmail-flutter translations when they exist: see
+- All user-facing strings are translated from the start, in the eight locales
+  (en, fr, ru, vi, it, de, mn, es). Reuse tmail-flutter translations when they exist: see
   `docs/i18n.md`.
 - Icon buttons have a tooltip (except obvious ones, like closing a dialog).
 - Interactive elements that end-to-end tests drive get a stable kebab-case
@@ -87,8 +93,8 @@ step: a feature is not done until it is accessible.
   `aria-live="polite"`; `role="alert"` for errors).
 - **Motion**: respect `prefers-reduced-motion` (no smooth scrolling or
   animation when it is set).
-- **Tooling**: ESLint runs the jsx-a11y rules (`eslint-plugin-jsx-a11y-x`)
-  as errors; the end-to-end specs check each screen with axe
+- **Tooling**: no lint rule checks accessibility; the end-to-end specs
+  check each screen with axe
   (`expectNoA11yViolations(page)`, WCAG 2.0/2.1 A and AA) and a spec drives
   the main path with the keyboard only. A violation coming from twake-mui is
   recorded in `docs/twake-mui-gaps.md`, never hidden.
@@ -127,11 +133,12 @@ In short:
 
 `common/src/features/auth/`:
 
-- `oidcAuth.ts`: Authorization Code + PKCE (S256); verifier, state and return
-  path in `sessionStorage` during the SSO round trip; tokens in memory only;
+- `oidcAuth.ts`: `@linagora/twake-oidc` signs in (Authorization Code + PKCE
+  S256, silent in a frame; verifier, state and return path in
+  `sessionStorage` during the SSO round trip), holds the tokens, in memory
+  only, and signs out (`id_token_hint`); `openid-client` for what it lacks:
   refresh before expiry and on 401 (`refresh()` is shared by concurrent
-  callers); back to the SSO only when the refresh fails; logout with
-  `id_token_hint`.
+  callers); back to the SSO only when the refresh fails.
 - `basicAuth.ts`: form credentials checked with a GET on the JMAP session URL
   (200 ok, 401 refused), kept in memory only. A new tab or a reload gets
   them from another signed-in tab over the `twake-mail-basic-session`
@@ -174,8 +181,8 @@ Never store tokens or passwords in web storage, never log them.
 - Render with `renderWithProviders` (`common/src/testing/`); query by role or
   label first, `data-testid` otherwise; `queryBy…` + `toBe(null)` for
   absence.
-- Mock at the boundaries (`openid-client`, `fetch`, the auth service), not
-  the code under test.
+- Mock at the boundaries (`@linagora/twake-oidc`, `openid-client`, `fetch`,
+  the auth service), not the code under test.
 
 ## Before committing
 

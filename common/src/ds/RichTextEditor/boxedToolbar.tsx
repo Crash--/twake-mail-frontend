@@ -1,20 +1,24 @@
 // Upstream to twake-ui: no, the look of tmail-flutter. The `boxed` look of
 // RichTextToolbar: tmail-flutter's toolbar of the signature editor
 // (`ToolbarRichTextWidget` in the identity creator).
-import { Icon, type IconProps } from '@linagora/twake-icons'
+import {
+  Icon,
+  type IconProps,
+  AlignLeft,
+  Highlighter,
+  Link,
+  List,
+  Number,
+  Image,
+  Dropdown
+} from '@linagora/twake-icons'
 import { Box } from '@linagora/twake-mui'
 import type { ReactElement } from 'react'
 
 import {
-  AddPicture,
   AlignCenter,
   AlignJustify,
-  AlignLeft,
   AlignRight,
-  FormatColorFill,
-  List,
-  Number as NumberIcon,
-  StyleArrowDown,
   StyleBold,
   StyleColor,
   StyleHeader,
@@ -24,7 +28,6 @@ import {
 } from '@/ds/FlutterIcons/FlutterIcons'
 
 import type { RichTextToolbarItemId } from './types'
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
 
 /** tmail-flutter's text of the signature, 16 px */
 export const BOXED_FONT_SIZE = 16
@@ -32,10 +35,12 @@ export const BOXED_FONT_SIZE = 16
 /**
  * The buttons of tmail-flutter's toolbar, in its order: the image first,
  * then text style, size, font, colour, highlight, bold to strike, alignment
- * and lists. No history, link nor clearing.
+ * and lists. The link follows the image, so that a link can be added without
+ * knowing Ctrl+K (tf#3633). No history nor clearing.
  */
 export const BOXED_ITEMS: readonly RichTextToolbarItemId[] = [
   'image',
+  'link',
   'text-style',
   'size',
   'font',
@@ -48,8 +53,6 @@ export const BOXED_ITEMS: readonly RichTextToolbarItemId[] = [
   'align',
   'lists'
 ]
-
-const GREY = TMAIL.greyIcon
 
 /**
  * The toolbar: wrapped, 8 px between the boxes and the lines, 12 px above
@@ -74,18 +77,20 @@ export const BOXED_TOOLBAR_SX = {
     height: 40,
     p: '5px',
     gap: 0,
-    border: '1px solid #E6E1E5',
+    border: 1,
+    borderColor: 'border.main',
     borderRadius: '8px',
-    color: GREY,
+    color: 'text.icon',
     bgcolor: 'transparent'
   },
-  '& .MuiIconButton-root:hover': { bgcolor: TMAIL.hoverBlack },
+  '& .MuiIconButton-root:hover': { bgcolor: 'action.hover' },
   '& .RichTextToolbar-group': {
     height: 40,
     boxSizing: 'border-box',
     gap: 0,
     p: 0,
-    border: '1px solid #E6E1E5',
+    border: 1,
+    borderColor: 'border.main',
     borderRadius: '8px'
   },
   '& .RichTextToolbar-group .MuiIconButton-root': {
@@ -96,13 +101,14 @@ export const BOXED_TOOLBAR_SX = {
   },
   // tmail-flutter: black when on, grey otherwise, nothing behind
   '&& .MuiIconButton-root[aria-pressed="true"]': {
-    color: TMAIL.textBlack,
+    color: 'text.primary',
     bgcolor: 'transparent'
   },
   // The size: a thin #CFD7E2 outline, the number in a grey label
   '& .RichTextToolbar-size': {
     p: '4px',
-    border: '0.5px solid #CFD7E2'
+    border: '0.5px solid',
+    borderColor: 'border.main'
   },
   // The font: 122 px, its name in black, the arrow at the end
   '& .RichTextToolbar-font': {
@@ -110,8 +116,8 @@ export const BOXED_TOOLBAR_SX = {
     justifyContent: 'space-between',
     pl: '12px',
     pr: '10px',
-    borderColor: TMAIL.divider12,
-    bgcolor: TMAIL.surface
+    borderColor: 'divider',
+    bgcolor: 'background.paper'
   }
 } as const
 
@@ -122,10 +128,10 @@ const SIZE_LABEL_SX = {
   px: 2,
   mr: '4px',
   borderRadius: '4px',
-  bgcolor: TMAIL.fillF4,
+  bgcolor: 'action.hover',
   fontSize: 16,
   fontWeight: 500,
-  color: TMAIL.greySizeLabel
+  color: 'text.secondary'
 } as const
 
 const FONT_LABEL_SX = {
@@ -134,11 +140,12 @@ const FONT_LABEL_SX = {
   whiteSpace: 'nowrap',
   fontSize: 16,
   fontWeight: 400,
-  color: TMAIL.textBlack
+  color: 'text.primary'
 } as const
 
 const STYLE_ICONS: Partial<Record<RichTextToolbarItemId, IconProps['icon']>> = {
-  image: AddPicture,
+  image: Image,
+  link: Link,
   'text-style': StyleHeader,
   bold: StyleBold,
   italic: StyleItalic,
@@ -153,6 +160,20 @@ const ALIGN_ICONS: Record<string, IconProps['icon']> = {
   justify: AlignJustify
 }
 
+/**
+ * twake-icons' AlignLeft fills its box, the other alignments draw in the
+ * middle of theirs: 18 px for it gives the 16 px wide glyph of the others
+ * at 28, in the same 28 px box so that the button keeps its width
+ */
+const ALIGN_LEFT_SIZE = 18
+const ALIGN_BOX_SX = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  width: 28,
+  height: 28
+} as const
+
 /** The class of the buttons drawn otherwise than a 40 px icon box */
 export function boxedClassName(id: RichTextToolbarItemId): string | undefined {
   if (id === 'size') return 'RichTextToolbar-size'
@@ -161,7 +182,7 @@ export function boxedClassName(id: RichTextToolbarItemId): string | undefined {
 }
 
 function Arrow(): ReactElement {
-  return <Icon icon={StyleArrowDown} size={12} color={GREY} />
+  return <Icon icon={Dropdown} size={12} color={'currentColor'} />
 }
 
 export interface BoxedContentState {
@@ -210,7 +231,7 @@ export function BoxedContent({
           <Icon
             icon={StyleColor}
             size={28}
-            color={state.color || TMAIL.textBlack}
+            color={state.color || 'currentColor'}
           />
           <Arrow />
         </>
@@ -219,24 +240,31 @@ export function BoxedContent({
       return (
         <>
           <Icon
-            icon={FormatColorFill}
+            icon={Highlighter}
             size={24}
-            color={state.highlight || GREY}
+            color={state.highlight || 'currentColor'}
           />
           <Arrow />
         </>
       )
-    case 'align':
+    case 'align': {
+      const icon = ALIGN_ICONS[state.align] ?? AlignLeft
       return (
         <>
-          <Icon icon={ALIGN_ICONS[state.align] ?? AlignLeft} size={28} />
+          <Box component="span" sx={ALIGN_BOX_SX}>
+            <Icon
+              icon={icon}
+              size={icon === AlignLeft ? ALIGN_LEFT_SIZE : 28}
+            />
+          </Box>
           <Arrow />
         </>
       )
+    }
     case 'lists':
       return (
         <>
-          <Icon icon={state.isOrderedList ? NumberIcon : List} size={28} />
+          <Icon icon={state.isOrderedList ? Number : List} size={28} />
           <Arrow />
         </>
       )

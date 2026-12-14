@@ -2,15 +2,26 @@
 // suggestions; Mail (recipients), Calendar (attendees) and Drive (sharing)
 // all need one. The ARIA 1.2 combobox of `SearchCombobox`, with the chips
 // of what was already entered before the input.
-import { Icon } from '@linagora/twake-icons'
-import { Box, InputBase, Paper, Popper, Typography } from '@linagora/twake-mui'
-// Not twake-mui's Chip: it drops its ref, which the keyboard needs to move
-// the focus between chips (docs/twake-mui-gaps.md)
-import Chip from '@mui/material/Chip'
+import { Icon, Warning, CrossSmall } from '@linagora/twake-icons'
 import {
+  Box,
+  Chip,
+  InputBase,
+  List,
+  Paper,
+  Popper,
+  radius,
+  Typography,
+  type PopperProps,
+  type Theme
+} from '@linagora/twake-mui'
+import {
+  useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -22,42 +33,43 @@ import {
   type Ref
 } from 'react'
 
-import { Warning } from '@/ds/FlutterIcons/FlutterIcons'
 import { FIELD_LABEL_SX, FIELD_LINE_SX } from '@/ds/FieldLine/FieldLine'
-import {
-  RecipientCard,
-  type RecipientCardLabels,
-  type RecipientCardProps
-} from '@/ds/RecipientCard/RecipientCard'
-import { RemoveRecipientIcon } from '@/ds/RecipientIcons/RecipientIcons'
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
+import { ContactCard } from '@/ds/ContactCard/ContactCard'
 
-import { initialsOf } from './initials'
 import { RecipientAvatar } from './RecipientAvatar'
 import {
   currentRecipientDrag,
   endRecipientDrag,
+  focusMovedRecipient,
+  lastRecipientMove,
+  noteRecipientMove,
   readRecipientDrag,
   RECIPIENT_DRAG_TYPE,
+  registerRecipientField,
   startRecipientDrag
 } from './recipientDrag'
 import { SuggestionOption } from './SuggestionOption'
 
 const POPUP_SX = { zIndex: 'modal' } as const
 /**
- * tmail-flutter's suggestions: as wide as the chips and the input, white,
- * rounded by 20 px, elevation 20, at most 300 px high
+ * Fixed, and turned above the field by the room the window leaves, not the
+ * room left by what scrolls around the field (a dialog's content): the
+ * suggestions show whole
  */
-const PAPER_SX = {
-  mt: 0.5,
-  maxHeight: 300,
-  overflowY: 'auto',
-  borderRadius: '20px',
-  bgcolor: '#FFFFFF',
-  boxShadow:
-    '0 10px 13px -6px rgba(0, 0, 0, 0.2), 0 20px 31px 3px rgba(0, 0, 0, 0.14), 0 8px 38px 7px rgba(0, 0, 0, 0.12)'
-} as const
-const LIST_SX = { listStyle: 'none', m: 0, p: 0 } as const
+function popperOptionsIn(root: HTMLElement): PopperProps['popperOptions'] {
+  const options = { boundary: root }
+  return {
+    strategy: 'fixed',
+    modifiers: [
+      { name: 'flip', options },
+      { name: 'preventOverflow', options }
+    ]
+  }
+}
+/** The suggestions: as wide as the chips and the input, at most 300 px high */
+const PAPER_SX = { mt: 0.5, maxHeight: 300, overflowY: 'auto' } as const
+/** How close to the end of the suggestions scrolling asks for more, in px */
+const LOAD_MORE_THRESHOLD = 60
 /**
  * The line keeps its end actions on the first row: the label, chips and
  * input wrap in a box of their own
@@ -107,76 +119,31 @@ const CONTENT_SX = {
   rowGap: `${CHIP_GAP}px`,
   minHeight: 28
 } as const
-const ACTIONS_SX = { gap: '7px', height: 28, flexShrink: 0 } as const
-/**
- * tmail-flutter's recipient tag: 32 px high, rounded by 10 px, light grey
- * (#F3F6F9), a 20 px gradient avatar, the name in Regular 17 black, a grey
- * cross; light blue with a blue border while it has the focus
- */
-export const RECIPIENT_CHIP_SX = {
-  height: 32,
-  maxWidth: 267,
-  boxSizing: 'border-box',
-  borderRadius: '10px',
-  border: `1px solid ${TMAIL.outlineChip}`,
-  bgcolor: TMAIL.background,
-  color: TMAIL.textBlack,
-  fontSize: 17,
-  fontWeight: 400,
-  letterSpacing: '-0.17px',
-  pl: 1,
-  pr: 0.5,
-  '&& .MuiChip-avatar, && .MuiChip-icon': { ml: 0, mr: 0 },
-  '&& .MuiChip-label': {
-    pl: '4px',
-    pr: '4px',
-    fontSize: 17,
-    fontWeight: 400,
-    letterSpacing: '-0.17px'
-  },
-  '& .MuiChip-deleteIcon': {
-    color: TMAIL.greyBlueFaint,
-    flexShrink: 0,
-    m: 0,
-    p: '4px',
-    width: 28,
-    height: 28,
-    boxSizing: 'border-box',
-    borderRadius: '50%'
-  },
-  '&:focus, &.Mui-focusVisible': {
-    bgcolor: TMAIL.blueSelected,
-    borderColor: TMAIL.primary
-  }
+/** Room kept for the "+N" chip of the folded rows ("+299"), in px */
+const MORE_CHIP_WIDTH = 64
+/** Once all the chips show and scroll, a fade while more follow */
+const MORE_BELOW_SX = {
+  maskImage: 'linear-gradient(to bottom, #000 calc(100% - 24px), transparent)'
 } as const
-/**
- * A tag being dragged, and the copy under the pointer: tmail-flutter's
- * `DraggableRecipientTagWidget`, blue with a white name
- */
-const DRAGGED_CHIP_SX = {
-  ...RECIPIENT_CHIP_SX,
-  borderColor: TMAIL.primary,
-  bgcolor: TMAIL.primary,
-  color: '#FFFFFF',
-  '&:focus, &.Mui-focusVisible': {
-    bgcolor: TMAIL.primary,
-    borderColor: TMAIL.primary
-  }
+const ACTIONS_SX = { gap: '7px', height: 28, flexShrink: 0 } as const
+// From `md`, two per row at least: the actions beside the field leave a
+// composer window room for one address and a half. A phone keeps whole
+// addresses, one per row
+const CHIP_SX = {
+  maxWidth: { xs: 267, md: `min(267px, calc(50% - ${CHIP_GAP / 2}px))` }
 } as const
 /** Tags that can be dragged show it (tmail-flutter's `grab` cursor) */
 const GRAB_SX = { cursor: 'grab' } as const
-/**
- * A field a dragged tag (or email) may land in: tmail-flutter's 1 px blue
- * border, rounded by 10 px, drawn inside so nothing moves
- */
+/** A field a dragged tag (or email) may land in: a 1 px primary border, drawn inside so nothing moves */
 const DROP_OVER_SX = {
-  borderRadius: '10px',
-  boxShadow: 'inset 0 0 0 1px #007AFF'
+  borderRadius: radius.md,
+  boxShadow: (theme: Theme) =>
+    `inset 0 0 0 1px ${theme.vars.palette.primary.main}`
 } as const
 /**
- * tmail-flutter's advanced search field of addresses: 40 px high at
- * least, a 1 px #E6E1E5 border rounded by 10 px (blue while it has the
- * focus or a tag is dragged over it), white, the chips 4 px apart
+ * The outlined field of addresses (advanced search): 40 px high at least,
+ * a 1 px border (primary while it has the focus or a tag is dragged over
+ * it), the chips 4 px apart
  */
 const OUTLINED_SX = {
   display: 'flex',
@@ -185,10 +152,11 @@ const OUTLINED_SX = {
   boxSizing: 'border-box',
   px: '12px',
   py: '3px',
-  border: '1px solid #E6E1E5',
-  borderRadius: '10px',
-  bgcolor: '#FFFFFF',
-  '&:focus-within': { borderColor: TMAIL.primary },
+  border: 1,
+  borderColor: 'border.main',
+  borderRadius: radius.md,
+  bgcolor: 'background.paper',
+  '&:focus-within': { borderColor: 'primary.main' },
   // The row of a form outlines its inputs: not the one inside the field
   '&& .MuiInputBase-root': {
     border: 'none',
@@ -196,17 +164,17 @@ const OUTLINED_SX = {
     p: 0,
     bgcolor: 'transparent'
   },
-  '&& .MuiInputBase-input': { p: 0, height: '24px', fontSize: 14 }
+  '&& .MuiInputBase-input': { p: 0, height: '24px' }
 } as const
-const OUTLINED_OVER_SX = { ...OUTLINED_SX, borderColor: TMAIL.primary } as const
+const OUTLINED_OVER_SX = {
+  ...OUTLINED_SX,
+  borderColor: 'primary.main'
+} as const
 const OUTLINED_CONTENT_SX = { ...CONTENT_SX, minHeight: 32 } as const
-
-/** An invalid tag, as tmail-flutter's: white, with a red border */
-export const INVALID_CHIP_SX = {
-  ...RECIPIENT_CHIP_SX,
-  borderColor: TMAIL.error,
-  bgcolor: '#FFFFFF',
-  '&& .MuiChip-icon': { ml: 0, mr: 0, color: TMAIL.error }
+/** An outlined field refused by its form: the border says it in red */
+const OUTLINED_ERROR_SX = {
+  borderColor: 'error.main',
+  '&:focus-within': { borderColor: 'error.main' }
 } as const
 
 /** Something already entered in the field */
@@ -229,11 +197,15 @@ export interface RecipientFieldChip {
 
 /** The card a tag opens (tmail-flutter's), and what its actions do */
 export interface RecipientFieldCard {
-  labels: RecipientCardLabels
-  onCopy: (id: string) => void
+  labels: {
+    edit: string
+    createRule: string
+  }
+  /** Called once the address is in the clipboard */
+  onCopied: () => void
   /** None without filtering rules */
   onCreateRule: ((id: string) => void) | null
-  testIds?: RecipientCardProps['testIds']
+  testIds?: { card?: string; edit?: string; createRule?: string }
 }
 
 /** A suggestion of the list under the field */
@@ -241,8 +213,6 @@ export interface RecipientFieldSuggestion {
   id: string
   label: string
   secondary?: string
-  /** Already entered: listed with a tick, as tmail-flutter, not picked again */
-  isAdded?: boolean
 }
 
 export interface RecipientFieldLabels {
@@ -250,8 +220,6 @@ export interface RecipientFieldLabels {
   field: string
   /** Name of the list of suggestions */
   suggestions: string
-  /** Said after a suggestion already entered */
-  alreadyAdded: string
   /** Appended to the name of an invalid chip */
   invalid: string
   /** How to act on a chip, read after its name */
@@ -263,6 +231,18 @@ export interface RecipientFieldLabels {
    * (a pasted list can add hundreds)
    */
   added: (labels: readonly string[]) => string
+  /** Read by the input once the chips fold or scroll ("300 recipients") */
+  count?: (count: number) => string
+  /**
+   * The chip standing for the chips past the first rows ("+299"); without
+   * it the chips scroll instead
+   */
+  more?: (count: number) => string
+  /**
+   * The name of that chip, which shows them all; it starts with the visible
+   * text ("+299, show the 299 other recipients", WCAG 2.5.3)
+   */
+  showAll?: (count: number) => string
 }
 
 /**
@@ -275,8 +255,11 @@ export interface RecipientFieldDnd {
   group: string
   /** This field, in its group */
   field: string
-  /** The tag `id` of the field `from` of the group was dropped here */
-  onMoveIn: (from: string, id: string) => void
+  /**
+   * The tag `id` of the field `from` of the group was dropped here. Says
+   * what to announce, null when it did not move
+   */
+  onMoveIn: (from: string, id: string) => string | null
   /**
    * The keyboard way of the same move (dragging is pointer only): Alt +
    * ArrowUp or ArrowDown on a tag moves it to the field before or after.
@@ -318,6 +301,11 @@ export interface RecipientFieldProps {
   onCancelEdit: () => void
   suggestions: readonly RecipientFieldSuggestion[]
   onSelectSuggestion: (id: string) => void
+  /**
+   * The suggestions were scrolled to their end, or the arrows reached the
+   * last one: there may be more to show (tmail-flutter)
+   */
+  onLoadMore?: (() => void) | null
   /** Whether pasted text holds several entries, committed at once */
   isList?: (text: string) => boolean
   /** Announced politely, e.g. the number of suggestions */
@@ -339,11 +327,25 @@ export interface RecipientFieldProps {
   inputId?: string
   /** Shown in the empty input while there are no chips */
   placeholder?: string
+  /**
+   * Refused by its form (`aria-invalid`, a red border in the outlined
+   * look), `describedBy` naming the element saying why
+   */
+  hasError?: boolean
+  describedBy?: string
+  /**
+   * False: the chips can be removed, and moved between the fields of their
+   * group, but nothing can be added nor edited: no input, no suggestions,
+   * no edit, nothing dropped from elsewhere. The first chip is then in the
+   * tab order, the arrows moving between them
+   */
+  canAdd?: boolean
   testIds?: {
     field?: string
     input?: string
     chip?: string
     listbox?: string
+    more?: string
   }
 }
 
@@ -379,6 +381,7 @@ export function RecipientField({
   onCancelEdit,
   suggestions,
   onSelectSuggestion,
+  onLoadMore = null,
   isList,
   status,
   endActions,
@@ -389,6 +392,9 @@ export function RecipientField({
   look = 'line',
   inputId: givenInputId,
   placeholder,
+  hasError = false,
+  describedBy,
+  canAdd = true,
   testIds = {}
 }: RecipientFieldProps): ReactElement {
   const id = useId()
@@ -400,18 +406,25 @@ export function RecipientField({
   const [field, setField] = useState<HTMLDivElement | null>(null)
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const popperOptions = useMemo(
+    () => popperOptionsIn((content?.ownerDocument ?? document).documentElement),
+    [content]
+  )
   const chipRefs = useRef<(HTMLDivElement | null)[]>([])
   const [isOpen, setIsOpen] = useState(false)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [announcement, setAnnouncement] = useState('')
-  /** The tag whose card is open, and the element it opens under */
-  const [openCard, setOpenCard] = useState<{
+  /** The tag whose card is open, and the chip it is attached to */
+  const [cardAt, setCardAt] = useState<{
     index: number
-    anchor: HTMLElement
+    anchorEl: HTMLElement
   } | null>(null)
-  const cardIndex = openCard?.index ?? null
   /** Chip to focus once the chips change (after a removal), -1 for the input */
   const pendingFocus = useRef<number | null>(null)
+  /** The tag moved to another field from the keyboard, which keeps the focus */
+  const movedId = useRef<string | null>(null)
+  /** The chips by their id, for a tag moved here to take the focus */
+  const chipElements = useRef(new Map<string, HTMLDivElement>())
   /**
    * Backspace in the input moved the focus to a chip: the key going up
    * there must not remove it (MUI's Chip deletes on key up)
@@ -428,14 +441,36 @@ export function RecipientField({
   // dragenter and dragleave also fire on the children: count them
   const dropDepth = useRef(0)
 
+  /**
+   * Without an input (`canAdd` false), the chip in the tab order: the last
+   * one that had the focus (roving tabindex)
+   */
+  const [tabChip, setTabChip] = useState(0)
+  const tabChipIndex = Math.min(tabChip, Math.max(chips.length - 1, 0))
+  const latestFocus = useRef({ canAdd, tabChipIndex, field })
+  useLayoutEffect(() => {
+    latestFocus.current = { canAdd, tabChipIndex, field }
+  })
+  /** The input, else the chip in the tab order, else the field itself */
+  const focusField = useCallback((options?: FocusOptions): void => {
+    const current = latestFocus.current
+    if (current.canAdd) {
+      inputRef.current?.focus(options)
+      return
+    }
+    const chip = chipRefs.current[current.tabChipIndex]
+    if (chip) chip.focus(options)
+    else current.field?.focus(options)
+  }, [])
+
   useImperativeHandle(
     actions,
     () => ({
       focus: () => {
-        inputRef.current?.focus()
+        focusField()
       }
     }),
-    []
+    [focusField]
   )
 
   const isShown = isOpen && suggestions.length > 0
@@ -447,27 +482,172 @@ export function RecipientField({
   const optionId = (optionKey: string): string => `${id}-option-${optionKey}`
 
   useEffect(() => {
-    if (autoFocus) inputRef.current?.focus()
+    // Hundreds of chips show from the first: typing brings the input in
+    if (autoFocus) focusField({ preventScroll: true })
     // Once shown only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  /** The chips scroll, and some are still below */
+  const [scroll, setScroll] = useState({ overflows: false, moreBelow: false })
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  const setContentElement = useCallback((element: HTMLDivElement | null) => {
+    contentRef.current = element
+    setContent(element)
+  }, [])
+  const measureScroll = useCallback((): void => {
+    const content = contentRef.current
+    if (content === null) return
+    const overflows = content.scrollHeight > content.clientHeight + 1
+    const moreBelow =
+      overflows &&
+      content.scrollHeight - content.scrollTop - content.clientHeight > 1
+    setScroll(previous =>
+      previous.overflows === overflows && previous.moreBelow === moreBelow
+        ? previous
+        : { overflows, moreBelow }
+    )
+  }, [])
+
+  /**
+   * Past `MAX_CHIP_ROWS` rows, the chips it is shown with fold: the chips of
+   * the first rows and "+N" for the others, measured with `total` chips.
+   * Chips added or removed since, or a click on "+N", show them all
+   */
+  const shownWith = useRef(chips.length)
+  const [rows, setRows] = useState<{ shown: number; total: number } | null>(
+    null
+  )
+  const [isShowingAll, setIsShowingAll] = useState(false)
+  const canFold =
+    labels.more !== undefined &&
+    look === 'line' &&
+    chips.length === shownWith.current
+  const measureRows = useCallback((): void => {
+    const box = contentRef.current
+    if (box === null || !canFold || isShowingAll || rows !== null) return
+    const area = box.getBoundingClientRect()
+    const places = chipRefs.current.slice(0, chips.length).map(chip => {
+      const rect = chip?.getBoundingClientRect()
+      return rect === undefined
+        ? null
+        : {
+            top: Math.round(rect.top - area.top + box.scrollTop),
+            end: rect.right - area.left
+          }
+    })
+    const tops = [...new Set(places.map(place => place?.top ?? 0))].sort(
+      (a, b) => a - b
+    )
+    const lastTop = tops[MAX_CHIP_ROWS - 1]
+    if (tops.length <= MAX_CHIP_ROWS || lastTop === undefined) return
+    let shown = places.filter(place => (place?.top ?? 0) <= lastTop).length
+    // The last row keeps room for "+N" and the input
+    const room = MORE_CHIP_WIDTH + INPUT_MIN_WIDTH + 2 * CHIP_GAP
+    for (;;) {
+      const place = places[shown - 1]
+      if (shown <= 1 || !place || place.top < lastTop) break
+      if (place.end + room <= box.clientWidth) break
+      shown -= 1
+    }
+    setRows({ shown, total: chips.length })
+  }, [canFold, isShowingAll, rows, chips.length])
+
+  useLayoutEffect(() => {
+    measureRows()
+  }, [measureRows])
+
+  const isFolded = rows !== null && rows.total === chips.length && !isShowingAll
+  const shownChips = isFolded ? chips.slice(0, rows.shown) : chips
+
+  useLayoutEffect(() => {
+    measureScroll()
+  }, [measureScroll, shownChips.length])
+  /** The chip to focus once they all show */
+  const focusOnceShown = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const index = focusOnceShown.current
+    focusOnceShown.current = null
+    if (isShowingAll && index !== null) chipRefs.current[index]?.focus()
+  }, [isShowingAll])
+  const showAll = (focusIndex: number | null): void => {
+    focusOnceShown.current = focusIndex
+    setIsShowingAll(true)
+  }
+
+  const shownWidth = useRef(0)
   useEffect(() => {
+    if (content === null || typeof ResizeObserver === 'undefined') return
+    // The window the field is rendered in, maybe not this one
+    const view = content.ownerDocument.defaultView ?? window
+    const observer = new view.ResizeObserver(() => {
+      measureScroll()
+      // Another width, other rows: measured again
+      if (content.clientWidth !== shownWidth.current) {
+        shownWidth.current = content.clientWidth
+        setRows(null)
+      }
+    })
+    observer.observe(content)
+    return () => {
+      observer.disconnect()
+    }
+  }, [content, measureScroll])
+  const countId = `${id}-count`
+  const isCounted = (isFolded || scroll.overflows) && labels.count !== undefined
+
+  const dndGroup = dnd?.group ?? null
+  const dndField = dnd?.field ?? null
+
+  useEffect(() => {
+    if (dndGroup === null || dndField === null) return
+    return registerRecipientField(dndGroup, dndField, chipId => {
+      const chip = chipElements.current.get(chipId)
+      chip?.focus()
+      return chip !== undefined
+    })
+  }, [dndGroup, dndField])
+
+  useEffect(() => {
+    const moved = movedId.current
+    movedId.current = null
     const index = pendingFocus.current
     if (index === null) return
     pendingFocus.current = null
+    // The moved tag keeps the focus in the field it joined
+    if (
+      moved !== null &&
+      dndGroup !== null &&
+      dndField !== null &&
+      focusMovedRecipient(dndGroup, dndField, moved)
+    ) {
+      return
+    }
     const chip = index >= 0 ? chipRefs.current[index] : null
     if (chip) {
       chip.focus()
-    } else {
+    } else if (canAdd) {
       inputRef.current?.focus()
+    } else {
+      // Without an input, the last chip removed leaves the focus on the field
+      field?.focus()
     }
+    // Only once the chips changed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chips])
 
-  // Chips added above the input push it down in the scrolled field
+  // Chips added above the input push it down in the scrolled field; those it
+  // is shown with stay seen from the first
+  const shownCount = useRef(chips.length)
   useEffect(() => {
+    const isChanged = chips.length !== shownCount.current
+    shownCount.current = chips.length
     const input = inputRef.current
-    if (input !== null && input.ownerDocument.activeElement === input) {
+    if (
+      isChanged &&
+      input !== null &&
+      input.ownerDocument.activeElement === input
+    ) {
       input.scrollIntoView({ block: 'nearest' })
     }
   }, [chips.length])
@@ -482,17 +662,31 @@ export function RecipientField({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active])
 
-  // Adding chips is announced as removing one is
+  // Adding chips is announced as removing one is; a tag moved between
+  // fields only by the field saying it moved
   useEffect(() => {
     const before = previousIds.current
-    previousIds.current = chips.map(chip => chip.id)
+    const ids = chips.map(chip => chip.id)
+    previousIds.current = ids
     if (before === null) return
     const known = new Set(before)
-    const added = chips.filter(chip => !known.has(chip.id))
+    const lastMove = lastRecipientMove()
+    const move =
+      dnd !== undefined && lastMove?.group === dnd.group ? lastMove : null
+    const added = chips.filter(
+      chip => !known.has(chip.id) && chip.id !== move?.id
+    )
     const restored = isRestoring.current
     isRestoring.current = false
     if (added.length > 0 && !restored) {
       setAnnouncement(labels.added(added.map(chip => chip.label)))
+    } else if (
+      move !== null &&
+      move.announcer !== dnd?.field &&
+      known.has(move.id) !== ids.includes(move.id)
+    ) {
+      // What it said before is not about this move
+      setAnnouncement('')
     }
     // The text is the caller's: only a change of the chips is said
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -507,12 +701,14 @@ export function RecipientField({
     if (text.trim() === '') return
     close()
     isEditing.current = false
+    noteRecipientMove(null)
     onCommit(text)
   }
 
   const select = (suggestion: RecipientFieldSuggestion): void => {
     close()
     isEditing.current = false
+    noteRecipientMove(null)
     onSelectSuggestion(suggestion.id)
     inputRef.current?.focus()
   }
@@ -523,12 +719,19 @@ export function RecipientField({
     const current = activeIndex === -1 ? 0 : activeIndex
     const next = (current + delta + suggestions.length) % suggestions.length
     setActiveId(suggestions[next]?.id ?? null)
+    if (next === suggestions.length - 1) onLoadMore?.()
   }
 
   const focusChip = (index: number): void => {
     if (index < 0) return
     if (index >= chips.length) {
-      inputRef.current?.focus()
+      if (canAdd) inputRef.current?.focus()
+      else focusChip(chips.length - 1)
+      return
+    }
+    // A chip behind "+N": they all show first
+    if (isFolded && index >= rows.shown) {
+      showAll(index)
       return
     }
     chipRefs.current[index]?.focus()
@@ -593,19 +796,27 @@ export function RecipientField({
   const removeChip = (index: number): void => {
     const chip = chips[index]
     if (!chip) return
-    // The next chip takes the focus, or the input after the last one
-    pendingFocus.current = index < chips.length - 1 ? index : -1
+    // The next chip takes the focus, or the input after the last one (the
+    // previous chip when there is no input)
+    pendingFocus.current =
+      index < chips.length - 1 ? index : canAdd ? -1 : index - 1
     setAnnouncement(labels.removed(chip.label))
+    noteRecipientMove(null)
     onRemove(chip.id)
   }
 
   const moveChip = (index: number, delta: -1 | 1): void => {
     const chip = chips[index]
     if (!chip || dnd?.onMoveBy === undefined) return
+    // The focus follows it to the other field; if it cannot, as a removal
+    movedId.current = chip.id
     pendingFocus.current = index < chips.length - 1 ? index : -1
+    noteRecipientMove({ group: dnd.group, id: chip.id, announcer: dnd.field })
     const said = dnd.onMoveBy(chip.id, delta)
     if (said === null) {
+      movedId.current = null
       pendingFocus.current = null
+      noteRecipientMove(null)
       return
     }
     setAnnouncement(said)
@@ -621,7 +832,7 @@ export function RecipientField({
         drag !== null && drag.group === dnd.group && drag.field !== dnd.field
       )
     }
-    return dnd.accepts?.(types) ?? false
+    return canAdd && (dnd.accepts?.(types) ?? false)
   }
 
   const handleDragEnter = (event: DragEvent<HTMLElement>): void => {
@@ -632,7 +843,13 @@ export function RecipientField({
   const handleDragOver = (event: DragEvent<HTMLElement>): void => {
     if (!isDropAccepted(event)) return
     event.preventDefault()
-    event.dataTransfer.dropEffect = 'move'
+    // Files, and what is only copied (an address of an email), are copied:
+    // a move would refuse them
+    event.dataTransfer.dropEffect =
+      event.dataTransfer.types.includes('Files') ||
+      event.dataTransfer.effectAllowed === 'copy'
+        ? 'copy'
+        : 'move'
   }
   const handleDragLeave = (event: DragEvent<HTMLElement>): void => {
     if (!isDropAccepted(event)) return
@@ -646,17 +863,25 @@ export function RecipientField({
     setIsDropOver(false)
     const drag = readRecipientDrag(event.dataTransfer)
     if (drag === null) {
+      noteRecipientMove(null)
       dnd.onDrop?.(event.dataTransfer)
     } else if (drag.group === dnd.group && drag.field !== dnd.field) {
-      dnd.onMoveIn(drag.field, drag.id)
+      noteRecipientMove({ group: dnd.group, id: drag.id, announcer: dnd.field })
+      const said = dnd.onMoveIn(drag.field, drag.id)
+      if (said === null) {
+        noteRecipientMove(null)
+      } else {
+        setAnnouncement(said)
+      }
     }
   }
 
   const editChip = (index: number): void => {
     const chip = chips[index]
-    if (!chip) return
+    if (!chip || !canAdd) return
     pendingFocus.current = -1
     isEditing.current = true
+    noteRecipientMove(null)
     onEdit(chip.id)
   }
 
@@ -735,11 +960,14 @@ export function RecipientField({
         ref={setField}
         role="group"
         aria-labelledby={labelId}
+        // Where the focus lands once its last chip is removed
+        tabIndex={canAdd ? undefined : -1}
         sx={
           look === 'outlined'
-            ? isDropOver
-              ? OUTLINED_OVER_SX
-              : OUTLINED_SX
+            ? [
+                isDropOver ? OUTLINED_OVER_SX : OUTLINED_SX,
+                hasError ? OUTLINED_ERROR_SX : false
+              ]
             : isDropOver
               ? { ...LINE_SX, ...DROP_OVER_SX }
               : LINE_SX
@@ -753,28 +981,51 @@ export function RecipientField({
           </span>
         ) : (
           <Typography
-            component="label"
+            component={canAdd ? 'label' : 'span'}
             id={labelId}
-            htmlFor={inputId}
+            htmlFor={canAdd ? inputId : undefined}
             variant="body2"
             sx={chips.length === 0 ? LABEL_SX : CHIPS_LABEL_SX}
           >
             {labels.field}
           </Typography>
         )}
+        {isCounted ? (
+          <span id={countId} className="u-visuallyhidden">
+            {labels.count?.(chips.length)}
+          </span>
+        ) : null}
         <Box
-          ref={setContent}
+          ref={setContentElement}
           className="u-flex-auto"
-          sx={look === 'outlined' ? OUTLINED_CONTENT_SX : CONTENT_SX}
+          onScroll={measureScroll}
+          sx={[
+            look === 'outlined' ? OUTLINED_CONTENT_SX : CONTENT_SX,
+            scroll.moreBelow && MORE_BELOW_SX
+          ]}
         >
-          {chips.map((chip, index) => (
+          {shownChips.map((chip, index) => (
             <Chip
               key={chip.id}
               ref={(element: HTMLDivElement | null) => {
                 chipRefs.current[index] = element
+                if (element === null) {
+                  chipElements.current.delete(chip.id)
+                } else {
+                  chipElements.current.set(chip.id, element)
+                }
               }}
-              size="small"
+              size="medium"
+              // Library Twake: a chip with an avatar is a pill
+              square={chip.isInvalid || chip.avatar === undefined}
               variant={chip.isInvalid ? 'outlined' : 'filled'}
+              color={
+                draggedId === chip.id
+                  ? 'primary'
+                  : chip.isInvalid
+                    ? 'error'
+                    : 'default'
+              }
               avatar={
                 chip.isInvalid || chip.avatar === undefined ? undefined : (
                   <RecipientAvatar
@@ -786,28 +1037,32 @@ export function RecipientField({
               icon={
                 // Not by its colour only: the icon says it too
                 chip.isInvalid ? (
-                  <Icon icon={Warning} size={20} aria-hidden="true" />
+                  <Icon icon={Warning} aria-hidden="true" />
                 ) : undefined
               }
-              deleteIcon={
-                <Icon icon={RemoveRecipientIcon} size={20} aria-hidden="true" />
-              }
+              // twake-mui's default is an IconButton: a second, tabbable
+              // button inside the chip
+              deleteIcon={<Icon icon={CrossSmall} aria-hidden="true" />}
               label={chip.label}
               title={chip.title ?? chip.label}
               aria-label={
                 chip.isInvalid ? `${chip.label}, ${labels.invalid}` : chip.label
               }
               aria-describedby={chipHelpId}
-              tabIndex={-1}
+              // Reached from the input, else one of them is in the tab order
+              tabIndex={!canAdd && index === tabChipIndex ? 0 : -1}
+              onFocus={() => {
+                setTabChip(index)
+              }}
               aria-haspopup={card === undefined ? undefined : 'dialog'}
               aria-expanded={
-                card === undefined ? undefined : cardIndex === index
+                card === undefined ? undefined : cardAt?.index === index
               }
               // A click or Enter opens its card (tmail-flutter); without one,
               // Enter (a click without a pointer) edits it
               onClick={event => {
                 if (card !== undefined) {
-                  setOpenCard({ index, anchor: event.currentTarget })
+                  setCardAt({ index, anchorEl: event.currentTarget })
                 } else if (event.detail === 0) {
                   editChip(index)
                 }
@@ -844,47 +1099,61 @@ export function RecipientField({
                       setDraggedId(null)
                     }
               }
-              sx={[
-                draggedId === chip.id
-                  ? DRAGGED_CHIP_SX
-                  : chip.isInvalid
-                    ? INVALID_CHIP_SX
-                    : RECIPIENT_CHIP_SX,
-                dnd === undefined ? false : GRAB_SX
-              ]}
+              sx={[CHIP_SX, dnd === undefined ? false : GRAB_SX]}
               data-testid={testIds.chip}
               data-invalid={chip.isInvalid ? 'true' : undefined}
             />
           ))}
-          <InputBase
-            inputRef={inputRef}
-            value={inputValue}
-            onChange={event => {
-              setIsOpen(true)
-              setActiveId(null)
-              onInputChange(event.target.value)
-            }}
-            onFocus={() => {
-              setIsOpen(true)
-              onFocus?.()
-            }}
-            onPaste={handlePaste}
-            placeholder={chips.length === 0 ? placeholder : undefined}
-            sx={INPUT_SX}
-            inputProps={{
-              id: inputId,
-              role: 'combobox',
-              'aria-expanded': isShown,
-              'aria-controls': isShown ? listboxId : undefined,
-              'aria-autocomplete': 'list',
-              'aria-activedescendant':
-                active === null ? undefined : optionId(active.id),
-              autoComplete: 'off',
-              spellCheck: false,
-              onKeyDown: handleInputKeyDown,
-              'data-testid': testIds.input
-            }}
-          />
+          {isFolded ? (
+            <Chip
+              size="medium"
+              label={labels.more?.(chips.length - rows.shown)}
+              aria-label={labels.showAll?.(chips.length - rows.shown)}
+              onClick={() => {
+                showAll(rows.shown)
+              }}
+              data-testid={testIds.more}
+            />
+          ) : null}
+          {canAdd ? (
+            <InputBase
+              inputRef={inputRef}
+              value={inputValue}
+              onChange={event => {
+                setIsOpen(true)
+                setActiveId(null)
+                onInputChange(event.target.value)
+                // Typed at the end of hundreds of chips: the whole input,
+                // not only its caret
+                event.target.scrollIntoView({ block: 'nearest' })
+              }}
+              onFocus={() => {
+                setIsOpen(true)
+                onFocus?.()
+              }}
+              onPaste={handlePaste}
+              placeholder={chips.length === 0 ? placeholder : undefined}
+              sx={INPUT_SX}
+              inputProps={{
+                id: inputId,
+                role: 'combobox',
+                'aria-expanded': isShown,
+                'aria-controls': isShown ? listboxId : undefined,
+                'aria-autocomplete': 'list',
+                'aria-invalid': hasError || undefined,
+                'aria-describedby':
+                  [describedBy, isCounted ? countId : undefined]
+                    .filter(Boolean)
+                    .join(' ') || undefined,
+                'aria-activedescendant':
+                  active === null ? undefined : optionId(active.id),
+                autoComplete: 'off',
+                spellCheck: false,
+                onKeyDown: handleInputKeyDown,
+                'data-testid': testIds.input
+              }}
+            />
+          ) : null}
         </Box>
         {endActions === undefined ? null : (
           <Box className="u-flex u-flex-items-center" sx={ACTIONS_SX}>
@@ -898,15 +1167,24 @@ export function RecipientField({
         placement="bottom-start"
         // Next to the field: inside the focus trap of a dialog holding it
         disablePortal
+        popperOptions={popperOptions}
         sx={{ ...POPUP_SX, width: content?.offsetWidth }}
       >
-        <Paper elevation={0} sx={PAPER_SX} onMouseDown={keepFocus}>
-          <Box
-            component="ul"
+        <Paper
+          elevation={8}
+          sx={PAPER_SX}
+          onMouseDown={keepFocus}
+          onScroll={event => {
+            const paper = event.currentTarget
+            const rest =
+              paper.scrollHeight - paper.scrollTop - paper.clientHeight
+            if (rest <= LOAD_MORE_THRESHOLD) onLoadMore?.()
+          }}
+        >
+          <List
             id={listboxId}
             role="listbox"
             aria-label={labels.suggestions}
-            sx={LIST_SX}
             data-testid={testIds.listbox}
           >
             {suggestions.map(suggestion => (
@@ -915,8 +1193,6 @@ export function RecipientField({
                 id={optionId(suggestion.id)}
                 label={suggestion.label}
                 secondary={suggestion.secondary}
-                isAdded={suggestion.isAdded === true}
-                addedLabel={labels.alreadyAdded}
                 query={inputValue.trim()}
                 isActive={active?.id === suggestion.id}
                 onSelect={() => {
@@ -924,7 +1200,7 @@ export function RecipientField({
                 }}
               />
             ))}
-          </Box>
+          </List>
         </Paper>
       </Popper>
       <Box id={chipHelpId} className="u-visuallyhidden">
@@ -933,15 +1209,16 @@ export function RecipientField({
       {card === undefined ? null : (
         <ChipCard
           card={card}
-          chip={cardIndex === null ? null : (chips[cardIndex] ?? null)}
-          anchorEl={openCard?.anchor ?? null}
+          canEdit={canAdd}
+          chip={cardAt === null ? null : (chips[cardAt.index] ?? null)}
+          anchorEl={cardAt?.anchorEl ?? null}
           onClose={() => {
-            setOpenCard(null)
+            setCardAt(null)
           }}
           onEdit={() => {
-            const index = cardIndex
-            setOpenCard(null)
-            if (index !== null) editChip(index)
+            const index = cardAt?.index
+            setCardAt(null)
+            if (index !== undefined) editChip(index)
           }}
         />
       )}
@@ -957,42 +1234,56 @@ export function RecipientField({
 /** The card of the tag `chip`, closed without one */
 function ChipCard({
   card,
+  canEdit,
   chip,
   anchorEl,
   onClose,
   onEdit
 }: {
   card: RecipientFieldCard
+  canEdit: boolean
   chip: RecipientFieldChip | null
   anchorEl: HTMLElement | null
   onClose: () => void
   onEdit: () => void
 }): ReactElement {
-  const name = chip?.name ?? null
+  const name = chip?.name ?? ''
   const address = chip?.address ?? chip?.label ?? ''
   const { onCreateRule } = card
   return (
-    <RecipientCard
-      open={chip !== null && anchorEl !== null}
-      anchorEl={anchorEl}
+    <ContactCard
+      anchorEl={chip === null ? null : anchorEl}
       onClose={onClose}
       name={name}
       address={address}
-      initials={initialsOf(name ?? address)}
-      labels={card.labels}
-      onCopy={() => {
-        if (chip !== null) card.onCopy(chip.id)
-      }}
-      onEdit={onEdit}
-      onCreateRule={
-        onCreateRule === null
-          ? null
-          : () => {
-              onClose()
-              if (chip !== null) onCreateRule(chip.id)
-            }
-      }
-      testIds={card.testIds}
+      onCopy={card.onCopied}
+      actions={[
+        ...(canEdit
+          ? [
+              {
+                id: 'edit',
+                label: card.labels.edit,
+                isPrimary: true,
+                onClick: onEdit,
+                'data-testid': card.testIds?.edit
+              }
+            ]
+          : []),
+        ...(onCreateRule === null
+          ? []
+          : [
+              {
+                id: 'create-rule',
+                label: card.labels.createRule,
+                onClick: () => {
+                  onClose()
+                  if (chip !== null) onCreateRule(chip.id)
+                },
+                'data-testid': card.testIds?.createRule
+              }
+            ])
+      ]}
+      data-testid={card.testIds?.card}
     />
   )
 }

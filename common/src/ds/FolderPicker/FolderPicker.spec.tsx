@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactElement } from 'react'
 
 import { renderDs } from '@/ds/testing/renderDs'
 
@@ -7,7 +8,6 @@ import { FolderPicker, type FolderPickerSection } from './FolderPicker'
 
 const LABELS = {
   title: 'Move To',
-  close: 'Close',
   search: 'Search folders',
   empty: 'No folder',
   collapsed: 'subfolders hidden',
@@ -116,6 +116,59 @@ describe('FolderPicker', () => {
     )
   })
 
+  it('reaches a disabled folder with subfolders to unfold it, without picking it', async () => {
+    const onSelect = jest.fn()
+    renderDs(
+      <FolderPicker
+        open
+        labels={LABELS}
+        sections={[
+          {
+            id: 'team',
+            label: 'Team-mailboxes',
+            options: [
+              {
+                id: 'team-root',
+                label: 'bob-guests',
+                level: 1,
+                parentId: null,
+                hasChildren: true,
+                disabled: true
+              },
+              {
+                id: 'team-inbox',
+                label: 'Inbox',
+                level: 2,
+                parentId: 'team-root',
+                hasChildren: false
+              }
+            ]
+          }
+        ]}
+        onSelect={onSelect}
+        onClose={jest.fn()}
+      />
+    )
+    const search = screen.getByRole('combobox', { name: 'Search folders' })
+    await waitFor(() => {
+      expect(search).toHaveFocus()
+    })
+
+    await userEvent.keyboard('{ArrowDown}')
+    const root = screen.getByRole('option', { name: 'bob-guests' })
+    expect(search).toHaveAttribute('aria-activedescendant', root.id)
+    expect(root).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.keyboard('{Enter}')
+    expect(onSelect).not.toHaveBeenCalled()
+
+    await userEvent.keyboard('{ArrowRight}')
+    expect(root).toHaveAccessibleDescription('subfolders shown')
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+    expect(onSelect).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'team-inbox' })
+    )
+  })
+
   it('folds a block from its header, and searches every folder', async () => {
     renderPicker()
     const header = screen.getByRole('button', { name: 'Personal folders' })
@@ -130,5 +183,26 @@ describe('FolderPicker', () => {
     )
     expect(screen.getAllByRole('option')).toHaveLength(1)
     expect(screen.getByRole('option', { name: /^Alpha/ })).toBeVisible()
+  })
+
+  it('offers a "New folder" button only when asked', async () => {
+    const onCreate = jest.fn()
+    const picker = (create: (() => void) | null): ReactElement => (
+      <FolderPicker
+        open
+        labels={{ ...LABELS, create: 'New folder' }}
+        sections={SECTIONS}
+        onSelect={jest.fn()}
+        onClose={jest.fn()}
+        onCreate={create}
+      />
+    )
+    const { unmount } = renderDs(picker(null))
+    expect(screen.queryByRole('button', { name: 'New folder' })).toBe(null)
+    unmount()
+
+    renderDs(picker(onCreate))
+    await userEvent.click(screen.getByRole('button', { name: 'New folder' }))
+    expect(onCreate).toHaveBeenCalledTimes(1)
   })
 })

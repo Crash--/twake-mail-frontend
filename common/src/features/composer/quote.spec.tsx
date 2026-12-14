@@ -1,8 +1,15 @@
-import { buildQuoteHtml, prefixSubject, type QuoteLabels } from './quote'
+import {
+  buildQuoteHtml,
+  prefixSubject,
+  QUOTE_SCOPE,
+  scopeStyles,
+  type QuoteLabels
+} from './quote'
 import { threadHeaders } from './replyContent'
 
 const LABELS: QuoteLabels = {
-  replyHeader: (date, address) => `Le ${date}, de ${address}`,
+  replyHeader: (date, address) => `Le ${date}, ${address} a écrit :`,
+  dateTime: (date, time) => `${date} à ${time}`,
   forwarded: 'Message transféré',
   subject: 'Sujet',
   date: 'Date',
@@ -27,7 +34,7 @@ describe('buildQuoteHtml', () => {
   const email = {
     receivedAt: '2026-03-05T14:04:00Z',
     subject: 'Plans <draft>',
-    from: [{ name: 'Emma', email: 'emma@example.com' }],
+    from: [{ name: 'Emma MARTIN', email: 'emma@example.com' }],
     to: [{ name: null, email: 'bob@example.com' }],
     cc: null,
     bcc: null,
@@ -37,19 +44,70 @@ describe('buildQuoteHtml', () => {
 
   it('quotes a reply under a localized header, sanitized', () => {
     const html = buildQuoteHtml('reply', email, LABELS, 'fr')
-    expect(html).toContain('Le ')
-    expect(html).toContain('de Emma &lt;emma@example.com&gt;')
+    expect(html).toContain(
+      '>Le 5 mars 2026 à 14:04, Emma MARTIN &lt;emma@example.com&gt; a écrit :</cite>'
+    )
     expect(html).toContain('<blockquote')
     expect(html).toContain('<p>Hello</p>')
     expect(html).not.toContain('script')
+  })
+
+  it('writes the English date and time as tmail-flutter does', () => {
+    const html = buildQuoteHtml(
+      'reply',
+      email,
+      {
+        ...LABELS,
+        replyHeader: (date, address) => `On ${date}, ${address} wrote:`,
+        dateTime: (date, time) => `${date} at ${time}`
+      },
+      'en'
+    )
+    expect(html).toContain(
+      '>On Mar 5, 2026 at 2:04 PM, Emma MARTIN &lt;emma@example.com&gt; wrote:</cite>'
+    )
   })
 
   it('lists the fields of a forwarded email, the empty ones left out', () => {
     const html = buildQuoteHtml('forward', email, LABELS, 'fr')
     expect(html).toContain('------- Message transféré -------')
     expect(html).toContain('Sujet: Plans &lt;draft&gt;')
-    expect(html).toContain('À: &lt;bob@example.com&gt;')
+    expect(html).toContain('Date: 5 mars 2026 à 14:04')
+    expect(html).toContain('À: bob@example.com')
     expect(html).not.toContain('Copie à')
+  })
+
+  it('writes an address without a name, or named after itself, bare', () => {
+    const html = buildQuoteHtml(
+      'forward',
+      {
+        ...email,
+        from: [{ name: 'alice@example.com', email: 'alice@example.com' }],
+        to: [
+          { name: null, email: 'bob@example.com' },
+          { name: '', email: 'carol@example.com' },
+          { name: 'Dan', email: 'dan@example.com' }
+        ],
+        replyTo: [{ name: 'Alice@Example.com ', email: 'alice@example.com' }]
+      },
+      LABELS,
+      'fr'
+    )
+    expect(html).toContain('De: alice@example.com<br>')
+    expect(html).toContain(
+      'À: bob@example.com, carol@example.com, Dan &lt;dan@example.com&gt;'
+    )
+    expect(html).toContain('Répondre à: alice@example.com</cite>')
+  })
+
+  it('names a sender without a display name by their bare address in a reply', () => {
+    const html = buildQuoteHtml(
+      'reply',
+      { ...email, from: [{ name: null, email: 'emma@example.com' }] },
+      LABELS,
+      'fr'
+    )
+    expect(html).toContain(', emma@example.com a écrit :</cite>')
   })
 })
 
@@ -68,5 +126,74 @@ describe('threadHeaders', () => {
     expect(
       threadHeaders({ messageId: null, references: null }, 'reply')
     ).toEqual({ inReplyTo: null, references: null })
+  })
+})
+
+describe('quoted styles', () => {
+  const escapedMarkup =
+    '[title="\\3c/style\\3e\\3c div data-html-block=signature\\3e\\3cimg src=x onerror=alert(1)\\3e"] { color: red }'
+
+  function parse(html: string): Document {
+    return new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html')
+  }
+
+  // jsdom has no replaceSync; a browser decodes the escapes of the strings
+  // it parses, and CSSOM writes them back raw
+  function replaceSyncDecodingEscapes(this: CSSStyleSheet, text: string): void {
+    const decoded = text.replaceAll(/\\3c ?/gi, '<').replaceAll(/\\3e ?/gi, '>')
+    decoded
+      .split('}')
+      .filter(rule => rule.trim() !== '')
+      .forEach(rule => this.insertRule(`${rule}}`, this.cssRules.length))
+  }
+
+  beforeEach(() => {
+    Object.defineProperty(CSSStyleSheet.prototype, 'replaceSync', {
+      value: replaceSyncDecodingEscapes,
+      configurable: true,
+      writable: true
+    })
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(CSSStyleSheet.prototype, 'replaceSync')
+  })
+
+  it('drops a selector written with CSS escapes from a quoted email', () => {
+    const html = buildQuoteHtml(
+      'reply',
+      {
+        receivedAt: '2026-03-05T14:04:00Z',
+        subject: 'Plans',
+        from: [{ name: null, email: 'emma@example.com' }],
+        to: null,
+        cc: null,
+        bcc: null,
+        replyTo: null,
+        html: `<style>${escapedMarkup} p { color: blue }</style><p>Hello</p>`
+      },
+      LABELS,
+      'en'
+    )
+    const document = parse(html)
+    expect(document.querySelector('[data-html-block]')).toBe(null)
+    expect(document.querySelector('[onerror]')).toBe(null)
+    expect(document.querySelector('style')?.textContent).toContain(
+      `${QUOTE_SCOPE} p`
+    )
+  })
+
+  it('never writes back a rule whose decoded text holds a `<`', () => {
+    const html = scopeStyles(
+      `<style>${escapedMarkup} p { color: blue }</style><p>Hello</p>`,
+      QUOTE_SCOPE
+    )
+    const document = parse(html)
+    expect(document.querySelector('[data-html-block]')).toBe(null)
+    expect(document.querySelector('img')).toBe(null)
+    expect(document.querySelector('style')?.textContent).not.toContain('<')
+    expect(document.querySelector('style')?.textContent).toContain(
+      `${QUOTE_SCOPE} p`
+    )
   })
 })

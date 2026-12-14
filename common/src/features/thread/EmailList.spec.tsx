@@ -2,10 +2,12 @@ import { VirtuosoMockContext } from '@linagora/twake-mui'
 import { onlineManager } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Route, useParams } from 'react-router'
+import { Link, Route, useParams } from 'react-router'
 import { useState, type ReactElement } from 'react'
 
 import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
+import { writeMailboxView } from '@common/jmap/mailboxView'
+import { JMAP_REQUEST_TIMEOUT_MS } from '@common/jmap/requestDeadline'
 import {
   FAKE_ACCOUNT_ID,
   FAKE_USERNAME,
@@ -22,10 +24,12 @@ import {
 import { TeamMailboxEmbedProvider } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
 import { listEmailsOneByOne } from '@common/testing/emailsOneByOne'
+import { answerQueriesFromStaleIndex } from '@common/testing/staleIndex'
 
 import { EmailList } from './EmailList'
 import { ListFilterProvider } from './ListFilterProvider'
-import { EMAIL_LIST_PAGE_SIZE, threadKeys } from './queries'
+import { keepFirstPage } from './patchEmailList'
+import { EMAIL_LIST_PAGE_SIZE, threadKeys, type EmailListData } from './queries'
 
 function OpenedEmail(): ReactElement {
   const { mailboxId, emailId } = useParams()
@@ -80,6 +84,10 @@ function makeEmails(count: number): ReturnType<typeof makeEmail>[] {
     })
   )
 }
+
+// Its paging tests render two pages and more of rows (30 each) in jsdom: about
+// 3.5 s on an idle machine, past the default 5 s on a loaded one
+jest.setTimeout(15_000)
 
 describe('EmailList', () => {
   listEmailsOneByOne()
@@ -193,6 +201,144 @@ describe('EmailList', () => {
     expect(await screen.findByText(`Email ${total - 1}`)).toBeVisible()
   })
 
+  it('waits for a scroll before loading the next page when the first one fills the viewport', async () => {
+    const server = makeFakeJmapServer({
+      emails: makeEmails(EMAIL_LIST_PAGE_SIZE * 2)
+    })
+    // 16 rows in view: with the overscan, rows up to the 20th are rendered
+    renderList(server, 'mailbox-inbox', null, 56 * 16)
+    const queriedPositions = (): unknown[] =>
+      server.requests.flatMap(({ methodCalls }) =>
+        methodCalls
+          .filter(([name]) => name === 'Email/query')
+          .map(([, args]) => args.position)
+      )
+
+    await screen.findAllByTestId('email-list-item')
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 50))
+    })
+    expect(queriedPositions()).toEqual([0])
+
+    const scroller = document.querySelector('[data-virtuoso-scroller]')
+    if (!scroller) throw new Error('No scroller')
+    fireEvent.scroll(scroller, { target: { scrollTop: 56 * 5 } })
+    await waitFor(() => {
+      expect(queriedPositions()).toEqual([0, EMAIL_LIST_PAGE_SIZE])
+    })
+  })
+
+  it('shows the progress of the next page inside the list, after its last row', async () => {
+    const server = makeFakeJmapServer({
+      emails: makeEmails(EMAIL_LIST_PAGE_SIZE * 2)
+    })
+    renderList(server, 'mailbox-inbox', null, 56 * 10)
+    await screen.findAllByTestId('email-list-item')
+    const scroller = document.querySelector('[data-virtuoso-scroller]')
+    if (!scroller) throw new Error('No scroller')
+    const release = server.holdRequests('Email/query')
+
+    fireEvent.scroll(scroller, {
+      target: { scrollTop: 56 * (EMAIL_LIST_PAGE_SIZE - 5) }
+    })
+
+    // In the table: a box below it would shrink the list, moving its rows
+    const progress = await screen.findByRole('progressbar', {
+      name: 'Loading... Please wait!'
+    })
+    expect(screen.getByTestId('email-list')).toContainElement(progress)
+    expect(progress.closest('tfoot')).not.toBe(null)
+    release()
+    expect(await screen.findByText('Email 30')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(progress).not.toBeInTheDocument()
+    })
+  })
+
+  it('shows the most recent emails again on Refresh, as tmail-flutter', async () => {
+    const server = makeFakeJmapServer({ emails: makeEmails(40) })
+    renderList(server, 'mailbox-inbox', null, 56 * 10)
+    await screen.findAllByTestId('email-list-item')
+    const scroller = document.querySelector('[data-virtuoso-scroller]')
+    if (!scroller) throw new Error('No scroller')
+    fireEvent.scroll(scroller, { target: { scrollTop: 56 * 25 } })
+    expect(scroller.scrollTop).toBe(56 * 25)
+
+    await userEvent.click(screen.getByTestId('list-refresh-button'))
+
+    expect(scroller.scrollTop).toBe(0)
+  })
+
+  it('shows the most recent emails again when the open folder is opened again, not back from an email', async () => {
+    const server = makeFakeJmapServer({ emails: makeEmails(40) })
+    renderWithProviders(
+      <VirtuosoMockContext.Provider
+        value={{ viewportHeight: 56 * 10, itemHeight: 56 }}
+      >
+        <Link to="/mailbox/mailbox-inbox">Inbox</Link>
+        <Link to="/mailbox/mailbox-inbox" state={{ focusEmailId: 'e25' }}>
+          Back
+        </Link>
+        <EmailList mailboxId="mailbox-inbox" />
+      </VirtuosoMockContext.Provider>,
+      {
+        route: '/mailbox/mailbox-inbox',
+        path: '/mailbox/:mailboxId',
+        withJmapSession: true,
+        jmapServer: server
+      }
+    )
+    await screen.findAllByTestId('email-list-item')
+    const scroller = document.querySelector('[data-virtuoso-scroller]')
+    if (!scroller) throw new Error('No scroller')
+
+    fireEvent.scroll(scroller, { target: { scrollTop: 56 * 25 } })
+    await userEvent.click(screen.getByRole('link', { name: 'Back' }))
+    expect(scroller.scrollTop).toBe(56 * 25)
+
+    await userEvent.click(screen.getByRole('link', { name: 'Inbox' }))
+    expect(scroller.scrollTop).toBe(0)
+  })
+
+  it('fills the viewport again after a refetch cut the list to its first page', async () => {
+    const server = makeFakeJmapServer({
+      emails: makeEmails(EMAIL_LIST_PAGE_SIZE * 2 + 5)
+    })
+    const { queryClient } = renderList(server, 'mailbox-inbox', null, 56 * 25)
+    const queriedPositions = (): unknown[] =>
+      server.requests.flatMap(({ methodCalls }) =>
+        methodCalls
+          .filter(([name]) => name === 'Email/query')
+          .map(([, args]) => args.position)
+      )
+    await waitFor(() => {
+      expect(queriedPositions()).toEqual([0, EMAIL_LIST_PAGE_SIZE])
+    })
+
+    // As push when it cannot compute the changes (many emails moved): the
+    // first page alone, fetched again, leaves the end of the viewport near.
+    // The list shows it while it is fetched again
+    const key = threadKeys.list(FAKE_ACCOUNT_ID, 'mailbox-inbox')
+    const release = server.holdRequests('Email/query')
+    await act(async () => {
+      queryClient.setQueryData<EmailListData>(key, data =>
+        data ? keepFirstPage(data) : data
+      )
+      queryClient.invalidateQueries({ queryKey: key }).catch(() => undefined)
+      await new Promise(resolve => setTimeout(resolve, 0))
+    })
+    release()
+
+    await waitFor(() => {
+      expect(queriedPositions()).toEqual([
+        0,
+        EMAIL_LIST_PAGE_SIZE,
+        0,
+        EMAIL_LIST_PAGE_SIZE
+      ])
+    })
+  })
+
   it('reloads a list shown again once stale, even after its last page', async () => {
     const server = makeFakeJmapServer({ emails: makeEmails(3) })
     function TogglableList(): ReactElement {
@@ -291,6 +437,103 @@ describe('EmailList', () => {
     ).not.toHaveAccessibleName(/Event invitation/)
   })
 
+  it('puts the labels first, then the state icons, then the subject', async () => {
+    const server = makeFakeJmapServer({
+      capabilities: FAKE_LINAGORA_CAPABILITIES,
+      emails: [
+        makeEmail({
+          id: 'both',
+          subject: 'Both',
+          keywords: { $seen: true, $answered: true, work: true },
+          headers: { Importance: 'high' }
+        })
+      ]
+    })
+    installFakeLabels(server, [
+      { id: 'work', displayName: 'Work', keyword: 'work', color: '#273891' }
+    ])
+    renderList(server)
+
+    const link = await screen.findByRole('link', { name: /Both/ })
+    const order = [
+      await within(link).findByTestId('label-chip'),
+      within(link).getByTestId('email-list-item-answered'),
+      within(link).getByTestId('important-flag-icon'),
+      within(link).getByTestId('email-list-item-subject')
+    ]
+    order.slice(1).forEach((element, index) => {
+      expect(order[index]?.compareDocumentPosition(element)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      )
+    })
+  })
+
+  it('keeps the room of the attachment on every row, its icon on an email with one only', async () => {
+    renderList(
+      makeFakeJmapServer({
+        emails: [
+          makeEmail({ id: 'file', subject: 'With file', hasAttachment: true }),
+          makeEmail({ id: 'plain', subject: 'Without file' })
+        ]
+      })
+    )
+
+    const withFile = await screen.findByRole('link', { name: /With file/ })
+    const withoutFile = screen.getByRole('link', { name: /Without file/ })
+    expect(
+      within(withFile).getByTestId('email-list-item-attachment-room')
+    ).not.toBeEmptyDOMElement()
+    expect(
+      within(withoutFile).getByTestId('email-list-item-attachment-room')
+    ).toBeEmptyDOMElement()
+  })
+
+  it('gives the subject the whole room when the preview is only blank', async () => {
+    renderList(
+      makeFakeJmapServer({
+        emails: [makeEmail({ id: 'blank', subject: 'Blank', preview: '   ' })]
+      })
+    )
+
+    const link = await screen.findByRole('link', { name: /Blank/ })
+    expect(within(link).queryByTestId('email-list-item-preview')).toBe(null)
+  })
+
+  it('puts the answered state right before the subject, only on an answered email', async () => {
+    renderList(
+      makeFakeJmapServer({
+        emails: [
+          makeEmail({
+            id: 'answered',
+            subject: 'Answered',
+            keywords: { $seen: true, $answered: true }
+          }),
+          makeEmail({
+            id: 'plain',
+            subject: 'Plain',
+            keywords: { $seen: true }
+          })
+        ]
+      })
+    )
+
+    const link = await screen.findByRole('link', { name: /Answered/ })
+    const state = within(link).getByTestId('email-list-item-answered')
+    expect(state).toHaveAccessibleName('Replied message')
+    expect(
+      state.compareDocumentPosition(
+        within(link).getByTestId('email-list-item-subject')
+      )
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    // Not in a slot of its own before the sender any more
+    expect(screen.getAllByTestId('email-list-item-answered')).toHaveLength(1)
+    expect(
+      within(screen.getByRole('link', { name: /Plain/ })).queryByTestId(
+        'email-list-item-answered'
+      )
+    ).toBe(null)
+  })
+
   it('shows rows of skeleton, busy and hidden to screen readers, while the emails load', async () => {
     const server = makeFakeJmapServer({
       emails: [makeEmail({ id: 'e1', subject: 'Landed' })]
@@ -337,6 +580,65 @@ describe('EmailList', () => {
     expect(framed.closest('.u-ph-1.u-pb-1')).not.toBe(null)
   })
 
+  it('names the folder in a level-1 heading, for the screen readers', async () => {
+    renderList(makeFakeJmapServer({ emails: [] }))
+
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: 'Inbox'
+    })
+    expect(heading).toHaveClass('u-visuallyhidden')
+  })
+
+  it('shows a list that failed to load as a section of the folder view, under its h1', async () => {
+    const server = makeFakeJmapServer({ emails: makeEmails(2) })
+    server.methodErrors.set('Email/query', 'serverFail')
+    renderList(server)
+
+    const error = await screen.findByTestId('email-list-error')
+    expect(error).toHaveAttribute('role', 'alert')
+    expect(
+      within(error).getByRole('heading', {
+        level: 2,
+        name: 'Error! An error occurred. Please try again later.'
+      })
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Inbox' })).toBe(
+      screen.getByTestId('email-list-title')
+    )
+    await waitFor(() => {
+      expect(document.title).toBe('Inbox - Twake Mail')
+    })
+    server.methodErrors.delete('Email/query')
+    await userEvent.click(within(error).getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByText('Email 0')).toBeInTheDocument()
+    expect(screen.queryByTestId('email-list-error')).toBe(null)
+  })
+
+  it('shows the error with Retry when the server never answers, and recovers once it does', async () => {
+    jest.useFakeTimers()
+    try {
+      const server = makeFakeJmapServer({ emails: makeEmails(2) })
+      const release = server.holdRequests('Email/query')
+      renderList(server)
+      await waitFor(() => {
+        expect(server.calledMethods()).toContain('Email/query')
+      })
+
+      act(() => {
+        jest.advanceTimersByTime(JMAP_REQUEST_TIMEOUT_MS)
+      })
+
+      const error = await screen.findByTestId('email-list-error')
+      release()
+      fireEvent.click(within(error).getByRole('button', { name: 'Retry' }))
+      expect(await screen.findByText('Email 0')).toBeInTheDocument()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
   it('shows the empty view for a mailbox without emails', async () => {
     renderList(makeFakeJmapServer({ emails: [] }))
 
@@ -372,6 +674,85 @@ describe('EmailList', () => {
       'There are no emails that match your current filter.'
     )
     expect(empty).not.toHaveTextContent('Start to compose emails.')
+  })
+
+  it('lists under "Unread" only unread emails when the index lags behind', async () => {
+    // The index still sees the first page of emails unread: they were read
+    // since
+    const read = makeEmails(EMAIL_LIST_PAGE_SIZE + 2)
+    const indexed = read.map(email => ({ ...email, keywords: {} }))
+    const server = makeFakeJmapServer({
+      emails: [
+        ...read.slice(0, EMAIL_LIST_PAGE_SIZE),
+        ...indexed.slice(EMAIL_LIST_PAGE_SIZE)
+      ]
+    })
+    renderWithProviders(
+      <ListFilterProvider>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 100_000, itemHeight: 56 }}
+        >
+          <EmailList mailboxId="mailbox-inbox" />
+        </VirtuosoMockContext.Provider>
+      </ListFilterProvider>,
+      {
+        route: '/mailbox/mailbox-inbox',
+        path: '/mailbox/:mailboxId',
+        withJmapSession: true,
+        jmapServer: server
+      }
+    )
+    await screen.findAllByTestId('email-list-item')
+    answerQueriesFromStaleIndex(server, indexed)
+
+    await userEvent.click(screen.getByTestId('list-filter-button'))
+    await userEvent.click(await screen.findByTestId('quick-filter-unread'))
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByTestId('email-list-item').map(row => row.textContent)
+      ).toEqual([
+        expect.stringContaining('Email 30'),
+        expect.stringContaining('Email 31')
+      ])
+    })
+    expect(screen.queryByTestId('empty-thread-view')).toBe(null)
+    // The rows left out do not count: two rows, and the header row
+    expect(screen.getByRole('table')).toHaveAttribute('aria-rowcount', '3')
+  })
+
+  it('shows the error of a next page when the pages loaded list nothing', async () => {
+    const read = makeEmails(EMAIL_LIST_PAGE_SIZE + 2)
+    const indexed = read.map(email => ({ ...email, keywords: {} }))
+    const server = makeFakeJmapServer({ emails: read })
+    renderWithProviders(
+      <ListFilterProvider>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 100_000, itemHeight: 56 }}
+        >
+          <EmailList mailboxId="mailbox-inbox" />
+        </VirtuosoMockContext.Provider>
+      </ListFilterProvider>,
+      {
+        route: '/mailbox/mailbox-inbox',
+        path: '/mailbox/:mailboxId',
+        withJmapSession: true,
+        jmapServer: server
+      }
+    )
+    await screen.findAllByTestId('email-list-item')
+    answerQueriesFromStaleIndex(server, indexed)
+    const staleQuery = server.handlers.get('Email/query')
+    // The first page, all stale, loads; the next one fails
+    server.handlers.set('Email/query', args => {
+      server.methodErrors.set('Email/query', 'serverFail')
+      return staleQuery?.(args)
+    })
+
+    await userEvent.click(screen.getByTestId('list-filter-button'))
+    await userEvent.click(await screen.findByTestId('quick-filter-unread'))
+
+    expect(await screen.findByTestId('email-list-error')).toBeInTheDocument()
   })
 
   describe('offline', () => {
@@ -472,6 +853,52 @@ describe('EmailList', () => {
     expect(
       await screen.findByTestId('email-list-item-sender')
     ).toHaveTextContent('Bob Dupont')
+  })
+
+  it('shows the recipients in the Sent folder of a team mailbox, known by its name', async () => {
+    renderList(
+      makeFakeJmapServer({
+        mailboxes: [...makeDefaultMailboxes(), ...makeTeamMailboxes()],
+        emails: [
+          makeEmail({
+            id: 'team-sent',
+            mailboxIds: { 'team-sent': true },
+            from: [{ name: null, email: 'team@example.com' }],
+            to: [{ name: null, email: 'alice@example.com' }]
+          })
+        ]
+      }),
+      'team-sent'
+    )
+
+    expect(
+      await screen.findByTestId('email-list-item-sender')
+    ).toHaveTextContent('alice@example.com')
+  })
+
+  it('says that a draft has no recipient yet', async () => {
+    renderList(
+      makeFakeJmapServer({
+        emails: [
+          makeEmail({
+            id: 'draft',
+            subject: 'QA tpl',
+            mailboxIds: { 'mailbox-drafts': true },
+            keywords: { $draft: true, $seen: true },
+            to: []
+          })
+        ]
+      }),
+      'mailbox-drafts'
+    )
+
+    const row = await screen.findByTestId('email-list-item')
+    expect(within(row).getByTestId('email-list-item-sender')).toHaveTextContent(
+      'No recipient'
+    )
+    expect(within(row).getByRole('link')).toHaveAccessibleName(
+      /^No recipient, QA tpl/
+    )
   })
 
   it('opens an email on click', async () => {
@@ -749,17 +1176,177 @@ describe('EmailList', () => {
       expect(avatar).toHaveAttribute('aria-checked', 'true')
     })
 
+    it('selects a row held down (a context menu on Android), then selects a tapped row instead of opening it', async () => {
+      renderList(
+        makeFakeJmapServer({
+          emails: [
+            makeEmail({ id: 'first', subject: 'Fresh news' }),
+            makeEmail({ id: 'second', subject: 'Old news' })
+          ]
+        })
+      )
+      const [first, second] = await screen.findAllByTestId('email-list-item')
+      if (first === undefined || second === undefined) throw new Error('rows')
+      const avatarOf = (row: HTMLElement): HTMLElement =>
+        within(row).getByRole('checkbox', { name: /^Select / })
+
+      fireEvent.contextMenu(first)
+
+      expect(avatarOf(first)).toHaveAttribute('aria-checked', 'true')
+      expect(screen.queryByTestId('email-context-menu')).toBe(null)
+
+      await userEvent.click(within(second).getByRole('link'))
+
+      expect(avatarOf(second)).toHaveAttribute('aria-checked', 'true')
+      // Highlighted as the selected rows of Teammail 1.1
+      expect(second).toHaveClass('Mui-selected')
+      expect(screen.getByTestId('selection-toolbar-count')).toHaveTextContent(
+        '2 selected'
+      )
+    })
+
+    it('keeps the menu of a row on a right click in a narrow window with a mouse', async () => {
+      mockViewport({ width: 390, touch: false })
+      renderList(
+        makeFakeJmapServer({
+          emails: [makeEmail({ id: 'first', subject: 'Fresh news' })]
+        })
+      )
+      const row = await screen.findByTestId('email-list-item')
+
+      fireEvent.contextMenu(row, { clientX: 120, clientY: 80 })
+
+      expect(await screen.findByTestId('email-context-menu')).toBeVisible()
+      // Under the menu, out of the accessibility tree
+      expect(
+        within(row).getByTestId('email-list-item-checkbox')
+      ).toHaveAttribute('aria-checked', 'false')
+    })
+
+    it('selects every row from "Select all" under the selection bar, and clears them from it', async () => {
+      renderList(makeFakeJmapServer({ emails: makeEmails(3) }))
+      const [row] = await screen.findAllByTestId('email-list-item')
+      if (row === undefined) throw new Error('No row')
+      await userEvent.click(
+        within(row).getByRole('checkbox', { name: /^Select / })
+      )
+      const selectAll = screen.getByRole('checkbox', { name: 'Select all' })
+      expect(selectAll).not.toBeChecked()
+
+      await userEvent.click(selectAll)
+
+      expect(screen.getByTestId('selection-toolbar-count')).toHaveTextContent(
+        '3 selected'
+      )
+      expect(selectAll).toBeChecked()
+
+      await userEvent.click(selectAll)
+
+      expect(screen.queryByTestId('selection-toolbar')).toBe(null)
+    })
+
     it('leaves room for the floating button after the last row', async () => {
       const { container } = renderList(
         makeFakeJmapServer({ emails: makeEmails(2) })
       )
 
       await screen.findAllByTestId('email-list-item')
-      expect(container.querySelector('tfoot')).toHaveAttribute(
+      expect(container.querySelector('tfoot tr')).toHaveAttribute(
         'aria-hidden',
         'true'
       )
     })
+  })
+
+  describe('on a tablet', () => {
+    afterEach(resetViewport)
+
+    function renderTwoRows(): void {
+      renderList(
+        makeFakeJmapServer({
+          emails: [
+            makeEmail({ id: 'first', subject: 'Fresh news' }),
+            makeEmail({ id: 'second', subject: 'Old news' })
+          ]
+        })
+      )
+    }
+    const avatarOf = (row: HTMLElement): HTMLElement =>
+      within(row).getByTestId('email-list-item-checkbox')
+
+    it('with a touch screen, selects as a phone does: a long press, then a tap, a round check', async () => {
+      mockViewport({ width: 820, touch: true })
+      renderTwoRows()
+      const [first, second] = await screen.findAllByTestId('email-list-item')
+      if (first === undefined || second === undefined) throw new Error('rows')
+
+      // A long press, as Android reports it
+      fireEvent.contextMenu(first)
+      await userEvent.click(within(second).getByRole('link'))
+
+      expect(avatarOf(first)).toHaveAttribute('aria-checked', 'true')
+      expect(avatarOf(second)).toHaveAttribute('aria-checked', 'true')
+      expect(second).toHaveClass('Mui-selected')
+      expect(avatarOf(second).querySelector('svg')).toHaveAttribute(
+        'width',
+        '20'
+      )
+      expect(
+        screen.getByRole('checkbox', { name: 'Select all' })
+      ).toBeInTheDocument()
+    })
+
+    it('with a mouse, keeps the checked box, the menu of a row and its links', async () => {
+      mockViewport({ width: 820, touch: false })
+      renderTwoRows()
+      const [first] = await screen.findAllByTestId('email-list-item')
+      if (first === undefined) throw new Error('rows')
+
+      await userEvent.click(avatarOf(first))
+
+      expect(avatarOf(first)).toHaveAttribute('aria-checked', 'true')
+      expect(avatarOf(first).querySelector('svg')).not.toHaveAttribute(
+        'width',
+        '20'
+      )
+      expect(first).not.toHaveClass('Mui-selected')
+      expect(
+        screen.getByRole('button', { name: 'Select all' })
+      ).toHaveAttribute('aria-pressed', 'false')
+
+      fireEvent.contextMenu(first, { clientX: 120, clientY: 80 })
+
+      expect(await screen.findByTestId('email-context-menu')).toBeVisible()
+    })
+  })
+
+  it('lists an email the server cannot read as unavailable, with the others', async () => {
+    const server = makeFakeJmapServer({ emails: makeEmails(3) })
+    server.lostContents.add('e1')
+    renderList(server)
+
+    expect(await screen.findByText('Email 0')).toBeInTheDocument()
+    expect(screen.getByText('Email 2')).toBeInTheDocument()
+    const rows = screen.getAllByTestId('email-list-item')
+    expect(rows).toHaveLength(3)
+    expect(
+      screen
+        .getByText('This message is unavailable')
+        .closest('[data-testid="email-list-item"]')
+    ).toBe(rows[1])
+    expect(screen.queryByTestId('email-list-error')).toBe(null)
+  })
+
+  it('lists a conversation the server cannot read as unavailable, with the others', async () => {
+    window.localStorage.setItem('twake-mail.preferences.thread', 'true')
+    const server = makeFakeJmapServer({ emails: makeEmails(2) })
+    server.lostContents.add('e0')
+    renderList(server)
+
+    expect(await screen.findByText('Email 1')).toBeInTheDocument()
+    expect(screen.getAllByTestId('email-list-item')).toHaveLength(2)
+    expect(screen.getByText('This message is unavailable')).toBeInTheDocument()
+    window.localStorage.clear()
   })
 
   it('shows one row per conversation with its size when threads are on', async () => {
@@ -850,6 +1437,68 @@ describe('EmailList', () => {
     window.localStorage.clear()
   })
 
+  it('names the owner of a mailbox delegated to the user instead of "Me" (#698)', async () => {
+    window.localStorage.setItem('twake-mail.preferences.thread', 'true')
+    writeMailboxView(FAKE_USERNAME, {
+      kind: 'delegated',
+      accountId: 'account-boss'
+    })
+    const server = makeFakeJmapServer({
+      delegatedAccounts: [
+        { accountId: 'account-boss', name: 'boss@example.com' }
+      ],
+      emails: [
+        makeEmail({
+          id: 'first',
+          threadId: 'lunch',
+          subject: 'Team lunch',
+          mailboxIds: { 'mailbox-sent': true },
+          from: [{ name: 'Boss QA', email: 'boss@example.com' }],
+          keywords: { $seen: true },
+          receivedAt: '2026-10-01T08:00:00Z'
+        }),
+        makeEmail({
+          id: 'last',
+          threadId: 'lunch',
+          subject: 'Re: Team lunch',
+          from: [{ name: null, email: FAKE_USERNAME }],
+          receivedAt: '2026-10-02T08:00:00Z'
+        })
+      ]
+    })
+    renderList(server)
+
+    const row = await screen.findByTestId('email-list-item')
+    expect(within(row).getByTestId('email-list-item-sender')).toHaveTextContent(
+      /^Boss QA, alice@example\.com$/
+    )
+    window.localStorage.clear()
+    window.sessionStorage.clear()
+  })
+
+  it('shows the email of a conversation whose thread the server lost', async () => {
+    window.localStorage.setItem('twake-mail.preferences.thread', 'true')
+    const server = makeFakeJmapServer({
+      emails: [
+        makeEmail({
+          id: 'orphan',
+          threadId: 'lost',
+          subject: 'Old news',
+          from: [{ name: 'Bob Dupont', email: 'bob@example.com' }]
+        })
+      ]
+    })
+    server.lostThreads.add('lost')
+    renderList(server)
+
+    const row = await screen.findByTestId('email-list-item')
+    expect(row).toHaveAttribute('data-unread', 'true')
+    expect(within(row).getByTestId('email-list-item-sender')).toHaveTextContent(
+      /^Bob Dupont$/
+    )
+    window.localStorage.clear()
+  })
+
   it('reads and stars every email of a conversation from its row', async () => {
     window.localStorage.setItem('twake-mail.preferences.thread', 'true')
     const server = makeFakeJmapServer({
@@ -887,6 +1536,51 @@ describe('EmailList', () => {
     })
     expect(row()).not.toHaveAttribute('data-unread')
     window.localStorage.clear()
+  })
+
+  it('stands a conversation row for its email alone until the folders load', async () => {
+    window.localStorage.setItem('twake-mail.preferences.thread', 'true')
+    const server = makeFakeJmapServer({
+      emails: [
+        makeEmail({
+          id: 'deleted',
+          threadId: 'plan',
+          subject: 'Plan',
+          mailboxIds: { 'mailbox-trash': true },
+          receivedAt: '2026-10-01T08:00:00Z'
+        }),
+        makeEmail({
+          id: 'reply',
+          threadId: 'plan',
+          subject: 'Re: Plan',
+          receivedAt: '2026-10-03T08:00:00Z'
+        })
+      ]
+    })
+    const release = server.holdRequests('Mailbox/get')
+    try {
+      renderList(server)
+      const row = await screen.findByTestId('email-list-item')
+      expect(
+        screen.getByRole('link', { name: /Re: Plan/ })
+      ).not.toHaveAccessibleName(/2 messages/)
+
+      await userEvent.click(
+        within(row).getByRole('button', { name: 'Mark as read' })
+      )
+      release()
+
+      await waitFor(() => {
+        const updated = server.requests
+          .flatMap(request => request.methodCalls)
+          .filter(([name]) => name === 'Email/set')
+          .flatMap(([, args]) => Object.keys(args.update ?? {}))
+        expect(updated).toEqual(['reply'])
+      })
+    } finally {
+      release()
+      window.localStorage.clear()
+    }
   })
 
   it('shows on a conversation row the labels of the email that stands for it', async () => {
@@ -959,5 +1653,51 @@ describe('EmailList', () => {
 
     expect(within(row).queryByTestId('label-chips')).toBe(null)
     window.localStorage.clear()
+  })
+
+  describe('label chips of a row', () => {
+    afterEach(resetViewport)
+
+    function renderThreeLabels(): void {
+      const server = makeFakeJmapServer({
+        capabilities: FAKE_LINAGORA_CAPABILITIES,
+        emails: [
+          makeEmail({
+            id: 'plan',
+            subject: 'Plan',
+            keywords: { $seen: true, design: true, urgent: true, home: true }
+          })
+        ]
+      })
+      installFakeLabels(server, [
+        { id: 'design', displayName: 'Design', keyword: 'design' },
+        { id: 'urgent', displayName: 'Urgent', keyword: 'urgent' },
+        { id: 'home', displayName: 'Home', keyword: 'home' }
+      ])
+      renderList(server)
+    }
+
+    it('shows three on a desktop, as tmail-flutter', async () => {
+      mockViewport({ width: 1440, touch: false })
+      renderThreeLabels()
+
+      const row = await screen.findByTestId('email-list-item')
+      const chips = await within(row).findAllByTestId('label-chip')
+      expect(chips.map(chip => chip.textContent)).toEqual([
+        'Design',
+        'Home',
+        'Urgent'
+      ])
+      expect(within(row).queryByTestId('label-chip-more')).toBe(null)
+    })
+
+    it('shows one then "+N" on a phone', async () => {
+      mockViewport({ width: 390, touch: true })
+      renderThreeLabels()
+
+      const row = await screen.findByTestId('email-list-item')
+      expect(await within(row).findAllByTestId('label-chip')).toHaveLength(1)
+      expect(within(row).getByTestId('label-chip-more')).toHaveTextContent('+2')
+    })
   })
 })

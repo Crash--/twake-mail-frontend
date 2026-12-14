@@ -1,12 +1,14 @@
-import type { Email, EmailAddress, JmapClient } from 'jmap-client-ts'
+import type { Email, EmailAddress, JmapClient } from '@linagora/jmap-client-ts'
 
 import {
   findReferencedCids,
   joinHtmlValues,
   plainTextToHtml
 } from '@common/features/email/emailBody'
+import { isInlineImageType } from '@common/features/email/attachmentPreview'
 import type { IdentitySummary } from '@common/features/identities/queries'
 import { normalizeCid } from '@common/features/email/sanitizeEmailHtml'
+import { isRestricted } from '@common/features/labels/restrictedDistribution'
 
 import {
   isMarkedImportant,
@@ -21,6 +23,7 @@ import {
   READ_RECEIPT_REQUEST_HEADER,
   type AttachedFile
 } from './composeEmail'
+import { sanitizeDraftHtml } from './draftHtml'
 import { blockRemoteImages, fromEmailHtml, hasBlockedImages } from './emailHtml'
 import type { InlineImageStore, StoredImage } from './InlineImageStore'
 import { mailtoBodyHtml, type MailtoFields } from './mailto'
@@ -87,8 +90,16 @@ export interface ComposerContent {
    * came): the next one looks for it (`findStrayVersions`)
    */
   mayHaveStrays: boolean
-  /** "Request read receipt" and "Mark as important" of the "More" menu */
+  /**
+   * "Request read receipt", "Mark as important", "Restricted
+   * distribution" and "Send anonymously" of the "More" menu
+   */
   options: SendOptions
+  /**
+   * The message answers a restricted email: restricted distribution stays
+   * on, and no recipient can be added (`docs/restricted-distribution.md`)
+   */
+  isRestrictedRequired: boolean
   /**
    * Where read receipts go: the sender of a reopened draft (tmail-flutter);
    * null for the account address
@@ -110,11 +121,21 @@ export interface ComposerContent {
 export interface SendOptions {
   requestReadReceipt: boolean
   isImportant: boolean
+  /** Sent with the `dr` keyword and the `X-Twake-Restricted-Distribution` header */
+  isRestricted: boolean
+  /**
+   * Sent from a team mailbox, the message does not name the user in
+   * `Sender`: only the address of the team shows. Without effect from the
+   * user's own addresses.
+   */
+  isAnonymous: boolean
 }
 
 export const NO_SEND_OPTIONS: SendOptions = {
   requestReadReceipt: false,
-  isImportant: false
+  isImportant: false,
+  isRestricted: false,
+  isAnonymous: false
 }
 
 /**
@@ -125,6 +146,15 @@ export function identityBcc(
   identity: Pick<IdentitySummary, 'bcc'> | null | undefined
 ): Recipient[] {
   return toRecipients(identity?.bcc)
+}
+
+const EMPTY_LINE = '<p></p>'
+
+/** Empty lines at the end are no change: a click below the quote adds one */
+function withoutTrailingEmptyLines(html: string): string {
+  let end = html.length
+  while (html.endsWith(EMPTY_LINE, end)) end -= EMPTY_LINE.length
+  return html.slice(0, end)
 }
 
 /** What makes two states of a message different */
@@ -140,9 +170,11 @@ export function fingerprint(
     identityId,
     recipients,
     subject,
-    storageHtml,
+    withoutTrailingEmptyLines(storageHtml),
     options.requestReadReceipt,
     options.isImportant,
+    options.isRestricted,
+    options.isAnonymous,
     // Their local ids: a save moves their blobs, not the files
     attachments
       .filter(attachment => attachment.status === 'done')
@@ -194,6 +226,7 @@ export function newMessageContent(
     draftSession: crypto.randomUUID(),
     mayHaveStrays: false,
     options,
+    isRestrictedRequired: false,
     readReceiptAddress: null,
     templateId: null,
     opensOn: null
@@ -246,6 +279,7 @@ export const DRAFT_PROPERTIES = [
   'attachments',
   'subject',
   'from',
+  'sender',
   'to',
   'cc',
   'bcc',
@@ -267,7 +301,8 @@ const DRAFT_BODY_PROPERTIES = [
   'size',
   'name',
   'disposition',
-  'cid'
+  'cid',
+  'charset'
 ] as const
 
 type DraftEmail = Pick<
@@ -278,12 +313,14 @@ type DraftEmail = Pick<
   | 'attachments'
   | 'subject'
   | 'from'
+  | 'sender'
   | 'to'
   | 'cc'
   | 'bcc'
   | 'replyTo'
   | 'inReplyTo'
   | 'references'
+  | 'keywords'
 > & {
   [IDENTITY_HEADER]?: string | null
   [ANSWERING_HEADER]?: string | null
@@ -324,6 +361,37 @@ function draftIdentity(
 }
 
 /**
+ * Whether a restricted draft answers a restricted email, so that it keeps
+ * the constraints of the answer (no recipient added, the option locked).
+ * The draft knows what it answers (`ANSWERING_HEADER`, written by this app):
+ * the answered email is read again, the source of truth, rather than
+ * trusting the draft alone, so that a reply where the author turned the
+ * option on by hand stays free. When the answered email cannot be told
+ * (deleted since, the request failing, or a draft of another client that
+ * only has `In-Reply-To`), the lock stays: it fails closed.
+ */
+async function answersRestrictedEmail(
+  client: JmapClient,
+  accountId: string,
+  draft: Pick<DraftEmail, 'inReplyTo'>,
+  answering: Answering | null
+): Promise<boolean> {
+  if (answering === null) return (draft.inReplyTo ?? []).length > 0
+  try {
+    const response = await client.call('Email/get', {
+      accountId,
+      ids: [answering.emailId],
+      properties: ['keywords']
+    })
+    const answered = response.list[0]
+    return answered === undefined || isRestricted(answered.keywords)
+  } catch (error: unknown) {
+    console.warn('[composer] Answered email not read', error)
+    return true
+  }
+}
+
+/**
  * A draft of the server, as the composer reopens it: its inline images
  * registered and downloaded, its other files attached. A template opens
  * the same way, as a new message that "Save as template" updates
@@ -340,8 +408,14 @@ export async function loadDraftContent(
   images: InlineImageStore,
   {
     isTemplate = false,
-    asNew = false
-  }: { isTemplate?: boolean; asNew?: boolean } = {}
+    asNew = false,
+    isAnonymousByDefault = false
+  }: {
+    isTemplate?: boolean
+    asNew?: boolean
+    /** The preference of the user, for a template (it keeps no `Sender`) */
+    isAnonymousByDefault?: boolean
+  } = {}
 ): Promise<ComposerContent> {
   // A template or an email edited as new opens as a message of its own
   const isCopy = isTemplate || asNew
@@ -355,12 +429,19 @@ export async function loadDraftContent(
   // SAFETY: the header property asked above comes back under its name
   const email = response.list[0] as DraftEmail | undefined
   if (!email) throw new Error(`Draft ${draftId} not found`)
-  const html = draftHtml(email)
+  // Its HTML comes from the server, maybe from someone else: sanitized as
+  // a quote, its own blocks (signature, Drive cards) given back
+  const html = sanitizeDraftHtml(draftHtml(email), { isForeign: asNew })
   const inline = findReferencedCids(html)
   const attachments: ComposerAttachment[] = []
   for (const part of email.attachments) {
     const cid = part.cid ? normalizeCid(part.cid) : null
-    if (cid !== null && inline.has(cid) && part.blobId) {
+    if (
+      cid !== null &&
+      inline.has(cid) &&
+      part.blobId &&
+      isInlineImageType(part.type)
+    ) {
       images.register({
         cid,
         blobId: part.blobId,
@@ -375,6 +456,7 @@ export async function loadDraftContent(
         type: part.type,
         name: part.name ?? part.blobId,
         size: part.size,
+        charset: part.charset,
         status: 'done',
         progress: 100
       })
@@ -391,6 +473,8 @@ export async function loadDraftContent(
     bcc: toRecipients(email.bcc),
     replyTo: toRecipients(email.replyTo)
   }
+  const answering = isCopy ? null : parseAnswering(email[ANSWERING_HEADER])
+  const isRestrictedDraft = isRestricted(email.keywords)
   return {
     identityId: draftIdentity(email, identities),
     recipients,
@@ -407,14 +491,23 @@ export async function loadDraftContent(
     // replies and forwards only)
     inReplyTo: asNew ? null : (email.inReplyTo ?? null),
     references: asNew ? null : (email.references ?? null),
-    answering: isCopy ? null : parseAnswering(email[ANSWERING_HEADER]),
+    answering,
     hasBlockedImages: hasBlockedImages(editorHtml),
     draftSession: crypto.randomUUID(),
     mayHaveStrays: false,
     options: {
       requestReadReceipt: (email[READ_RECEIPT_REQUEST_HEADER] ?? '') !== '',
-      isImportant: isMarkedImportant(email)
+      isImportant: isMarkedImportant(email),
+      isRestricted: isRestrictedDraft,
+      // A draft names the user in Sender unless it is sent anonymously
+      isAnonymous: isTemplate
+        ? isAnonymousByDefault
+        : (email.sender ?? []).length === 0
     },
+    isRestrictedRequired:
+      isRestrictedDraft &&
+      !isCopy &&
+      (await answersRestrictedEmail(client, accountId, email, answering)),
     readReceiptAddress: isCopy ? null : (email.from?.[0]?.email ?? null),
     templateId: isTemplate ? draftId : null,
     opensOn: null
@@ -444,6 +537,8 @@ export interface ComposerSnapshot {
   draftSession?: string
   mayHaveStrays?: boolean
   options?: SendOptions
+  /** Absent from the snapshots written before it existed */
+  isRestrictedRequired?: boolean
   readReceiptAddress?: string | null
   templateId?: string | null
   /** Absent from the snapshots written before it existed */
@@ -507,8 +602,11 @@ export async function restoreSnapshotContent(
     mayHaveStrays: snapshot.mayHaveStrays === true,
     options: {
       requestReadReceipt: snapshot.options?.requestReadReceipt === true,
-      isImportant: snapshot.options?.isImportant === true
+      isImportant: snapshot.options?.isImportant === true,
+      isRestricted: snapshot.options?.isRestricted === true,
+      isAnonymous: snapshot.options?.isAnonymous === true
     },
+    isRestrictedRequired: snapshot.isRestrictedRequired === true,
     readReceiptAddress:
       typeof snapshot.readReceiptAddress === 'string'
         ? snapshot.readReceiptAddress

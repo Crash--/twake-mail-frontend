@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import type { Label } from 'jmap-client-ts/linagora'
+import type { Label } from '@linagora/jmap-client-ts/linagora'
 import {
   createContext,
   useCallback,
@@ -21,9 +21,11 @@ import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
 import { ChooseLabelsDialog, type LabelChoice } from './ChooseLabelsDialog'
+import { labelDisplayName } from './labelDisplayName'
 import { LabelDialog } from './LabelDialog'
 import { LABEL_PATH } from './labelPaths'
 import { labelKeys } from './queries'
+import { isRestrictedDistributionLabel } from './restrictedDistribution'
 
 export interface LabelActions {
   /** Creates a label; with emails, puts it on them once created */
@@ -100,19 +102,25 @@ export function LabelActionsProvider({
 
   const apply = useCallback(
     async (
-      { added, removed }: LabelChoice,
+      choice: LabelChoice,
       emails: readonly TargetEmail[],
       mailboxId: string | null
     ): Promise<boolean> => {
-      const results = await Promise.all([
-        ...added.map(label =>
-          run({ action: 'addLabel', label, emails, mailboxId, silent: true })
-        ),
-        ...removed.map(label =>
-          run({ action: 'removeLabel', label, emails, mailboxId, silent: true })
-        )
-      ])
-      const isDone = results.every(Boolean)
+      // Restricted distribution is the server's to put, never the user's
+      const isFree = (label: Label): boolean =>
+        !isRestrictedDistributionLabel(label)
+      const added = choice.added.filter(isFree)
+      const removed = choice.removed.filter(isFree)
+      if (added.length + removed.length === 0) return false
+      // One `Email/set` for the whole choice: concurrent ones on the same
+      // email would overwrite each other's keywords on the server
+      const isDone = await run({
+        action: 'setLabels',
+        labels: { added, removed },
+        emails,
+        mailboxId,
+        silent: true
+      })
       const [only] = [...added, ...removed]
       notify(
         !isDone
@@ -126,7 +134,7 @@ export function LabelActionsProvider({
                       ? 'labels.toasts.addedToEmail'
                       : 'labels.toasts.addedToEmails'
                     : 'labels.toasts.removedFromEmail',
-                  { labelName: only?.displayName ?? '' }
+                  { labelName: only ? labelDisplayName(only, t) : '' }
                 ),
                 severity: 'success'
               }
@@ -141,7 +149,9 @@ export function LabelActionsProvider({
       const go = async (): Promise<boolean> => {
         const isConfirmed = await confirm({
           title: t('labels.delete.title'),
-          message: t('labels.delete.message', { labelName: label.displayName }),
+          message: t('labels.delete.message', {
+            labelName: labelDisplayName(label, t)
+          }),
           confirmLabel: t('common.delete'),
           isDestructive: true
         })
@@ -158,7 +168,9 @@ export function LabelActionsProvider({
           return false
         }
         notify({
-          message: t('labels.toasts.deleted', { labelName: label.displayName }),
+          message: t('labels.toasts.deleted', {
+            labelName: labelDisplayName(label, t)
+          }),
           severity: 'success'
         })
         if (openLabelId === label.id) void navigate('/')

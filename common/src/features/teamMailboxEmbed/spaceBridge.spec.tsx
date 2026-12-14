@@ -334,6 +334,29 @@ describe('connectToSpace', () => {
       SPACE_ORIGIN
     )
   })
+
+  it('tells TwakeSpace whether the watched box left its top, until it stops', () => {
+    const connection = connect()
+    greet()
+    const scroller = document.createElement('div')
+    const stop = connection?.watchScroll(scroller)
+
+    // jsdom lays nothing out: its boxes never scroll
+    Object.defineProperty(scroller, 'scrollTop', { value: 120 })
+    scroller.dispatchEvent(new Event('scroll'))
+
+    expect(postMessage).toHaveBeenLastCalledWith(
+      { type: 'twake-embed:scroll', scrolled: true },
+      SPACE_ORIGIN
+    )
+
+    stop?.()
+
+    expect(postMessage).toHaveBeenLastCalledWith(
+      { type: 'twake-embed:scroll', scrolled: false },
+      SPACE_ORIGIN
+    )
+  })
 })
 
 describe('reportOverlayRegion', () => {

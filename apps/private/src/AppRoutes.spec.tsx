@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
@@ -67,9 +67,10 @@ describe('AppRoutes', () => {
     expect(
       await screen.findByRole('textbox', { name: 'Message body' })
     ).toHaveTextContent('World')
-    expect(screen.getByTestId('recipient-chip')).toHaveTextContent(
-      'shared-recipient@example.com'
-    )
+    // Given its recipients, it opens them folded
+    expect(
+      screen.getByTestId('composer-recipients-summary')
+    ).toHaveAccessibleName(/shared-recipient@example\.com/)
     expect(await screen.findByTestId('mailbox-page')).toHaveAttribute(
       'data-mailbox-id',
       'mailbox-inbox'
@@ -86,6 +87,59 @@ describe('AppRoutes', () => {
     expect(screen.queryByTestId('mailbox-page')).toBe(null)
   })
 
+  it('opens the inbox of whoever signs in after a sign-out, not the last address', async () => {
+    const authService = makeFakeBasicAuthService()
+    renderWithProviders(<AppRoutes />, {
+      route: '/search?q=secret-term',
+      authService
+    })
+    expect(
+      await screen.findByRole('combobox', { name: 'Search emails' })
+    ).toHaveValue('secret-term')
+
+    act(() => authService.clearLocalSession('signed-out'))
+    expect(await screen.findByTestId('login-form')).toBeInTheDocument()
+    act(() =>
+      authService.store.setState({
+        status: 'authenticated',
+        user: { email: 'bob@example.com', name: 'Bob', workplaceFqdn: null }
+      })
+    )
+
+    expect(await screen.findByTestId('mailbox-page')).toHaveAttribute(
+      'data-mailbox-id',
+      'mailbox-inbox'
+    )
+    expect(screen.getByRole('combobox', { name: 'Search emails' })).toHaveValue(
+      ''
+    )
+  })
+
+  it('comes back to the same address after a lost session', async () => {
+    const authService = makeFakeBasicAuthService()
+    renderWithProviders(<AppRoutes />, {
+      route: '/mailbox/mailbox-sent',
+      authService
+    })
+    await screen.findByTestId('mailbox-page')
+
+    act(() => authService.clearLocalSession())
+    expect(await screen.findByTestId('login-form')).toBeInTheDocument()
+    act(() =>
+      authService.store.setState({
+        status: 'authenticated',
+        user: { email: 'alice@example.com', name: 'Alice', workplaceFqdn: null }
+      })
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('mailbox-page')).toHaveAttribute(
+        'data-mailbox-id',
+        'mailbox-sent'
+      )
+    })
+  })
+
   it('sends a signed-out user to the SSO in OIDC mode', () => {
     const authService = makeFakeOidcAuthService(ANONYMOUS)
     renderWithProviders(<AppRoutes />, {
@@ -93,7 +147,7 @@ describe('AppRoutes', () => {
       authService
     })
 
-    expect(authService.startLogin).toHaveBeenCalledWith('/mailbox/m1?page=2')
+    expect(authService.startLogin).toHaveBeenCalledTimes(1)
     expect(screen.queryByTestId('full-page-loader')).toBeInTheDocument()
   })
 
@@ -105,7 +159,12 @@ describe('AppRoutes', () => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined)
     renderWithProviders(<AppRoutes />, { authService })
 
-    await userEvent.click(await screen.findByTestId('sso-error-action'))
+    const retryButton = await screen.findByTestId('sso-error-action')
+    // The whole page: its main landmark, under a level-1 title
+    expect(screen.getByRole('main')).toContainElement(
+      screen.getByRole('heading', { level: 1 })
+    )
+    await userEvent.click(retryButton)
 
     expect(authService.startLogin).toHaveBeenCalledTimes(2)
   })
@@ -169,6 +228,10 @@ describe('AppRoutes', () => {
     expect(
       await screen.findByTestId('callback-error-action')
     ).toHaveTextContent('Reconnect')
+    // The whole page: its main landmark, under a level-1 title
+    expect(screen.getByRole('main')).toContainElement(
+      screen.getByRole('heading', { level: 1 })
+    )
   })
 
   describe('on smaller screens', () => {

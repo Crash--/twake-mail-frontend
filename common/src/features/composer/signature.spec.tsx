@@ -2,6 +2,7 @@ import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 
 import { HtmlBlock } from '@/ds/RichTextEditor/htmlBlock'
+import { QuoteBlock } from '@/ds/RichTextEditor/quoteBlock'
 
 import { removeSignatures, replaceSignature, signatureHtml } from './signature'
 
@@ -14,14 +15,14 @@ const identity = (
 })
 
 describe('signatureHtml', () => {
-  it('writes the HTML signature after "-- ", sanitized, its images kept', () => {
+  it('writes the HTML signature after "---", sanitized, its images kept', () => {
     const html = signatureHtml(
       identity(
         '<p onclick="steal()">Alice <b>Martin</b></p><img src="https://assets.example.com/logo.png" alt="Logo"><script>alert(1)</script><style>body{display:none}</style><div style="position:fixed;color:red">Fixed</div>'
       )
     )
     expect(html).toContain(
-      '<span class="tmail_signature_prefix">--&nbsp;</span><br>'
+      '<span class="tmail_signature_prefix">---</span><br>'
     )
     expect(html).toContain('<b>Martin</b>')
     expect(html).toContain('src="https://assets.example.com/logo.png"')
@@ -33,7 +34,7 @@ describe('signatureHtml', () => {
 
   it('escapes a text signature and keeps its lines', () => {
     expect(signatureHtml(identity('', 'Alice <CEO>\nACME'))).toBe(
-      '<span class="tmail_signature_prefix">--&nbsp;</span><br>Alice &lt;CEO&gt;<br>ACME<br>'
+      '<span class="tmail_signature_prefix">---</span><br>Alice &lt;CEO&gt;<br>ACME<br>'
     )
   })
 
@@ -76,7 +77,11 @@ describe('replaceSignature', () => {
 
   function makeEditor(content: string): Editor {
     return new Editor({
-      extensions: [StarterKit.configure({ trailingNode: false }), HtmlBlock],
+      extensions: [
+        StarterKit.configure({ trailingNode: false }),
+        HtmlBlock,
+        QuoteBlock
+      ],
       content
     })
   }
@@ -91,7 +96,7 @@ describe('replaceSignature', () => {
     const kinds = editor.state.doc.content.content.map(node =>
       node.type.name === 'htmlBlock' ? String(node.attrs.kind) : node.type.name
     )
-    expect(kinds).toEqual(['paragraph', 'paragraph', 'signature', 'quote'])
+    expect(kinds).toEqual(['paragraph', 'paragraph', 'signature', 'quoteBlock'])
     expect(
       editor.state.doc.content.content.slice(0, 2).map(node => node.textContent)
     ).toEqual(typed.slice(0, 2))

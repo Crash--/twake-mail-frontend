@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
-import { Outlet, Route, useParams } from 'react-router'
+import { Outlet, Route, useLocation, useParams } from 'react-router'
 
 import { ComposerProvider } from '@common/features/composer/ComposerProvider'
 import { MailboxPickerProvider } from '@common/features/mailbox/MailboxPickerProvider'
@@ -13,7 +13,12 @@ import {
   type FakeEmail,
   type FakeJmapServer
 } from '@common/testing/fakeJmapServer'
+import { REMOTE_IMAGES_SETTING_KEY } from '@common/features/settings/serverSettings'
 import { listEmailsOneByOne } from '@common/testing/emailsOneByOne'
+import {
+  FAKE_LINAGORA_CAPABILITIES,
+  installFakeSettings
+} from '@common/testing/fakeLinagora'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
 import { saveBlob } from '@common/utils/saveBlob'
 
@@ -47,8 +52,20 @@ function ViewPage(): ReactElement {
   )
 }
 
-function makeServer(overrides: Partial<FakeEmail> = {}): FakeJmapServer {
+function RulesPage(): ReactElement {
+  const { state } = useLocation()
+  return <p>Rules for {JSON.stringify(state)}</p>
+}
+
+// Outside the domain of the user (alice@example.com)
+const OUTSIDER = { name: 'News', email: 'news@newsletter.example.org' }
+
+function makeServer(
+  overrides: Partial<FakeEmail> = {},
+  capabilities: Record<string, unknown> = {}
+): FakeJmapServer {
   const server = makeFakeJmapServer({
+    capabilities,
     mailboxes: makeDefaultMailboxes(),
     emails: [
       makeEmailWithBody(
@@ -71,7 +88,9 @@ function makeServer(overrides: Partial<FakeEmail> = {}): FakeJmapServer {
           ],
           ...overrides
         },
-        { html: '<p>Hello <b>world</b></p><blockquote>quoted</blockquote>' }
+        {
+          html: '<p>Hello <b>world</b></p><blockquote>quoted</blockquote><img src="https://tracker.example.com/open.gif">'
+        }
       )
     ]
   })
@@ -86,7 +105,13 @@ async function openEmail(server: FakeJmapServer): Promise<void> {
     withJmapSession: true,
     jmapServer: server,
     childRoutes: (
-      <Route path="mailbox/:mailboxId/email/:emailId" element={<ViewPage />} />
+      <>
+        <Route
+          path="mailbox/:mailboxId/email/:emailId"
+          element={<ViewPage />}
+        />
+        <Route path="settings/email-rules" element={<RulesPage />} />
+      </>
     )
   })
   await screen.findByTestId('email-view-subject')
@@ -137,8 +162,17 @@ describe('actions of an open email', () => {
       expect(document).toContain('alice@example.com')
     })
 
-    it('keeps remote images out of the printed document', async () => {
-      await openEmail(makeServer())
+    /** The user chose to block remote content */
+    function blockingServer(
+      overrides: Partial<FakeEmail> = {}
+    ): FakeJmapServer {
+      const server = makeServer(overrides, FAKE_LINAGORA_CAPABILITIES)
+      installFakeSettings(server, { [REMOTE_IMAGES_SETTING_KEY]: 'false' })
+      return server
+    }
+
+    it('keeps the remote images the reader hides out of the printed document', async () => {
+      await openEmail(blockingServer({ from: [OUTSIDER] }))
       const menu = await openMoreMenu()
       await userEvent.click(
         within(menu).getByRole('menuitem', { name: 'Print' })
@@ -149,6 +183,80 @@ describe('actions of an open email', () => {
       expect(jest.mocked(printHtmlDocument).mock.calls[0]?.[0]).toContain(
         'img-src data: blob:;'
       )
+    })
+
+    it('prints the remote images the reader shows', async () => {
+      // A sender of the domain of the user (alice@example.com)
+      await openEmail(blockingServer())
+      const menu = await openMoreMenu()
+      await userEvent.click(
+        within(menu).getByRole('menuitem', { name: 'Print' })
+      )
+      await waitFor(() => {
+        expect(printHtmlDocument).toHaveBeenCalled()
+      })
+      expect(jest.mocked(printHtmlDocument).mock.calls[0]?.[0]).toContain(
+        'img-src data: blob: https: http:;'
+      )
+    })
+
+    it('prints the remote images of an outside sender once shown', async () => {
+      await openEmail(blockingServer({ from: [OUTSIDER] }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Show' }))
+      const menu = await openMoreMenu()
+      await userEvent.click(
+        within(menu).getByRole('menuitem', { name: 'Print' })
+      )
+      await waitFor(() => {
+        expect(printHtmlDocument).toHaveBeenCalled()
+      })
+      expect(jest.mocked(printHtmlDocument).mock.calls[0]?.[0]).toContain(
+        'img-src data: blob: https: http:;'
+      )
+    })
+  })
+
+  describe('the More menu', () => {
+    it("answers in tmail-flutter's order, Reply all with its own icon", async () => {
+      await openEmail(makeServer())
+      const menu = await openMoreMenu()
+
+      const answers = within(menu).getAllByRole('menuitem').slice(0, 3)
+      expect(answers.map(item => item.textContent)).toEqual([
+        'Reply',
+        'Forward',
+        'Reply all'
+      ])
+      const [reply, , replyAll] = answers.map(
+        item => item.querySelector('svg')?.innerHTML
+      )
+      expect(replyAll).not.toBe(reply)
+    })
+
+    it('opens the rule creator filled with the sender', async () => {
+      await openEmail(makeServer({}, FAKE_LINAGORA_CAPABILITIES))
+      const menu = await openMoreMenu()
+
+      await userEvent.click(
+        within(menu).getByRole('menuitem', {
+          name: 'Create a rule with this email'
+        })
+      )
+
+      expect(
+        await screen.findByText('Rules for {"newRuleFrom":"news@example.com"}')
+      ).toBeVisible()
+    })
+
+    it('offers no rule without the filter extension', async () => {
+      await openEmail(makeServer())
+      const menu = await openMoreMenu()
+
+      expect(
+        within(menu).queryByRole('menuitem', {
+          name: 'Create a rule with this email'
+        })
+      ).toBe(null)
     })
   })
 
@@ -208,8 +316,10 @@ describe('actions of an open email', () => {
       expect(
         await within(composer).findByRole('textbox', { name: 'Subject' })
       ).toHaveValue('Weekly: news / 2')
-      expect(within(composer).getByText('Alice')).toBeVisible()
-      expect(within(composer).getByText('carol@example.com')).toBeVisible()
+      // Given its recipients, it opens them folded
+      expect(
+        within(composer).getByTestId('composer-recipients-summary')
+      ).toHaveAccessibleName(/Alice, carol@example\.com/)
       // Its files come along
       expect(await within(composer).findByText('report.pdf')).toBeVisible()
       expect(
@@ -334,7 +444,9 @@ describe('actions of an open email', () => {
       const composer = await screen.findByRole('dialog', {
         name: 'unsubscribe'
       })
-      expect(within(composer).getByText('leave@example.com')).toBeVisible()
+      expect(
+        within(composer).getByTestId('composer-recipients-summary')
+      ).toHaveAccessibleName(/leave@example\.com/)
       expect(openSpy).not.toHaveBeenCalled()
       // Not unsubscribed until the message is sent
       expect(server.emails[0]?.keywords).toEqual({ $seen: true })

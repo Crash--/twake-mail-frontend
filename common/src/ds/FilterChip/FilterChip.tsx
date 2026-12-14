@@ -1,61 +1,72 @@
-// Upstream to twake-ui: yes. The search filters of tmail-flutter
-// (`SearchFilterButton`) are flat chips (#ECEEF1, no border, a 10 px radius,
-// 12 px on the sides) with a 16 px icon 4 px before Inter Regular 13 in dark
-// grey (#686E76), an optional grey chevron 8 px after it, and the primary
-// colour at 6 % (on the background and the icon only) with a 10 px grey
-// cross once applied. twake-mui's `Chip` is outlined or filled with a solid primary
-// colour, and needs `sx` for that background (docs/twake-mui-gaps.md).
-import { Icon, type IconProps } from '@linagora/twake-icons'
+// Upstream to twake-ui: yes. The search filters are twake-mui's filled
+// `square` `Chip` (32 px, `action.selected`), with an optional chevron after
+// the label, and the pale primary colour with a small cross once applied.
+// twake-mui's `Chip` has no applied state short of a solid primary colour,
+// and needs `sx` for that tint (docs/twake-mui-gaps.md).
+import { Icon, type IconProps, Dropdown, Cross } from '@linagora/twake-icons'
 import { Box, Chip, type SxProps, type Theme } from '@linagora/twake-mui'
 import type { MouseEvent, ReactElement } from 'react'
-import { DeleteSelection, Dropdown } from '@/ds/FlutterIcons/FlutterIcons'
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
 
-const CHIP_BACKGROUND = TMAIL.fillChip
-const CHIP_COLOR = TMAIL.greyDark
+/** The slot of the icons in Teammail 1.1's "Chip filters", in px */
+const SLOT = 16
+/**
+ * The chevron: twake-icons draw edge to edge, Material keeps a margin, so
+ * a 12 px box looks the size of the mockup's, centred in its 16 px slot
+ */
+const CHEVRON_SIZE = 12
+/** The check of an applied filter, the same in every chip */
+const SELECTED_ICON_SIZE = 14
+const END_SX = {
+  display: 'flex',
+  color: 'text.secondary',
+  px: `${(SLOT - CHEVRON_SIZE) / 2}px`
+} as const
+/** The cross of an applied filter takes its primary colour */
+const CROSS_SX = { display: 'flex' } as const
 
-/** `AppColor.colorTextBody`: the chevron and the cross */
-const END_COLOR = TMAIL.grey
-
-/** icDeleteSelection: 10 px, its 8 px padding taken by the label gap */
-const CROSS_SX = { display: 'flex', px: '3px', color: END_COLOR } as const
-
-const CHEVRON_SX = { display: 'flex', color: END_COLOR } as const
-
-const CHIP_SX = (isSelected: boolean): SxProps<Theme> => ({
-  height: 34,
-  borderRadius: '10px',
-  border: 0,
-  px: '4px',
-  fontSize: 13,
-  fontWeight: 400,
-  letterSpacing: 0,
-  color: CHIP_COLOR,
-  bgcolor: theme =>
-    isSelected
-      ? `color-mix(in srgb, ${theme.vars.palette.primary.main} 6%, transparent)`
-      : CHIP_BACKGROUND,
-  '&:hover, &.Mui-focusVisible': {
-    bgcolor: theme =>
-      isSelected
-        ? `color-mix(in srgb, ${theme.vars.palette.primary.main} 12%, transparent)`
-        : `color-mix(in srgb, ${CHIP_COLOR} 16%, ${CHIP_BACKGROUND})`
-  },
+/**
+ * The metrics of Teammail 1.1's "Chip filters" (twake-mui's `Chip` keeps
+ * MUI's): 12 px before the 16 px slot of the icon, which centres it, 4 px
+ * between the slot, the `caption` label and the chevron, 8 px after the
+ * chevron (12 px without one)
+ */
+const CHIP_SX = (
+  isSelected: boolean,
+  hasEnd: boolean,
+  iconSize: number
+): SxProps<Theme> => ({
   '& .MuiChip-icon': {
-    ml: '8px',
-    mr: 0,
-    fontSize: 16,
-    color: isSelected ? 'primary.main' : CHIP_COLOR
+    color: isSelected ? 'primary.main' : 'text.secondary',
+    // Whole pixels, so that the icon stays sharp: the odd pixel goes after
+    // it, the label stays in place
+    ml: `${12 + Math.floor((SLOT - iconSize) / 2)}px`,
+    mr: `${-8 + Math.ceil((SLOT - iconSize) / 2)}px`
   },
-  '& .MuiChip-label': { pl: '8px', pr: '8px' },
-  '& .MuiChip-icon + .MuiChip-label': { pl: '4px' }
+  '& .MuiChip-label': { typography: 'caption', pr: hasEnd ? '8px' : '12px' },
+  '& .MuiChip-label > span': { gap: '4px' },
+  ...(isSelected
+    ? {
+        color: 'primary.main',
+        bgcolor: (theme: Theme) =>
+          `color-mix(in srgb, ${theme.vars.palette.primary.main} 8%, transparent)`,
+        '&:hover, &.Mui-focusVisible': {
+          bgcolor: (theme: Theme) =>
+            `color-mix(in srgb, ${theme.vars.palette.primary.main} 16%, transparent)`
+        }
+      }
+    : {})
 })
 
 export interface FilterChipProps {
   label: string
   /** The icon before the label */
   icon?: IconProps['icon']
-  /** Replaces `icon` once applied, e.g. tmail-flutter's blue check */
+  /**
+   * Its box, 16 px by default, centred in the 16 px slot: the size at which
+   * the twake-icons glyph looks as big as the mockup's
+   */
+  iconSize?: number
+  /** Replaces `icon` once applied, e.g. a check */
   selectedIcon?: IconProps['icon']
   /** Applied: the pale primary look, a cross, and `aria-pressed` */
   isSelected: boolean
@@ -85,6 +96,7 @@ function preventFocus(event: MouseEvent<HTMLElement>): void {
 export function FilterChip({
   label,
   icon,
+  iconSize = SLOT,
   selectedIcon,
   isSelected,
   onClick,
@@ -101,26 +113,32 @@ export function FilterChip({
       : isRemovable
         ? {}
         : { 'aria-pressed': isSelected }
-  const leadingIcon =
-    isSelected && selectedIcon !== undefined ? selectedIcon : icon
+  const isSelectedIconShown = isSelected && selectedIcon !== undefined
+  const leadingIcon = isSelectedIconShown ? selectedIcon : icon
+  const leadingSize = isSelectedIconShown ? SELECTED_ICON_SIZE : iconSize
   return (
     <Chip
       label={label}
       clickable
       variant="filled"
-      icon={leadingIcon === undefined ? undefined : <Icon icon={leadingIcon} />}
+      square
+      icon={
+        leadingIcon === undefined ? undefined : (
+          <Icon icon={leadingIcon} size={leadingSize} />
+        )
+      }
       endIcon={
         popup !== undefined ? (
-          <Box component="span" sx={CHEVRON_SX}>
-            <Icon icon={Dropdown} size={16} />
+          <Box component="span" sx={END_SX}>
+            <Icon icon={Dropdown} size={CHEVRON_SIZE} />
           </Box>
         ) : isSelected ? (
           <Box component="span" sx={CROSS_SX}>
-            <Icon icon={DeleteSelection} size={10} />
+            <Icon icon={Cross} size={10} />
           </Box>
         ) : undefined
       }
-      sx={CHIP_SX(isSelected)}
+      sx={CHIP_SX(isSelected, popup !== undefined || isSelected, leadingSize)}
       onClick={onClick}
       onMouseDown={keepFocus ? preventFocus : undefined}
       {...stateProps}

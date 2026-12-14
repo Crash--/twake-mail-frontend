@@ -5,7 +5,11 @@ import { useAuthService } from '@common/features/auth/AuthProvider'
 import { formatAddressName } from '@common/features/email/addresses'
 import { useI18n } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
-import { useJmapSession } from '@common/jmap/JmapSessionProvider'
+import {
+  useJmapSession,
+  useMailboxView
+} from '@common/jmap/JmapSessionProvider'
+import { OWN_VIEW } from '@common/jmap/mailboxView'
 
 import {
   canNotify,
@@ -78,6 +82,11 @@ function playChime(): void {
  * line with the notifications switch (`syncWebPush`), so that the server
  * wakes the service worker with every tab closed. Its notifications then go
  * through the worker, which opens the email on a click.
+ *
+ * Only the user's own mailbox alerts. While this tab shows one delegated to
+ * them, it leaves the alerts to another tab, or to the worker ("New email"),
+ * but still keeps the web push in line: the subscription is the user's,
+ * whatever the mailbox shown.
  */
 export interface NewMailAlert {
   /** Resolves once the notifications are shown */
@@ -91,7 +100,6 @@ export interface NewMailAlert {
 }
 
 export function useNewMailAlert(
-  accountId: string,
   isEnabled: boolean,
   /** The pages that share one lock: the app alone, or its frames in Space */
   scope: 'page' | 'space' = 'page',
@@ -104,9 +112,21 @@ export function useNewMailAlert(
   const { t } = useI18n()
   const navigate = useNavigate()
   const client = useJmapClient()
-  const { session } = useJmapSession()
+  const { session, accountId, ownAccountId } = useJmapSession()
+  const { view, switchView } = useMailboxView()
   const service = useAuthService()
   const username = session.username
+  const isDelegated = accountId !== ownAccountId
+  const isOwnView = view.kind === 'own'
+  // The email of a notification is in the user's own mailbox: a tab showing
+  // a delegated or a team mailbox could not open it
+  const openInOwnMailbox = useCallback(
+    (url: string): void => {
+      void navigate(url)
+      if (!isOwnView) switchView(OWN_VIEW)
+    },
+    [navigate, isOwnView, switchView]
+  )
   const isLeader = useRef(false)
   const notifies = useCallback(
     (): boolean =>
@@ -181,7 +201,7 @@ export function useNewMailAlert(
         const poll = pollNewMail?.current ?? null
         if (
           poll === null ||
-          !(message.accountIds?.includes(accountId) ?? true) ||
+          !(message.accountIds?.includes(ownAccountId) ?? true) ||
           !notifies()
         ) {
           return
@@ -197,12 +217,12 @@ export function useNewMailAlert(
       }
       // A notification clicked: its email, an in-app path of this account
       if (
-        (message.accountId === null || message.accountId === accountId) &&
+        (message.accountId === null || message.accountId === ownAccountId) &&
         message.url.startsWith('/') &&
         !message.url.startsWith('//')
       ) {
         port?.postMessage('opened')
-        void navigate(message.url)
+        openInOwnMailbox(message.url)
       }
     }
     const worker = navigator.serviceWorker
@@ -210,10 +230,18 @@ export function useNewMailAlert(
     return () => {
       worker.removeEventListener('message', handleMessage)
     }
-  }, [accountId, client, hasWebPush, navigate, notifies, pollNewMail, username])
+  }, [
+    ownAccountId,
+    client,
+    hasWebPush,
+    openInOwnMailbox,
+    notifies,
+    pollNewMail,
+    username
+  ])
 
   useEffect(() => {
-    if (!isEnabled) return
+    if (!isEnabled || isDelegated) return
     // ponytail: without Web Locks (old browsers), every tab alerts
     if (typeof navigator.locks === 'undefined') {
       isLeader.current = true
@@ -222,7 +250,7 @@ export function useNewMailAlert(
     const released = new AbortController()
     navigator.locks
       .request(
-        `twake-mail-new-mail-alert:${scope}:${accountId}`,
+        `twake-mail-new-mail-alert:${scope}:${ownAccountId}`,
         { signal: released.signal },
         () =>
           new Promise<void>(resolve => {
@@ -241,7 +269,7 @@ export function useNewMailAlert(
       isLeader.current = false
       released.abort()
     }
-  }, [accountId, isEnabled, scope])
+  }, [ownAccountId, isEnabled, isDelegated, scope])
 
   const isWanted = useCallback(
     (): boolean =>
@@ -280,14 +308,14 @@ export function useNewMailAlert(
           await registration.showNotification(title, {
             tag: email.id,
             body,
-            data: { url, accountId }
+            data: { url, accountId: ownAccountId }
           })
           continue
         }
         const notification = new Notification(title, { tag: email.id, body })
         notification.onclick = () => {
           window.focus()
-          void navigate(url)
+          openInOwnMailbox(url)
           notification.close()
         }
       }
@@ -299,7 +327,7 @@ export function useNewMailAlert(
         notification.close()
       })
     },
-    [accountId, navigate, t]
+    [ownAccountId, openInOwnMailbox, t]
   )
 
   const isLeaderNow = useCallback((): boolean => isLeader.current, [])

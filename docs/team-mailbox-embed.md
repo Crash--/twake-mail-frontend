@@ -118,6 +118,11 @@ TwakeSpace owns the history of the page; the frame has no entries of its own:
   one; it goes once the folders are loaded, then whenever push or the user
   changes one of these counts, never while they load or fail. Reported before
   the greeting, it is sent by the library once TwakeSpace greets the frame.
+- **scroll**: `{ type: 'twake-embed:scroll', scrolled }` (`watchScroll()` of
+  the connection, `useSpaceScrollRef`), for TwakeSpace to fold its header on
+  phones. `scrolled` says whether the scroller of the email list, or of the
+  open email or conversation, left its top; `false` again once that view
+  goes.
 
 ### Overlay
 

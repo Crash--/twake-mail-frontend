@@ -1,13 +1,16 @@
-import type { Email, JmapClient } from 'jmap-client-ts'
+import type { Email, JmapClient } from '@linagora/jmap-client-ts'
 
 import {
   findReferencedCids,
   joinHtmlValues,
   plainTextToHtml
 } from '@common/features/email/emailBody'
+import { isInlineImageType } from '@common/features/email/attachmentPreview'
+import type { RemoteContentPolicy } from '@common/features/email/remoteContentPolicy'
 import { normalizeCid } from '@common/features/email/sanitizeEmailHtml'
 import { LIST_POST_HEADER } from '@common/features/email/queries'
 import { identityForEmail } from '@common/features/identities/identityForEmail'
+import { isRestricted } from '@common/features/labels/restrictedDistribution'
 import type { IdentitySummary } from '@common/features/identities/queries'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
 
@@ -18,6 +21,7 @@ import {
   type ComposerContent,
   type SendOptions
 } from './composerContent'
+import { blockRemoteImages, fromEmailHtml, hasBlockedImages } from './emailHtml'
 import type { InlineImageStore } from './InlineImageStore'
 import { buildQuoteHtml, prefixSubject, type QuoteLabels } from './quote'
 import { mergeRecipients } from './recipients'
@@ -32,6 +36,7 @@ import { signatureBlock, signatureHtml } from './signature'
 const SOURCE_PROPERTIES = [
   'id',
   'mailboxIds',
+  'keywords',
   'messageId',
   'references',
   'receivedAt',
@@ -54,13 +59,15 @@ const SOURCE_BODY_PROPERTIES = [
   'size',
   'name',
   'disposition',
-  'cid'
+  'cid',
+  'charset'
 ] as const
 
 type SourceEmail = Pick<
   Email,
   | 'id'
   | 'mailboxIds'
+  | 'keywords'
   | 'messageId'
   | 'references'
   | 'receivedAt'
@@ -130,6 +137,9 @@ export function threadHeaders(
  * email's HTML (sanitized) in an HtmlBlock; its `cid:` images are
  * registered, to be sent again as inline parts. A forward also takes the
  * other files of the email (the same blobs), which the user can remove.
+ * The answer to a restricted email is restricted, and must stay so
+ * (`isRestrictedRequired`); the composer shows it only when the account
+ * has the feature.
  */
 export async function loadReplyContent(
   client: JmapClient,
@@ -141,6 +151,7 @@ export async function loadReplyContent(
   labels: ReplyLabels,
   locale: string,
   isSelf: IsSelf,
+  allowsRemoteContent: RemoteContentPolicy,
   options: SendOptions = NO_SEND_OPTIONS
 ): Promise<ComposerContent> {
   const response = await client.call('Email/get', {
@@ -155,6 +166,7 @@ export async function loadReplyContent(
   if (!source) throw new Error(`Email ${reply.emailId} not found`)
   const { action } = reply
   const isForward = action === 'forward'
+  const isRestrictedRequired = isRestricted(source.keywords)
 
   const html = bodyHtml(source)
   const inline = findReferencedCids(html)
@@ -162,7 +174,7 @@ export async function loadReplyContent(
   for (const part of source.attachments) {
     if (!part.blobId) continue
     const cid = part.cid ? normalizeCid(part.cid) : null
-    if (cid !== null && inline.has(cid)) {
+    if (cid !== null && inline.has(cid) && isInlineImageType(part.type)) {
       images.register({
         cid,
         blobId: part.blobId,
@@ -177,6 +189,7 @@ export async function loadReplyContent(
         type: part.type,
         name: part.name ?? part.blobId,
         size: part.size,
+        charset: part.charset,
         status: 'done',
         progress: 100
       })
@@ -213,7 +226,27 @@ export async function loadReplyContent(
   )
   const { identity } = identityForEmail(source, { identities, mailboxes })
   const signature = identity ? signatureHtml(identity) : null
-  const bcc = mergeRecipients(recipients.bcc, identityBcc(identity))
+  // The quote is text to edit: its cid images shown, its remote ones as in
+  // the reader, shown or waiting for the user (the signature block keeps
+  // its own)
+  const composed = fromEmailHtml(
+    [
+      '<p></p><p></p>',
+      signature === null ? '' : signatureBlock(signature),
+      `<div data-html-block="quote">${quote}</div>`
+    ].join(''),
+    cid => images.urlFor(cid)
+  )
+  const editorHtml = allowsRemoteContent({
+    id: source.id,
+    senderEmail: source.from?.[0]?.email ?? null
+  })
+    ? composed
+    : blockRemoteImages(composed)
+  // Nobody the conversation does not have joins a restricted answer
+  const bcc = isRestrictedRequired
+    ? recipients.bcc
+    : mergeRecipients(recipients.bcc, identityBcc(identity))
   return {
     identityId: identity?.id ?? null,
     recipients: { ...recipients, bcc, replyTo: [] },
@@ -223,11 +256,7 @@ export async function loadReplyContent(
     subject: isForward
       ? prefixSubject(source.subject, 'Fwd:', labels.forwardPrefix)
       : prefixSubject(source.subject, 'Re:', labels.replyPrefix),
-    html: [
-      '<p></p><p></p>',
-      signature === null ? '' : signatureBlock(signature),
-      `<div data-html-block="quote">${quote}</div>`
-    ].join(''),
+    html: editorHtml,
     attachments,
     draftId: null,
     leftovers: [],
@@ -237,10 +266,13 @@ export async function loadReplyContent(
       emailId: source.id,
       keyword: isForward ? '$forwarded' : '$answered'
     },
-    hasBlockedImages: false,
+    hasBlockedImages: hasBlockedImages(editorHtml),
     draftSession: crypto.randomUUID(),
     mayHaveStrays: false,
-    options,
+    options: isRestrictedRequired
+      ? { ...options, isRestricted: true }
+      : options,
+    isRestrictedRequired,
     readReceiptAddress: null,
     templateId: null,
     opensOn: null

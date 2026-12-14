@@ -1,29 +1,42 @@
+import { Calendar, Icon } from '@linagora/twake-icons'
 import {
   Alert,
+  Button,
   Checkbox,
+  FixedDialog,
   FormControlLabel,
+  IconButton,
+  MenuItem,
+  TextField,
+  Tooltip,
   Typography
 } from '@linagora/twake-mui'
-import { useId, useState, type SubmitEvent, type ReactElement } from 'react'
-
 import {
-  ModalDialog,
-  ModalDialogButton,
-  ModalField,
-  ModalNativeSelect,
-  ModalTextInput
-} from '@/ds/ModalDialog/ModalDialog'
+  useId,
+  useRef,
+  useState,
+  type SubmitEvent,
+  type ReactElement
+} from 'react'
+
+import { formatDayText } from '@/ds/DateRangePicker/calendarDays'
+import { FormRow } from '@/ds/FormRow/FormRow'
+import { DayRangeDialog } from '@common/features/dateRange/DayRangeDialog'
+import type { DayRange } from '@common/features/dateRange/dayRange'
 import {
   isValidEmail,
   parseRecipients
 } from '@common/features/composer/recipients'
+import { formatDay } from '@common/features/search/searchFilter'
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
 
 import {
   deletionRanges,
+  firstDeletionDay,
   RANGE_LABELS,
   RECEPTION_RANGES,
   type RecoveryForm,
+  type RecoveryPeriod,
   type RecoveryRange
 } from './recovery'
 
@@ -33,41 +46,57 @@ export interface RecoveryDialogProps {
   /** Starts the recovery; resolves false when the server refused it */
   onSubmit: (form: RecoveryForm) => Promise<boolean>
   onClose: () => void
+  /** Today, for the periods; the current date by default */
+  now?: Date
 }
 
-function rangeOf(
+type PeriodField = 'deletion' | 'reception'
+
+/** The period a pick of the menu sets: null for the custom range */
+function presetPeriod(
   value: string,
   ranges: readonly RecoveryRange[]
-): RecoveryRange {
-  return ranges.find(range => range === value) ?? ranges[0] ?? 'allTime'
+): RecoveryPeriod | null {
+  const range = ranges.find(candidate => candidate === value)
+  if (range === undefined || range === 'customRange') return null
+  return { range }
 }
 
 /**
  * "Recover deleted messages" of the Trash, as tmail-flutter's form: when
- * they were deleted (within the horizon of the vault) and received, their
- * subject, sender, recipients and attachments; they come back in the
- * "Recovered" folder
+ * they were deleted (within the horizon of the vault) and received, a fixed
+ * period or a custom range, their subject, recipients, sender and
+ * attachments; they come back in the "Recovered" folder
  */
 export function RecoveryDialog({
   horizon,
   onSubmit,
-  onClose
+  onClose,
+  now: givenNow
 }: RecoveryDialogProps): ReactElement {
   const { t } = useI18n()
-  const titleId = useId()
+  const formId = useId()
   const descriptionId = useId()
   const deletionId = useId()
   const receptionId = useId()
   const subjectId = useId()
   const recipientsId = useId()
-  const recipientsErrorId = useId()
   const senderId = useId()
-  const senderErrorId = useId()
-  const deletions = deletionRanges(horizon)
-  const [deletion, setDeletion] = useState<RecoveryRange>(
-    deletions[0] ?? 'last7Days'
-  )
-  const [reception, setReception] = useState<RecoveryRange>('allTime')
+  const [now] = useState(() => givenNow ?? new Date())
+  const deletions = deletionRanges(horizon, now)
+  const [deletion, setDeletion] = useState<RecoveryPeriod>(() => {
+    const first = deletions[0]
+    return first === undefined || first === 'customRange'
+      ? { range: 'last7Days' }
+      : { range: first }
+  })
+  const [reception, setReception] = useState<RecoveryPeriod>({
+    range: 'allTime'
+  })
+  const [rangeField, setRangeField] = useState<PeriodField | null>(null)
+  const deletionRef = useRef<{ focus: () => void }>(null)
+  const receptionRef = useRef<{ focus: () => void }>(null)
+  const openerRef = useRef<{ focus: () => void } | null>(null)
   const [subject, setSubject] = useState('')
   const [sender, setSender] = useState('')
   const [recipients, setRecipients] = useState('')
@@ -84,6 +113,96 @@ export function RecoveryDialog({
   const recipientsProblem = recipientAddresses.every(isValidEmail)
     ? null
     : 'recovery.errors.invalidAddress'
+
+  const periodLabel = (period: RecoveryPeriod): string =>
+    period.range === 'customRange'
+      ? t('recovery.rangeValue', {
+          startDate: formatDayText(period.start),
+          endDate: formatDayText(period.end)
+        })
+      : t(RANGE_LABELS[period.range])
+
+  const openRange = (
+    field: PeriodField,
+    opener: { focus: () => void } | null
+  ): void => {
+    openerRef.current = opener
+    setRangeField(field)
+  }
+
+  const periodField = (
+    field: PeriodField,
+    label: string,
+    period: RecoveryPeriod,
+    ranges: readonly RecoveryRange[],
+    setPeriod: (period: RecoveryPeriod) => void
+  ): ReactElement => {
+    const selectRef = field === 'deletion' ? deletionRef : receptionRef
+    const id = field === 'deletion' ? deletionId : receptionId
+    return (
+      <FormRow label={label} id={`${id}-label`}>
+        <div className="u-flex u-flex-items-center">
+          <TextField
+            id={id}
+            select
+            fullWidth
+            size="small"
+            value={period.range}
+            inputRef={selectRef}
+            slotProps={{
+              select: {
+                renderValue: () => periodLabel(period),
+                labelId: `${id}-label`,
+                SelectDisplayProps: {
+                  'data-testid': `recovery-${field}-select`
+                } as Record<string, string>
+              }
+            }}
+          >
+            {ranges.map(range => (
+              <MenuItem
+                key={range}
+                value={range}
+                // On each pick: a custom range reopens when picked again
+                onClick={() => {
+                  const preset = presetPeriod(range, ranges)
+                  if (preset === null) {
+                    openRange(field, selectRef.current)
+                    return
+                  }
+                  setPeriod(preset)
+                }}
+              >
+                {t(RANGE_LABELS[range])}
+              </MenuItem>
+            ))}
+          </TextField>
+          <span className="u-ml-half u-flex">
+            <Tooltip title={t('dateRange.selectDate')}>
+              <IconButton
+                aria-label={t('dateRange.selectDate')}
+                aria-haspopup="dialog"
+                aria-describedby={`${id}-label`}
+                onClick={() => {
+                  // It gets the focus back by itself
+                  openRange(field, null)
+                }}
+                data-testid={`recovery-${field}-date-button`}
+              >
+                <Icon icon={Calendar} />
+              </IconButton>
+            </Tooltip>
+          </span>
+        </div>
+      </FormRow>
+    )
+  }
+
+  const confirmRange = (range: DayRange): void => {
+    const period: RecoveryPeriod = { range: 'customRange', ...range }
+    if (rangeField === 'deletion') setDeletion(period)
+    if (rangeField === 'reception') setReception(period)
+  }
 
   const handleSubmit = (event: SubmitEvent): void => {
     event.preventDefault()
@@ -113,176 +232,159 @@ export function RecoveryDialog({
       })
   }
 
-  // As tmail-flutter's recovery form (`EmailRecoveryFormDesktopBuilder`):
-  // 576 px, the title in Semi Bold, the horizon under it, the labels at the
-  // start of the rows
   return (
-    <ModalDialog
-      title={t('recovery.title')}
-      titleId={titleId}
-      isTitleStrong
-      subtitle={t('recovery.horizon', {
-        period: t('recovery.days', { smart_count: horizon })
-      })}
-      subtitleLook="body"
-      describedBy={descriptionId}
-      closeLabel={t('common.close')}
-      onClose={isSaving ? () => undefined : onClose}
-      onSubmit={handleSubmit}
-      width={576}
-      actions={
-        <>
-          <ModalDialogButton
-            onClick={onClose}
-            disabled={isSaving}
-            data-testid="recovery-cancel-button"
-          >
-            {t('common.cancel')}
-          </ModalDialogButton>
-          <ModalDialogButton
-            type="submit"
-            isMain
-            disabled={isSaving}
-            data-testid="recovery-restore-button"
-          >
-            {t('recovery.restore')}
-          </ModalDialogButton>
-        </>
-      }
-      data-testid="recovery-dialog"
-    >
-      <ModalField
-        label={t('recovery.deletionDate')}
-        htmlFor={deletionId}
-        isInline
-        spaceAbove={8}
-      >
-        <ModalNativeSelect
-          id={deletionId}
-          value={deletion}
-          onChange={value => {
-            setDeletion(rangeOf(value, deletions))
-          }}
-          data-testid="recovery-deletion-select"
-        >
-          {deletions.map(range => (
-            <option key={range} value={range}>
-              {t(RANGE_LABELS[range])}
-            </option>
-          ))}
-        </ModalNativeSelect>
-      </ModalField>
-      <ModalField
-        label={t('recovery.receptionDate')}
-        htmlFor={receptionId}
-        isInline
-        spaceAbove={12}
-      >
-        <ModalNativeSelect
-          id={receptionId}
-          value={reception}
-          onChange={value => {
-            setReception(rangeOf(value, RECEPTION_RANGES))
-          }}
-          data-testid="recovery-reception-select"
-        >
-          {RECEPTION_RANGES.map(range => (
-            <option key={range} value={range}>
-              {t(RANGE_LABELS[range])}
-            </option>
-          ))}
-        </ModalNativeSelect>
-      </ModalField>
-      <ModalField
-        label={t('recovery.subject')}
-        htmlFor={subjectId}
-        isInline
-        spaceAbove={12}
-      >
-        <ModalTextInput
-          id={subjectId}
-          placeholder={t('recovery.subjectPlaceholder')}
-          value={subject}
-          onChange={event => {
-            setSubject(event.target.value)
-          }}
-          inputProps={{ 'data-testid': 'recovery-subject-input' }}
-        />
-      </ModalField>
-      <ModalField
-        label={t('recovery.recipients')}
-        htmlFor={recipientsId}
-        isInline
-        spaceAbove={12}
-      >
-        <ModalTextInput
-          id={recipientsId}
-          placeholder={t('recovery.addressPlaceholder')}
-          value={recipients}
-          onChange={event => {
-            setRecipients(event.target.value)
-          }}
-          error={recipientsProblem === null ? null : t(recipientsProblem)}
-          errorId={recipientsErrorId}
-          inputProps={{
-            inputMode: 'email',
-            'aria-invalid': recipientsProblem !== null,
-            'aria-describedby': recipientsErrorId,
-            'data-testid': 'recovery-recipients-input'
-          }}
-        />
-        {recipientsProblem === null ? (
-          <Typography
-            id={recipientsErrorId}
-            variant="caption"
-            color="textSecondary"
-            className="u-db u-mt-half"
-          >
-            {t('recovery.addressesHelp')}
-          </Typography>
-        ) : null}
-      </ModalField>
-      <ModalField
-        label={t('recovery.sender')}
-        htmlFor={senderId}
-        isInline
-        spaceAbove={12}
-      >
-        <ModalTextInput
-          id={senderId}
-          placeholder={t('recovery.addressPlaceholder')}
-          value={sender}
-          onChange={event => {
-            setSender(event.target.value)
-          }}
-          error={senderProblem === null ? null : t(senderProblem)}
-          errorId={senderErrorId}
-          inputProps={{
-            inputMode: 'email',
-            'aria-invalid': senderProblem !== null,
-            'aria-describedby':
-              senderProblem === null ? undefined : senderErrorId,
-            'data-testid': 'recovery-sender-input'
-          }}
-        />
-      </ModalField>
-      <FormControlLabel
-        className="u-mt-1"
-        control={
-          <Checkbox
-            checked={hasAttachment}
-            onChange={event => {
-              setHasAttachment(event.target.checked)
-            }}
-          />
+    <>
+      <FixedDialog
+        open
+        title={t('recovery.title')}
+        fullScreen={false}
+        aria-describedby={descriptionId}
+        onClose={isSaving ? () => undefined : onClose}
+        content={
+          <form id={formId} onSubmit={handleSubmit} noValidate>
+            <Typography id={descriptionId} component="p" className="u-mb-1">
+              {t('recovery.horizon', { period: horizon })}
+            </Typography>
+            {periodField(
+              'deletion',
+              t('recovery.deletionDate'),
+              deletion,
+              deletions,
+              setDeletion
+            )}
+            {periodField(
+              'reception',
+              t('recovery.receptionDate'),
+              reception,
+              RECEPTION_RANGES,
+              setReception
+            )}
+            <FormRow label={t('recovery.subject')} htmlFor={subjectId}>
+              <TextField
+                id={subjectId}
+                fullWidth
+                size="small"
+                placeholder={t('recovery.subjectPlaceholder')}
+                value={subject}
+                onChange={event => {
+                  setSubject(event.target.value)
+                }}
+                slotProps={{
+                  htmlInput: { 'data-testid': 'recovery-subject-input' }
+                }}
+              />
+            </FormRow>
+            <FormRow label={t('recovery.recipients')} htmlFor={recipientsId}>
+              <TextField
+                id={recipientsId}
+                fullWidth
+                size="small"
+                placeholder={t('recovery.addressPlaceholder')}
+                value={recipients}
+                onChange={event => {
+                  setRecipients(event.target.value)
+                }}
+                error={recipientsProblem !== null}
+                helperText={t(recipientsProblem ?? 'recovery.addressesHelp')}
+                slotProps={{
+                  htmlInput: {
+                    inputMode: 'email',
+                    'data-testid': 'recovery-recipients-input'
+                  }
+                }}
+              />
+            </FormRow>
+            <FormRow label={t('recovery.sender')} htmlFor={senderId}>
+              <TextField
+                id={senderId}
+                fullWidth
+                size="small"
+                placeholder={t('recovery.addressPlaceholder')}
+                value={sender}
+                onChange={event => {
+                  setSender(event.target.value)
+                }}
+                error={senderProblem !== null}
+                helperText={
+                  senderProblem === null ? undefined : t(senderProblem)
+                }
+                slotProps={{
+                  htmlInput: {
+                    inputMode: 'email',
+                    'data-testid': 'recovery-sender-input'
+                  }
+                }}
+              />
+            </FormRow>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={hasAttachment}
+                  onChange={event => {
+                    setHasAttachment(event.target.checked)
+                  }}
+                />
+              }
+              label={t('recovery.hasAttachment')}
+            />
+            {problem === null ? null : (
+              <Alert
+                severity="error"
+                className="u-mt-1"
+                data-testid="recovery-error"
+              >
+                {t(problem)}
+              </Alert>
+            )}
+          </form>
         }
-        label={t('recovery.hasAttachment')}
+        actions={
+          <>
+            <Button
+              variant="outlined"
+              onClick={onClose}
+              disabled={isSaving}
+              data-testid="recovery-cancel-button"
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              form={formId}
+              disabled={isSaving}
+              data-testid="recovery-restore-button"
+            >
+              {t('recovery.restore')}
+            </Button>
+          </>
+        }
+        data-testid="recovery-dialog"
       />
-      {problem === null ? null : (
-        <Alert severity="error" className="u-mt-1" data-testid="recovery-error">
-          {t(problem)}
-        </Alert>
+      {rangeField === null ? null : (
+        <DayRangeDialog
+          initial={currentRange(
+            rangeField === 'deletion' ? deletion : reception
+          )}
+          firstDay={
+            rangeField === 'deletion' ? firstDeletionDay(horizon, now) : null
+          }
+          today={formatDay(now)}
+          lastDay={formatDay(now)}
+          onConfirm={confirmRange}
+          onExited={() => {
+            setRangeField(null)
+            openerRef.current?.focus()
+          }}
+          testIdPrefix="recovery-range"
+        />
       )}
-    </ModalDialog>
+    </>
   )
+}
+
+/** The days of a custom period, null for a fixed one */
+function currentRange(period: RecoveryPeriod): DayRange | null {
+  return period.range === 'customRange'
+    ? { start: period.start, end: period.end }
+    : null
 }

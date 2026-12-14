@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
 import { env } from './support/env'
+import { suiteSelection } from './support/suites'
 
 const isCI = process.env.CI !== undefined && process.env.CI !== ''
 
@@ -12,8 +13,15 @@ const TRACE_MODES: readonly TraceMode[] = [
   'on-first-retry'
 ]
 
+/**
+ * On CI, the trace and the video of a test are recorded only when it is
+ * retried: recording every test and dropping what passed took a third of the
+ * time of the suite. Locally (no retry), those of a failing test are kept.
+ */
+const RECORDING: TraceMode = isCI ? 'on-first-retry' : 'retain-on-failure'
+
 function traceMode(raw: string | undefined): TraceMode {
-  return TRACE_MODES.find(mode => mode === raw) ?? 'retain-on-failure'
+  return TRACE_MODES.find(mode => mode === raw) ?? RECORDING
 }
 
 /**
@@ -34,12 +42,29 @@ const RESPONSIVE_SPECS =
  */
 const BULK_SPECS = /MBX-51/
 
+/**
+ * Specs that only make sense on some screens, tagged instead of skipped so that
+ * no project lists a test it cannot run: `@desktop-only` (chromium),
+ * `@phone-only` (mobile), `@tablet-only` (tablet), `@touch-only` (mobile and
+ * tablet).
+ */
+const NOT_ON_DESKTOP = /@phone-only|@tablet-only|@touch-only/
+const PHONE_SPECS = /@phone-only|@touch-only/
+const NOT_ON_PHONE = /@desktop-only|@tablet-only/
+const TABLET_SPECS = /@tablet-only|@touch-only/
+const NOT_ON_TABLET = /@desktop-only|@phone-only/
+
+/**
+ * 3 on CI: the runner has 4 CPUs for the browsers and tmail-backend. A third
+ * worker brings the suite from about 21 to 17 minutes once the trace and the
+ * video are recorded only on retry; before that, the CPU was the limit.
+ */
 function workers(raw: string | undefined): number | undefined {
   const parsed = Number(raw)
   if (raw !== undefined && Number.isInteger(parsed) && parsed > 0) {
     return parsed
   }
-  return isCI ? 2 : undefined
+  return isCI ? 3 : undefined
 }
 
 /**
@@ -50,6 +75,8 @@ function workers(raw: string | undefined): number | undefined {
  */
 export default defineConfig({
   testDir: './tests',
+  // The specs of the other stacks (OIDC, chart) run only in their suite: support/suites.ts
+  ...suiteSelection(process.env.E2E_SUITE),
   outputDir: './test-results/artifacts',
   globalSetup: './support/global-setup.ts',
   fullyParallel: true,
@@ -65,11 +92,13 @@ export default defineConfig({
   ],
   use: {
     baseURL: env.baseUrl,
+    // Dex is served over HTTPS with a self-signed certificate (scripts/start.sh)
+    ignoreHTTPSErrors: true,
     testIdAttribute: 'data-testid',
     locale: 'en-US',
     timezoneId: 'Europe/Paris',
     trace: traceMode(process.env.E2E_TRACE),
-    video: 'retain-on-failure',
+    video: RECORDING,
     screenshot: 'only-on-failure',
     headless: process.env.E2E_HEADLESS !== 'false',
     launchOptions: { slowMo: Number(process.env.E2E_SLOWMO ?? 0) }
@@ -77,13 +106,14 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      grepInvert: BULK_SPECS,
+      grepInvert: [BULK_SPECS, NOT_ON_DESKTOP],
       use: { ...devices['Desktop Chrome'] }
     },
     {
       // An iPhone 12 to 15 sized screen, in Chromium
       name: 'mobile',
-      grep: RESPONSIVE_SPECS,
+      grep: [RESPONSIVE_SPECS, PHONE_SPECS],
+      grepInvert: NOT_ON_PHONE,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 390, height: 844 },
@@ -94,7 +124,8 @@ export default defineConfig({
     {
       // An iPad Air sized screen, in Chromium
       name: 'tablet',
-      grep: RESPONSIVE_SPECS,
+      grep: [RESPONSIVE_SPECS, TABLET_SPECS],
+      grepInvert: NOT_ON_TABLET,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 820, height: 1180 },

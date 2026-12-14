@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   JmapPushNotSupportedError,
   type WebSocketConstructor
-} from 'jmap-client-ts'
-import { LINAGORA_CAPABILITIES } from 'jmap-client-ts/linagora'
+} from '@linagora/jmap-client-ts'
+import { LINAGORA_CAPABILITIES } from '@linagora/jmap-client-ts/linagora'
 import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 
 import { DEFAULT_STALE_TIME } from '@common/app/queryClient'
@@ -25,16 +25,35 @@ import {
   findTeamInboxIds,
   findTeamRootOf
 } from '@common/features/teamMailboxEmbed/teamMailbox'
-import { useI18n } from '@common/i18n/useI18n'
 import { threadKeys } from '@common/features/thread/queries'
+import { useI18n } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
+import { reloadSession } from '@common/jmap/queries'
 
 import { fetchCurrentStates } from './fetchChanges'
 import { createPushSync, SYNCED_TYPES } from './pushSync'
 
 /** Keeps idle connections open through proxies that close silent sockets */
 const PING_INTERVAL_MS = 30_000
+
+/**
+ * How often a mailbox delegated to the user catches up with its changes:
+ * the push channel only tells about the user's own account
+ */
+export const DELEGATED_POLL_INTERVAL_MS = 30_000
+
+/**
+ * How often the session is read again: its accounts change (a delegation
+ * granted or taken back) with no response nor push telling it
+ */
+export const SESSION_POLL_INTERVAL_MS = 30_000
+
+/**
+ * How often the current states are read while the push channel is not open
+ * (a server without push, or a channel down)
+ */
+export const STATES_POLL_INTERVAL_MS = 5 * 60_000
 
 export interface PushProviderProps {
   children: ReactNode
@@ -59,8 +78,15 @@ export interface PushProviderProps {
  * it drops they do after `DEFAULT_STALE_TIME` again. When it first opens,
  * the changes made since the first loads are caught up, as after a
  * reconnection those made while it was down, as when the browser comes back
- * online (no refetch of everything: the changes are caught up). The channel closes when the session ends, as
- * this provider unmounts with the signed-in screens.
+ * online (no refetch of everything: the changes are caught up). While the
+ * channel is not open (a server without push, a channel down), the current
+ * states are read every `STATES_POLL_INTERVAL_MS` and when the page comes
+ * back to the front, and the cache catches up from them as from a push. The
+ * channel closes when the session ends, as this provider unmounts with the
+ * signed-in screens.
+ *
+ * The same states tell about the new emails (`createNewMailWatcher`), of the
+ * user's own account only: never those of a mailbox delegated to them.
  */
 export function PushProvider({
   children,
@@ -70,15 +96,16 @@ export function PushProvider({
 }: PushProviderProps): ReactElement {
   const { t } = useI18n()
   const client = useJmapClient()
-  const { accountId } = useJmapSession()
+  const { accountId, ownAccountId } = useJmapSession()
   const queryClient = useQueryClient()
+  const isDelegated = accountId !== ownAccountId
   const pollNewMail = useRef<(() => Promise<boolean>) | null>(null)
   const alert = useNewMailAlert(
-    accountId,
     alertsNewEmails || spaceBridge !== null,
     spaceBridge === null ? 'page' : 'space',
     pollNewMail
   )
+  // Read by the push channel, which must not reopen when they change
   const alertRef = useRef(alert)
   const tRef = useRef(t)
   useEffect(() => {
@@ -86,7 +113,54 @@ export function PushProvider({
     tRef.current = t
   })
 
+  // In every view: tmail-backend keeps the same session state when its
+  // accounts change, so a delegation granted or taken back shows only once
+  // the session is read again, regularly, back online, and when the page
+  // comes back to the front
   useEffect(() => {
+    const reload = (): void => {
+      reloadSession(client, queryClient).catch((error: unknown) => {
+        console.error('[push] Cannot read the session again', error)
+      })
+    }
+    const handleVisibility = (): void => {
+      if (document.visibilityState === 'visible') reload()
+    }
+    const timer = window.setInterval(reload, SESSION_POLL_INTERVAL_MS)
+    window.addEventListener('online', reload)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('online', reload)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [client, queryClient])
+
+  // A delegated mailbox: no push (the channel is scoped to the user's own
+  // account), its changes are caught up regularly, back online, and when
+  // the page comes back to the front
+  useEffect(() => {
+    if (!isDelegated) return
+    const sync = createPushSync(queryClient, client, accountId)
+    const catchUp = (): void => {
+      sync.catchUp()
+    }
+    const handleVisibility = (): void => {
+      if (document.visibilityState === 'visible') catchUp()
+    }
+    const timer = window.setInterval(catchUp, DELEGATED_POLL_INTERVAL_MS)
+    window.addEventListener('online', catchUp)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('online', catchUp)
+      document.removeEventListener('visibilitychange', handleVisibility)
+      sync.close()
+    }
+  }, [isDelegated, client, accountId, queryClient])
+
+  useEffect(() => {
+    if (isDelegated) return
     const sync = createPushSync(queryClient, client, accountId)
     const mailboxes = (): readonly MailboxSummary[] =>
       queryClient.getQueryData<MailboxListData>(mailboxKeys.list(accountId))
@@ -126,19 +200,6 @@ export function PushProvider({
               () => alertRef.current.isWanted()
             )
           : null
-    // What arrived before the channel (re)opened is not new: the watcher
-    // starts from the current state
-    const resetNewMail = (): void => {
-      if (newMail === null) return
-      newMail.reset(null)
-      fetchCurrentStates(client, accountId)
-        .then(states => {
-          newMail.reset(states.Email)
-        })
-        .catch((error: unknown) => {
-          console.warn('[push] Cannot read the current states', error)
-        })
-    }
     // A web push reached the worker: this page reads the new emails
     pollNewMail.current =
       newMail !== null && alertsNewEmails ? () => newMail.poll() : null
@@ -178,16 +239,38 @@ export function PushProvider({
     // cache is behind, as a push would, and the lists landing after them
     // catch up (`pushSync`). A reopening catches up from the cache states
     let hasBeenOpen = false
+    // Emails in or out: the storage used changed
+    let emailState: string | null = null
+    const invalidateQuota = (): void => {
+      void queryClient.invalidateQueries({
+        queryKey: quotaKeys.all(accountId)
+      })
+    }
+    const readStates = (tellNewMail: (emailState: string) => void): void => {
+      fetchCurrentStates(client, accountId)
+        .then(states => {
+          tellNewMail(states.Email)
+          sync.stateChanged({ ...states })
+          if (emailState !== null && states.Email !== emailState) {
+            invalidateQuota()
+          }
+          emailState = states.Email
+        })
+        .catch((error: unknown) => {
+          console.warn('[push] Cannot read the current states', error)
+        })
+    }
+    const startNewMail = (state: string): void => {
+      newMail?.reset(state)
+    }
     const unsubscribers = [
       push.on('stateChange', change => {
         const states = change.changed[accountId]
         if (states) sync.stateChanged(states)
-        if (states?.Email !== undefined) newMail?.pushed(states.Email)
         if (states?.Email !== undefined) {
-          // Emails in or out: the storage used changed
-          void queryClient.invalidateQueries({
-            queryKey: quotaKeys.all(accountId)
-          })
+          emailState = states.Email
+          invalidateQuota()
+          newMail?.pushed(states.Email)
         }
         const labelState = states?.Label
         if (labelState !== undefined) {
@@ -197,19 +280,23 @@ export function PushProvider({
       push.on('status', status => {
         isOpen = status === 'open'
         if (status !== 'open') return
+        // What arrived before the channel (re)opened is not new: the
+        // watcher starts from the current state
+        newMail?.reset(null)
         if (hasBeenOpen) {
           sync.catchUp()
-          resetNewMail()
+          if (newMail !== null) {
+            fetchCurrentStates(client, accountId)
+              .then(states => {
+                startNewMail(states.Email)
+              })
+              .catch((error: unknown) => {
+                console.warn('[push] Cannot read the current states', error)
+              })
+          }
           if (hasLabels) void syncLabels(client, queryClient, accountId, null)
         } else {
-          fetchCurrentStates(client, accountId)
-            .then(states => {
-              sync.stateChanged({ ...states })
-              newMail?.reset(states.Email)
-            })
-            .catch((error: unknown) => {
-              console.warn('[push] Cannot read the current states', error)
-            })
+          readStates(startNewMail)
         }
         hasBeenOpen = true
       }),
@@ -221,7 +308,22 @@ export function PushProvider({
         }
       })
     ]
+    // Without an open channel nothing tells the client the server moved on
+    const pollStates = (): void => {
+      if (isOpen) return
+      readStates(state => {
+        // Opened meanwhile: the watcher starts from a newer state
+        if (!isOpen) newMail?.polled(state)
+      })
+    }
+    const handleVisibility = (): void => {
+      if (document.visibilityState === 'visible') pollStates()
+    }
+    const timer = window.setInterval(pollStates, STATES_POLL_INTERVAL_MS)
+    document.addEventListener('visibilitychange', handleVisibility)
     return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', handleVisibility)
       window.removeEventListener('online', handleOnline)
       pollNewMail.current = null
       unsubscribers.forEach(unsubscribe => {
@@ -237,7 +339,15 @@ export function PushProvider({
         })
       }
     }
-  }, [client, accountId, queryClient, WebSocket, alertsNewEmails, spaceBridge])
+  }, [
+    isDelegated,
+    client,
+    accountId,
+    queryClient,
+    WebSocket,
+    alertsNewEmails,
+    spaceBridge
+  ])
 
   return <>{children}</>
 }

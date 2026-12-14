@@ -1,11 +1,18 @@
+import { CalendarToday, Icon } from '@linagora/twake-icons'
 import {
   Box,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  TextField
+  FormControlLabel,
+  FormGroup,
+  IconButton,
+  MenuItem,
+  TextField,
+  Tooltip
 } from '@linagora/twake-mui'
 import {
   useEffect,
@@ -17,10 +24,13 @@ import {
 } from 'react'
 
 import { AnchoredDialog } from '@/ds/AnchoredDialog/AnchoredDialog'
+import { formatDayText } from '@/ds/DateRangePicker/calendarDays'
 import { FormRow } from '@/ds/FormRow/FormRow'
-import { LabeledCheckbox } from '@/ds/LabeledCheckbox/LabeledCheckbox'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import type { RecipientFieldDnd } from '@/ds/RecipientField/RecipientField'
+import { DayRangeDialog } from '@common/features/dateRange/DayRangeDialog'
+import type { DayRange } from '@common/features/dateRange/dayRange'
+import { labelDisplayName } from '@common/features/labels/labelDisplayName'
 import { useLabels, useLabelsAvailable } from '@common/features/labels/queries'
 import { fetchEmailSenders } from '@common/features/thread/emailSenders'
 import {
@@ -36,29 +46,26 @@ import { AddressFilterField, mergeEntries } from './AddressFilterField'
 import {
   DATE_RANGES,
   EMPTY_SEARCH_FILTER,
-  isReversedDateRange,
+  formatDay,
   SORT_ORDERS,
   splitWords,
   type SearchFilter
 } from './searchFilter'
 import { DATE_LABELS, SORT_LABELS } from './searchLabels'
-import { useMailboxOptions } from './useMailboxOptions'
+import { usePickSearchScope, useSearchScopeLabel } from './usePickSearchScope'
 
 type AddressKind = 'from' | 'to'
 
-/** `<select>` values of the scope: default, everywhere, or a mailbox id */
-const SCOPE_DEFAULT = ''
-const SCOPE_EVERYWHERE = '*'
+/** The value of "All labels" in its list: a keyword holds no space */
+const ALL_LABELS = 'all labels'
 
-function scopeValue(filter: SearchFilter): string {
-  if (filter.scope.kind === 'mailbox') return filter.scope.mailboxId
-  return filter.scope.kind === 'everywhere' ? SCOPE_EVERYWHERE : SCOPE_DEFAULT
-}
-
-function toScope(value: string): SearchFilter['scope'] {
-  if (value === SCOPE_DEFAULT) return { kind: 'default' }
-  if (value === SCOPE_EVERYWHERE) return { kind: 'everywhere' }
-  return { kind: 'mailbox', mailboxId: value }
+/** The days of the custom range of a filter, null without both */
+function customRange(filter: SearchFilter): DayRange | null {
+  return filter.dateRange === 'custom' &&
+    filter.startDate !== null &&
+    filter.endDate !== null
+    ? { start: filter.startDate, end: filter.endDate }
+    : null
 }
 
 /** The text fields, as typed: lists are split when the form is submitted */
@@ -105,9 +112,14 @@ export interface AdvancedSearchDialogProps {
  * design opening over the search field, on a phone a full screen dialog. It
  * opens on the search being typed (the quick filters picked under the field
  * are checked here) and runs it on submit; "Clear filter" empties it, the
- * order excepted; Escape (and "Cancel" on a phone) leaves it unchanged. A
- * custom range ending before it starts is refused: the problem shows under
- * the end date, tied to it, and the focus goes there.
+ * order excepted; Escape (and "Cancel" on a phone) leaves it unchanged.
+ *
+ * As tmail-flutter's `AdvancedSearchInputForm`: the folder opens the
+ * destination picker, the label, the date and the order are lists dropping
+ * under their field (`DateDropDownButton`, `LabelDropDownButton`,
+ * `SortByDropDownButton`), and "Custom range", like the calendar button
+ * beside the date, opens the date range picker; the date then shows the
+ * range chosen.
  */
 export function AdvancedSearchDialog({
   filter,
@@ -119,14 +131,19 @@ export function AdvancedSearchDialog({
   const labelsAvailable = useLabelsAvailable()
   const labelList = useLabels().data?.list
   const labels = labelsAvailable ? (labelList ?? []) : []
-  const mailboxes = useMailboxOptions()
+  const scopeLabelOf = useSearchScopeLabel()
+  const pickSearchScope = usePickSearchScope()
   const [draft, setDraft] = useState(filter)
   const [fields, setFields] = useState(() => toTextFields(filter))
-  // The range problem shows once the user tried to search: typing a year
-  // goes through earlier ones, it must not flash meanwhile
-  const [isSubmitted, setIsSubmitted] = useState(false)
-  const endDateRef = useRef<HTMLInputElement>(null)
-  const isReversedRangeShown = isSubmitted && isReversedDateRange(draft)
+  const [isRangeOpen, setIsRangeOpen] = useState(false)
+  const dateRef = useRef<{ focus: () => void }>(null)
+  /** What gets the focus back once the range picker is gone */
+  const rangeOpenerRef = useRef<{ focus: () => void } | null>(null)
+  /**
+   * The folder picker is open: it is not inside the card, a click there
+   * must not close it as a click outside
+   */
+  const isPickingRef = useRef(false)
   const id = useId()
   const fieldId = (name: string): string => `${id}-${name}`
   const client = useJmapClient()
@@ -142,28 +159,25 @@ export function AdvancedSearchDialog({
    * ArrowUp or ArrowDown from the keyboard), joining it unless already
    * there; emails dragged from the list add their senders
    */
-  const moveAddress = (from: AddressKind, entry: string): void => {
+  const moveAddress = (from: AddressKind, entry: string): string => {
     const to: AddressKind = from === 'from' ? 'to' : 'from'
     setDraft(current => ({
       ...current,
       [to]: mergeEntries(current[to], [entry]),
       [from]: current[from].filter(other => other !== entry)
     }))
+    return t('composer.recipients.moved', {
+      address: entry,
+      field: t(to === 'from' ? 'search.fields.from' : 'search.fields.to')
+    })
   }
   const dndOf = (kind: AddressKind): RecipientFieldDnd => ({
     group: id,
     field: kind,
-    onMoveIn: (from, entry) => {
-      if (from === 'from' || from === 'to') moveAddress(from, entry)
-    },
-    onMoveBy: (entry, delta) => {
-      if ((kind === 'from') !== (delta === 1)) return null
-      moveAddress(kind, entry)
-      return t('composer.recipients.moved', {
-        address: entry,
-        field: t(kind === 'from' ? 'search.fields.to' : 'search.fields.from')
-      })
-    },
+    onMoveIn: (from, entry) =>
+      from === 'from' || from === 'to' ? moveAddress(from, entry) : null,
+    onMoveBy: (entry, delta) =>
+      (kind === 'from') === (delta === 1) ? moveAddress(kind, entry) : null,
     accepts: types => types.includes(DRAGGED_EMAILS_TYPE),
     onDrop: dataTransfer => {
       const dragged = readDraggedEmails(dataTransfer)
@@ -198,20 +212,70 @@ export function AdvancedSearchDialog({
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault()
-    setIsSubmitted(true)
-    if (isReversedDateRange(draft)) {
-      endDateRef.current?.focus()
-      return
-    }
     onSubmit(withTextFields(draft, fields))
   }
 
+  const handleClickOutside = (): void => {
+    if (!isPickingRef.current) onClose()
+  }
+
+  // As tmail-flutter (`selectedMailBox`): the destination picker
+  const pickFolder = (): void => {
+    isPickingRef.current = true
+    // The click picking a folder reaches the page after the picker resolved
+    const endPicking = (): void => {
+      window.setTimeout(() => {
+        isPickingRef.current = false
+      }, 0)
+    }
+    pickSearchScope(draft.scope)
+      .then(picked => {
+        endPicking()
+        if (picked !== null) {
+          setDraft(current => ({ ...current, scope: picked }))
+        }
+      })
+      .catch((error: unknown) => {
+        endPicking()
+        console.warn('[search] Cannot pick the folder', error)
+      })
+  }
+
+  const openRange = (opener: { focus: () => void } | null): void => {
+    rangeOpenerRef.current = opener
+    setIsRangeOpen(true)
+  }
+
+  const confirmRange = (range: DayRange): void => {
+    setDraft(current => ({
+      ...current,
+      dateRange: 'custom',
+      startDate: range.start,
+      endDate: range.end
+    }))
+  }
+
   const titleId = `${id}-title`
+  const range = customRange(draft)
+  // As tmail-flutter (`showMultipleViewDateRangePicker`): it opens on the
+  // range chosen, the quick ranges end today
+  const rangeDialog = isRangeOpen ? (
+    <DayRangeDialog
+      initial={range}
+      today={formatDay(new Date())}
+      onConfirm={confirmRange}
+      onExited={() => {
+        setIsRangeOpen(false)
+        rangeOpenerRef.current?.focus()
+      }}
+      testIdPrefix="advanced-search-range"
+    />
+  ) : null
   const isPhone = useScreenSize() === 'mobile'
   const clearButton = (
     <Button
-      variant="text"
-      size="large"
+      variant={isPhone ? 'text' : 'outlined'}
+      size={isPhone ? 'large' : 'small'}
       className="u-flex-shrink-0"
       onClick={handleClear}
       data-testid="advanced-search-clear-button"
@@ -223,7 +287,7 @@ export function AdvancedSearchDialog({
     <Button
       type="submit"
       variant="contained"
-      size="large"
+      size={isPhone ? 'large' : 'small'}
       data-testid="advanced-search-submit-button"
     >
       {t('search.submit')}
@@ -240,8 +304,8 @@ export function AdvancedSearchDialog({
     <FormRow label={label} htmlFor={fieldId(name)}>
       <TextField
         id={fieldId(name)}
-        variant="standard"
         fullWidth
+        size="small"
         placeholder={placeholder}
         value={fields[name]}
         onChange={handleText(name)}
@@ -290,153 +354,165 @@ export function AdvancedSearchDialog({
         t('search.wordsHint'),
         'advanced-search-not-words-input'
       )}
-      <FormRow label={t('search.fields.folder')} htmlFor={fieldId('folder')}>
+      <FormRow label={t('search.fields.folder')} id={fieldId('folder-label')}>
+        {/* Never opens its own menu: opening it asks for the picker */}
         <TextField
           select
-          id={fieldId('folder')}
-          variant="standard"
           fullWidth
-          value={scopeValue(draft)}
-          onChange={event => {
-            setDraft({ ...draft, scope: toScope(event.target.value) })
-          }}
+          size="small"
+          value={scopeLabelOf(draft.scope)}
           slotProps={{
-            select: { native: true },
-            htmlInput: { 'data-testid': 'advanced-search-folder-select' }
+            select: {
+              open: false,
+              onOpen: pickFolder,
+              labelId: fieldId('folder-label'),
+              displayEmpty: true,
+              renderValue: () => scopeLabelOf(draft.scope),
+              SelectDisplayProps: {
+                id: fieldId('folder'),
+                // Named "Folder" then the folder chosen
+                'aria-labelledby': `${fieldId('folder-label')} ${fieldId('folder')}`,
+                'aria-haspopup': 'dialog',
+                'data-testid': 'advanced-search-folder-select'
+              } as Record<string, string>
+            }
           }}
         >
-          <option value={SCOPE_DEFAULT}>{t('search.scope.default')}</option>
-          <option value={SCOPE_EVERYWHERE}>
-            {t('search.scope.everywhere')}
-          </option>
-          {mailboxes.map(mailbox => (
-            <option key={mailbox.id} value={mailbox.id}>
-              {mailbox.label}
-            </option>
-          ))}
+          <MenuItem value={scopeLabelOf(draft.scope)}>
+            {scopeLabelOf(draft.scope)}
+          </MenuItem>
         </TextField>
       </FormRow>
       {labels.length > 0 ? (
-        <FormRow label={t('search.labels.label')} htmlFor={fieldId('label')}>
+        <FormRow label={t('search.labels.label')} id={fieldId('label')}>
           <TextField
             select
-            id={fieldId('label')}
-            variant="standard"
             fullWidth
-            value={draft.label ?? ''}
+            size="small"
+            value={draft.label ?? ALL_LABELS}
             onChange={event => {
-              setDraft({
-                ...draft,
-                label: event.target.value === '' ? null : event.target.value
-              })
+              const value = event.target.value
+              setDraft(current => ({
+                ...current,
+                label: value === ALL_LABELS ? null : value
+              }))
             }}
             slotProps={{
-              select: { native: true },
-              htmlInput: { 'data-testid': 'advanced-search-label-select' }
+              select: {
+                labelId: fieldId('label'),
+                SelectDisplayProps: {
+                  'data-testid': 'advanced-search-label-select'
+                } as Record<string, string>
+              }
             }}
           >
-            <option value="">{t('search.labels.all')}</option>
+            <MenuItem value={ALL_LABELS}>{t('search.labels.all')}</MenuItem>
+            {/* A keyword no label has (e.g. a deleted one) still filters */}
+            {draft.label !== null &&
+            !labels.some(label => label.keyword === draft.label) ? (
+              <MenuItem value={draft.label}>
+                {t('search.labels.unknown')}
+              </MenuItem>
+            ) : null}
             {labels.map(label => (
-              <option key={label.id} value={label.keyword}>
-                {label.displayName}
-              </option>
+              <MenuItem key={label.keyword} value={label.keyword}>
+                {labelDisplayName(label, t)}
+              </MenuItem>
             ))}
           </TextField>
         </FormRow>
       ) : null}
-      <FormRow label={t('search.fields.date')} htmlFor={fieldId('date')}>
-        <TextField
-          select
-          id={fieldId('date')}
-          variant="standard"
-          fullWidth
-          value={draft.dateRange}
-          onChange={event => {
-            const dateRange =
-              DATE_RANGES.find(range => range === event.target.value) ??
-              'allTime'
-            setDraft({ ...draft, dateRange })
-          }}
-          slotProps={{
-            select: { native: true },
-            htmlInput: { 'data-testid': 'advanced-search-date-select' }
-          }}
-        >
-          {DATE_RANGES.map(range => (
-            <option key={range} value={range}>
-              {t(DATE_LABELS[range])}
-            </option>
-          ))}
-        </TextField>
-      </FormRow>
-      {draft.dateRange === 'custom' ? (
-        <>
-          <FormRow
-            label={t('search.fields.startDate')}
-            htmlFor={fieldId('start')}
-          >
-            <TextField
-              id={fieldId('start')}
-              type="date"
-              variant="standard"
-              fullWidth
-              value={draft.startDate ?? ''}
-              onChange={event => {
-                setDraft({ ...draft, startDate: event.target.value || null })
-              }}
-              slotProps={{
-                htmlInput: { 'data-testid': 'advanced-search-start-date-input' }
-              }}
-            />
-          </FormRow>
-          <FormRow label={t('search.fields.endDate')} htmlFor={fieldId('end')}>
-            <TextField
-              id={fieldId('end')}
-              inputRef={endDateRef}
-              type="date"
-              variant="standard"
-              fullWidth
-              value={draft.endDate ?? ''}
-              onChange={event => {
-                setDraft({ ...draft, endDate: event.target.value || null })
-              }}
-              error={isReversedRangeShown}
-              helperText={
-                isReversedRangeShown ? t('search.errors.endBeforeStart') : null
+      <FormRow label={t('search.fields.date')} id={fieldId('date')}>
+        {/* As tmail-flutter's `DefaultDateDropDownFieldWidget`: the list,
+            and 8 px after it the calendar opening the range picker */}
+        <Box className="u-flex u-flex-items-center">
+          <TextField
+            select
+            fullWidth
+            size="small"
+            value={draft.dateRange}
+            inputRef={dateRef}
+            slotProps={{
+              select: {
+                labelId: fieldId('date'),
+                renderValue: () =>
+                  range === null
+                    ? t(DATE_LABELS[draft.dateRange])
+                    : t('search.dates.range', {
+                        startDate: formatDayText(range.start),
+                        endDate: formatDayText(range.end)
+                      }),
+                SelectDisplayProps: {
+                  'data-testid': 'advanced-search-date-select'
+                } as Record<string, string>
               }
-              slotProps={{
-                htmlInput: { 'data-testid': 'advanced-search-end-date-input' }
-              }}
-            />
-          </FormRow>
-        </>
-      ) : null}
-      <FormRow label={t('search.fields.sort')} htmlFor={fieldId('sort')}>
+            }}
+          >
+            {DATE_RANGES.map(dateRange => (
+              <MenuItem
+                key={dateRange}
+                value={dateRange}
+                // On each pick: a custom range reopens when picked again
+                onClick={() => {
+                  if (dateRange === 'custom') {
+                    openRange(dateRef.current)
+                    return
+                  }
+                  setDraft(current => ({ ...current, dateRange }))
+                }}
+              >
+                {t(DATE_LABELS[dateRange])}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Box className="u-ml-half u-flex">
+            <Tooltip title={t('dateRange.selectDate')}>
+              <IconButton
+                size="small"
+                aria-label={t('dateRange.selectDate')}
+                aria-haspopup="dialog"
+                aria-describedby={fieldId('date')}
+                onClick={() => {
+                  // The dialog gives the focus back to the button by itself
+                  openRange(null)
+                }}
+                data-testid="advanced-search-date-button"
+              >
+                <Icon icon={CalendarToday} />
+              </IconButton>
+            </Tooltip>
+          </Box>
+        </Box>
+      </FormRow>
+      <FormRow label={t('search.fields.sort')} id={fieldId('sort')}>
         <TextField
           select
-          id={fieldId('sort')}
-          variant="standard"
           fullWidth
+          size="small"
           value={draft.sort}
           onChange={event => {
-            const sort =
-              SORT_ORDERS.find(order => order === event.target.value) ??
-              draft.sort
-            setDraft({ ...draft, sort })
+            const sort = SORT_ORDERS.find(order => order === event.target.value)
+            if (sort !== undefined) {
+              setDraft(current => ({ ...current, sort }))
+            }
           }}
           slotProps={{
-            select: { native: true },
-            htmlInput: { 'data-testid': 'advanced-search-sort-select' }
+            select: {
+              labelId: fieldId('sort'),
+              SelectDisplayProps: {
+                'data-testid': 'advanced-search-sort-select'
+              } as Record<string, string>
+            }
           }}
         >
           {SORT_ORDERS.map(order => (
-            <option key={order} value={order}>
+            <MenuItem key={order} value={order}>
               {t(SORT_LABELS[order])}
-            </option>
+            </MenuItem>
           ))}
         </TextField>
       </FormRow>
-      <Box className="u-flex u-flex-wrap u-mt-1">
+      <FormGroup row className="u-mt-half">
         {(
           [
             ['hasAttachment', 'search.filters.hasAttachment'],
@@ -445,16 +521,24 @@ export function AdvancedSearchDialog({
             ['notIncludeEvents', 'search.filters.notIncludeEvents']
           ] as const
         ).map(([name, label]) => (
-          <LabeledCheckbox
+          <FormControlLabel
             key={name}
             label={t(label)}
-            checked={draft[name]}
-            onChange={checked => {
-              setDraft({ ...draft, [name]: checked })
-            }}
+            // Wider after the label than between the checkbox and its label,
+            // so each checkbox reads as part of the label it precedes
+            className="u-mr-1-half"
+            slotProps={{ typography: { variant: 'body2' } }}
+            control={
+              <Checkbox
+                checked={draft[name]}
+                onChange={event => {
+                  setDraft({ ...draft, [name]: event.target.checked })
+                }}
+              />
+            }
           />
         ))}
-      </Box>
+      </FormGroup>
     </Box>
   )
 
@@ -463,18 +547,21 @@ export function AdvancedSearchDialog({
       <AnchoredDialog
         open
         anchorEl={anchorEl}
-        onClose={onClose}
+        onClose={handleClickOutside}
         title={t('search.advanced')}
         data-testid="advanced-search-dialog"
       >
-        {/* tmail-flutter: 24 px above and below, 32 px on the sides */}
-        <form onSubmit={handleSubmit} noValidate className="u-pv-1-half u-ph-2">
+        {/* As the Figma: 24 px around, 16 px above the buttons */}
+        <form onSubmit={handleSubmit} noValidate className="u-p-1-half">
           {rows}
-          <Box className="u-flex u-flex-justify-end u-flex-items-center u-mt-1-half">
+          <Box className="u-flex u-flex-justify-end u-flex-items-center u-mt-1">
             {clearButton}
             <Box className="u-ml-half">{submitButton}</Box>
           </Box>
         </form>
+        {/* Out of the form (its own would submit this one), in the card
+            (a click in it is no click outside) */}
+        {rangeDialog}
       </AnchoredDialog>
     )
   }
@@ -509,6 +596,7 @@ export function AdvancedSearchDialog({
           <Button
             variant="outlined"
             color="inherit"
+            size="large"
             onClick={onClose}
             data-testid="advanced-search-cancel-button"
           >
@@ -517,6 +605,7 @@ export function AdvancedSearchDialog({
           {submitButton}
         </DialogActions>
       </form>
+      {rangeDialog}
     </Dialog>
   )
 }

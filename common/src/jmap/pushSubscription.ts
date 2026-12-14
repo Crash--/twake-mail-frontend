@@ -1,4 +1,4 @@
-import type { CAPABILITIES, SetError } from 'jmap-client-ts'
+import type { CAPABILITIES, SetError } from '@linagora/jmap-client-ts'
 
 /** RFC 9749: the session gives the VAPID public key of the server */
 export const WEBPUSH_VAPID_CAPABILITY = 'urn:ietf:params:jmap:webpush-vapid'
@@ -27,7 +27,7 @@ interface PushSubscriptionSetResponse {
 }
 
 // ponytail: declared here until jmap-client-ts has the push subscriptions
-declare module 'jmap-client-ts' {
+declare module '@linagora/jmap-client-ts' {
   interface JmapMethods {
     /** No `accountId`: a push subscription belongs to the user */
     'PushSubscription/set': {

@@ -7,6 +7,7 @@
     "retry": "Retry",
     "loading": "Loading... Please wait!",
     "errorOccurred": "Error! An error occurred. Please try again later.",
+    "errorTitle": "Error",
     "unknownError": "Unknown error occurred, please try again",
     "reconnect": "Reconnect",
     "back": "Back",
@@ -43,6 +44,7 @@
     "newMessage": "Compose",
     "folders": "Folders",
     "teamMailboxes": "Team-mailboxes",
+    "otherUsers": "Other users",
     "version": "version %{version}",
     "personalFolders": "Personal folders"
   },
@@ -85,6 +87,8 @@
     "content": "Message content",
     "showTrimmedContent": "Show trimmed content",
     "notFound": "This message no longer exists",
+    "bodyLoadFailed": "The content of this message could not be loaded.",
+    "bodyTruncated": "This message is too long to be shown in full.",
     "markAsRead": "Mark as read",
     "markAsUnread": "Mark as unread",
     "starred": "Starred",
@@ -106,9 +110,12 @@
         "error": "This message may be dangerous"
       },
       "codes": {
-        "suspiciousSender": "This email is from an external sender immitating known users, double check the mail address.",
+        "suspiciousSender": "This email is from an external sender imitating known users, double check the mail address.",
         "virus": "This email is having virus in its attachments!",
-        "virusRemoved": "This email was having virus in its attachment, that we removed for your security."
+        "virusRemoved": "This email was having virus in its attachment, that we removed for your security.",
+        "calendarSenderMismatch": "This invitation claims to be organized by %{organizer} but was sent by %{sender}. Accept it only if you trust the sender.",
+        "calendarSenderMismatchNoOrganizer": "This invitation was sent by %{sender}, who is not its organizer. Accept it only if you trust the sender.",
+        "calendarSenderMismatchUnknown": "This invitation was not sent by its organizer. Accept it only if you trust the sender."
       },
       "notSpam": "Not spam",
       "dangerousMessage": "Dangerous message"
@@ -126,11 +133,8 @@
     "address": {
       "createRule": "Create a rule with this email",
       "compose": "Compose email",
-      "invite": "Invite to an event",
-      "chat": "Chat",
       "copy": "Copy the email address",
-      "copied": "Email address copied",
-      "close": "Close"
+      "copied": "Email address copied"
     },
     "actionRequired": "Action Required",
     "removeActionRequired": "Remove the Action Required tag",
@@ -149,11 +153,28 @@
       "passwordProtected": "This PDF is protected by a password",
       "password": "Password",
       "wrongPassword": "Incorrect password, try again.",
-      "openPdf": "Open"
+      "openPdf": "Open",
+      "print": "Print",
+      "printTooLong": "This PDF has more than %{count} pages: download it to print it."
     },
     "attachmentsMore": "Show +%{count} more",
     "attachmentsHide": "Hide %{count}",
     "attachmentsTitle": "%{smart_count} Attachment (%{size}) |||| %{smart_count} Attachments (%{size})",
+    "drive": {
+      "saveToDrive": "Save to my Drive",
+      "saving": "Saving to Drive…",
+      "seeInDrive": "See in Drive",
+      "fileSaved": "File saved to your Drive",
+      "saveAll": "Save all to Drive",
+      "savedOne": "“%{name}” saved to your Drive",
+      "saved": "%{smart_count} file saved to your Drive |||| %{smart_count} files saved to your Drive",
+      "organize": "Organize",
+      "saveTo": "Save to",
+      "movedTo": "Moved to %{path}",
+      "saveFailed": "Could not confirm that the file was saved. Check your Drive before trying again. |||| Could not confirm that %{smart_count} files were saved. Check your Drive before trying again.",
+      "frameTitle": "Saving to Twake Drive",
+      "moveFrameTitle": "Twake Drive folder picker"
+    },
     "replyTo": "Reply-To",
     "backTo": "Back to %{name}",
     "previousEmail": "Previous email",
@@ -162,7 +183,12 @@
     "hideRecipients": "Hide the addresses",
     "replied": "Replied message",
     "forwardedState": "Forwarded message",
-    "repliedAndForwarded": "Replied and Forwarded message"
+    "repliedAndForwarded": "Replied and Forwarded message",
+    "smime": {
+      "good": "The authenticity of this message had been verified with SMime signature.",
+      "bad": "This message failed SMime signature verification."
+    },
+    "sentBy": "Sent by"
   },
   "login": {
     "title": "Sign In",
@@ -172,6 +198,9 @@
     "requiredPassword": "Password is required",
     "badCredentials": "Bad credentials",
     "connectionError": "Connection error",
+    "startErrorTitle": "Error",
+    "ssoUnreachableTitle": "Cannot reach the sign-in service",
+    "ssoUnreachableDescription": "Check your connection, then try again.",
     "email": "Email",
     "password": "Password",
     "pitch": {
@@ -206,11 +235,13 @@
     "messageActions": "Actions on the message from %{name}, %{date}",
     "newMessage": "New message from %{name}",
     "empty": "This conversation no longer exists",
-    "archive": "Archive the conversation",
-    "moveToTrash": "Move the conversation to trash",
-    "markAsSpam": "Mark the conversation as spam",
+    "archive": "Archive",
+    "moveToTrash": "Move to trash",
+    "markAsSpam": "Mark as spam",
+    "deletePermanently": "Delete the conversation permanently",
+    "notSpam": "Remove the conversation from spam",
     "selection": {
-      "count": "%{count} selected",
+      "count": "%{smart_count} selected",
       "selectAll": "Select all",
       "selectPage": "Select all messages of this page",
       "select": "Select %{subject}",
@@ -221,9 +252,10 @@
     },
     "toolbar": {
       "label": "List actions",
-      "filter": "Filter messages",
+      "filter": "Filter",
       "clearFilter": "Clear the filter",
-      "selectPage": "Select all messages of this page",
+      "selectPage": "Select all",
+      "selectPageTooltip": "Select all messages of this page",
       "filterOn": "You’ve filtered messages by \"%{name}\"",
       "filterOff": "You’ve disabled filtered messages",
       "filters": {
@@ -242,8 +274,11 @@
       "deleteTo": "Delete draft to %{recipients}"
     },
     "row": {
-      "openInNewTab": "Open in new tab"
-    }
+      "openInNewTab": "Open in new tab",
+      "noRecipient": "No recipient",
+      "noSender": "No sender"
+    },
+    "unavailable": "This message is unavailable"
   },
   "push": {
     "newMessages": "You have new messages"
@@ -272,7 +307,7 @@
       "blockquote": "Quote",
       "clearFormatting": "Clear formatting",
       "name": "Message body",
-      "keyboardHelp": "Tab indents a list item or leaves the editor. Alt+F10 goes to the formatting toolbar. Ctrl+K inserts a link. On an image selected with the arrow keys, Enter shows its size options.",
+      "keyboardHelp": "Tab inserts a tab, or indents a list item. Shift+Tab leaves the editor. Ctrl+Shift+M makes Tab move the focus, or write a tab again. Alt+F10 goes to the formatting toolbar. Ctrl+K inserts a link. On an image selected with the arrow keys, Enter shows its size options.",
       "colors": {
         "black": "Black",
         "darkGrey": "Dark grey",
@@ -334,10 +369,12 @@
       "apply": "Apply",
       "cancel": "Cancel",
       "remove": "Remove link",
-      "title": "Insert link"
+      "title": "Insert link",
+      "invalidUrl": "This link is not supported. Use a web address (https://…), mailto: or tel:."
     },
     "quote": {
-      "replyHeader": "On %{sentDate}, from %{emailAddress}",
+      "replyHeader": "On %{sentDate}, %{emailAddress} wrote:",
+      "dateTime": "%{date} at %{time}",
       "forwarded": "Forwarded message",
       "subject": "Subject",
       "from": "From",
@@ -345,13 +382,11 @@
       "cc": "Cc",
       "bcc": "Bcc",
       "replyTo": "Reply to",
-      "frameTitle": "Quoted message",
-      "edit": "Edit the quoted message",
       "date": "Date"
     },
     "send": "Send",
     "saveAsDraft": "Save as draft",
-    "signature": "Signature",
+    "print": "Print",
     "fields": {
       "to": "To",
       "cc": "Cc",
@@ -360,7 +395,8 @@
       "from": "From",
       "subject": "Subject",
       "hide": "Hide %{field}",
-      "more": "More recipient fields"
+      "more": "More recipient fields",
+      "sentBy": "Sent by"
     },
     "window": {
       "minimize": "Minimize",
@@ -398,14 +434,19 @@
       "removed": "%{address} removed",
       "added": "%{address} added",
       "addedMany": "%{smart_count} recipient added |||| %{smart_count} recipients added",
+      "count": "%{smart_count} recipient |||| %{smart_count} recipients",
+      "showAll": "+%{smart_count}, show the other recipient |||| +%{smart_count}, show the %{smart_count} other recipients",
       "suggestionCount": "%{smart_count} suggestion |||| %{smart_count} suggestions",
       "summary": "Show all the recipients:",
       "others": "+%{smart_count}",
-      "alreadyAdded": "already added",
       "editEmail": "Edit email",
       "createRule": "Create a rule",
       "moveHelp": "Alt+Up or Alt+Down moves it to the field above or below.",
-      "moved": "%{address} moved to %{field}"
+      "moved": "%{address} moved to %{field}",
+      "invalidLines": "%{file}: line %{lines} is not a valid address. |||| %{file}: lines %{lines} are not valid addresses.",
+      "notAddressFile": "%{file} is not a text file of addresses.",
+      "fileUnreadable": "The dropped file cannot be read.",
+      "chipHelpLocked": "Enter opens the card of the address, Delete removes it."
     },
     "limit": "You can write %{smart_count} messages at once. Close one to start another.",
     "sent": "Message has been sent successfully",
@@ -419,7 +460,13 @@
       "emptySubjectTitle": "Empty subject",
       "emptySubject": "Are you sure to send messages without a subject?",
       "sendAnyway": "Send anyway",
-      "uploading": "Your message could not be sent because it uploading attachment"
+      "uploading": "Your message could not be sent because it uploading attachment",
+      "failedUploadsTitle": "Attachment not uploaded |||| Attachments not uploaded",
+      "failedUploads": "%{names} could not be attached. Send the message without it, or upload it again? |||| %{names} could not be attached. Send the message without them, or upload them again?",
+      "sendWithout": "Send without",
+      "retryUploads": "Retry",
+      "largeMessageTitle": "Large message",
+      "largeMessage": "Your message is larger than the size generally accepted by third party email systems. If you confirm sending this mail, there is a risk that it gets rejected by your recipient system."
     },
     "gotIt": "Got it",
     "sendErrors": {
@@ -428,6 +475,7 @@
       "invalidRecipients": "Failure to send your message, because these recipients are invalid: %{invalidRecipients}",
       "generic": "Sending of the message failed.\nAn error occurred while sending mail.",
       "forbiddenFrom": "Failure to send your message, because you may not send from this address.",
+      "forbiddenToSend": "Your message could not be sent yet: your domain is still being activated. Sending will be possible once its mail DNS configuration is validated. Your message is kept in Drafts.",
       "offline": "You are offline. It looks like you are not connected."
     },
     "attachments": {
@@ -459,7 +507,15 @@
       "importantDisabled": "Mark as important is disabled",
       "readReceipt": "Request read receipt",
       "readReceiptEnabled": "Request read receipt has been enabled",
-      "readReceiptDisabled": "Request read receipt has been disabled"
+      "readReceiptDisabled": "Request read receipt has been disabled",
+      "restrictedDistributionEnabled": "Restricted distribution is enabled",
+      "restrictedDistributionDisabled": "Restricted distribution is disabled",
+      "sendAnonymously": "Send anonymously",
+      "anonymousEnabled": "Send anonymously is enabled",
+      "anonymousDisabled": "Send anonymously is disabled",
+      "sendOnBehalf": "Send on behalf",
+      "sendOnBehalfEnabled": "Your address will show as the sender",
+      "sendOnBehalfDisabled": "The message will go out as the owner of the mailbox"
     },
     "attachmentReminder": {
       "title": "Forgot to attach a file?",
@@ -508,6 +564,13 @@
       "tooLarge": "%{name} is too large to be attached",
       "linked": "Link to %{name} inserted |||| Links to %{smart_count} files inserted"
     },
+    "driveUpload": {
+      "title": "Attaching file",
+      "description": "Your file is larger than %{maxSize}. It will be uploaded to Twake Drive and attached as a link.",
+      "cancelFile": "Cancel %{name}",
+      "failed": "Some files could not be uploaded to Drive.",
+      "frameTitle": "Upload to Twake Drive"
+    },
     "scribe": {
       "assistant": "AI assistant",
       "correct": "Correct",
@@ -526,6 +589,10 @@
       "english": "English",
       "russian": "Russian",
       "vietnamese": "Vietnamese",
+      "mongolian": "Mongolian",
+      "german": "German",
+      "spanish": "Spanish",
+      "italian": "Italian",
       "helpMeWrite": "Help me write",
       "failed": "Failed to generate AI response",
       "generating": "Generating response",
@@ -558,14 +625,19 @@
     "sendingDialog": {
       "status": "Status",
       "progress": "Progress",
-      "creating": "Creating message"
+      "creating": "Creating message",
+      "slow": "The server is taking longer than usual to answer. You can close this dialog: the message is not sent again, and you will be told when the sending ends.",
+      "stillSending": "The message is still being sent. Wait for the server to answer."
     },
     "images": {
       "inserting": "Inserting the image"
-    }
+    },
+    "hideSignature": "Hide signature",
+    "showSignature": "Show signature"
   },
   "layout": {
-    "navigation": "Navigation"
+    "navigation": "Navigation",
+    "resizeList": "Resize the email list"
   },
   "search": {
     "placeholder": "Search emails",
@@ -595,8 +667,6 @@
       "notWords": "Doesn’t have",
       "date": "Date",
       "sort": "Sort by",
-      "startDate": "Start date",
-      "endDate": "End date",
       "folder": "Folder"
     },
     "scope": {
@@ -612,9 +682,6 @@
     },
     "clearFilter": "Clear filter",
     "advanced": "Advanced search",
-    "errors": {
-      "endBeforeStart": "End date must be greater than start date"
-    },
     "sort": {
       "mostRecent": "Most recent",
       "oldest": "Oldest",
@@ -643,11 +710,11 @@
     "wordsHint": "Separate words with commas",
     "loading": "Loading suggestions",
     "suggestionCount": "%{smart_count} suggestion |||| %{smart_count} suggestions",
-    "searchWithFilters": "Search with these filters",
     "quickFiltersOnly": "No suggestions. The quick filters follow the search field.",
     "labels": {
       "all": "All labels",
-      "label": "Label"
+      "label": "Label",
+      "unknown": "Unknown label"
     },
     "addresses": {
       "chipHelp": "Enter or F2 edits it, Delete removes it.",
@@ -659,7 +726,7 @@
       "from": "Find emails from",
       "to": "Find emails to",
       "hint": "Enter name or email",
-      "clearFilter": "Clear Filter",
+      "clearFilter": "Clear filter",
       "done": "Done"
     }
   },
@@ -713,6 +780,7 @@
       "label": "Reply actions"
     },
     "noRights": "You do not have the right to do this in this folder.",
+    "notInTeamMailbox": "This action is not available in a team mailbox.",
     "noRightsDestination": "You cannot add messages to this folder."
   },
   "shortcuts": {
@@ -721,6 +789,7 @@
       "compose": "Open new message",
       "archive": "Archive message",
       "delete": "Delete message",
+      "markAsRead": "Mark as read",
       "markAsUnread": "Mark as unread",
       "search": "Search",
       "next": "Next message",
@@ -732,6 +801,7 @@
     },
     "enable": "Enable keyboard shortcuts",
     "description": "Single-key shortcuts work outside text fields. Turn them off if they get in the way of your assistive technology.",
+    "or": "or",
     "key": "Key",
     "action": "Action",
     "composerTitle": "In a message being written",
@@ -746,7 +816,7 @@
     "categories": {
       "navigation": "Navigation & Closing",
       "reading": "Reading & Replying",
-      "management": "Message Management & Selection",
+      "management": "Message & Selection",
       "label": "Categories of shortcuts",
       "navigationShort": "Navigation",
       "readingShort": "Reading",
@@ -756,6 +826,7 @@
   "settings": {
     "title": "Settings",
     "manageAccount": "Manage account",
+    "more": "More",
     "sections": {
       "profiles": {
         "title": "Profiles",
@@ -792,25 +863,27 @@
       "storage": {
         "title": "Storage",
         "description": "Monitor your available space."
+      },
+      "delegation": {
+        "title": "Delegation",
+        "description": "Let others access your mailbox, and open the ones shared with you."
       }
     },
     "preferences": {
-      "thread": "Thread",
       "threadDescription": "View multiple related emails like a conversation",
-      "readReceipts": "Email read receipts",
       "readReceiptsDescription": "Read receipts are notifications that can be sent to and from your users to verify that mail has been read.",
       "readReceiptsToggle": "Always request read receipts with outgoing messages",
-      "senderPriority": "Sender-set important flag",
       "senderPriorityDescription": "Enables display of important emails flag in your inbox. This feature is controlled by the sender and thus could result in abuses.",
       "senderPriorityToggle": "Display sender-set important flag",
+      "remoteImagesDescription": "Ask before showing the images and other content that emails load from the Internet. Once loaded, they tell the sender when and where you read the email.",
+      "remoteImagesToggle": "Block remote images and third-party content",
       "threadToggle": "Enable thread",
-      "spamReports": "Spam reports",
+      "splitViewDescription": "On desktop, keep the email list visible while you read a message.",
+      "splitViewToggle": "Reading pane",
       "spamReportsDescription": "Reminds you that you need to moderate your spam emails recurringly",
       "spamReportsToggle": "Enable spam report",
-      "labels": "Label visibility",
       "labelsDescription": "Show labels assigned to emails directly in your message list for easier categorization.",
       "labelsToggle": "Display labels",
-      "driveAttachment": "Drive attachment",
       "driveAttachmentDescription": "Show or hide the Twake Drive attachment button in the composer",
       "driveAttachmentToggle": "Enable Drive attachment button",
       "accessibility": "Accessibility",
@@ -821,20 +894,25 @@
       "themeLight": "Light",
       "themeDark": "Dark",
       "themeAuto": "Auto",
-      "errorReporting": "Error reporting",
       "errorReportingDescription": "Send crash and error reports so the support team can diagnose problems you run into. Your emails, their content and their recipients are never included.",
       "errorReportingToggle": "Send error reports",
-      "aiLabelCategorization": "Label categorisation",
-      "aiLabelCategorizationDescription": "Apply my labels on incoming emails using their description",
+      "aiLabelCategorizationDescription": "Each incoming email, with its content, is sent to the AI service of your organisation to apply your labels using their description. Turn off to stop.",
       "aiLabelCategorizationToggle": "Enable label categorisation",
-      "aiScribe": "AI Scribe",
-      "aiScribeDescription": "Use AI to help write and improve your emails",
+      "aiScribeDescription": "Use AI to help write and improve your emails. When you use it, the text you ask it to work on is sent to the AI service of your organisation.",
+      "aiPrivacyNotice": "How your data is processed",
       "aiScribeToggle": "Enable AI Scribe",
-      "newMailNotifications": "New email notifications",
+      "groups": {
+        "privacy": "Privacy",
+        "inbox": "Inbox",
+        "smartFeatures": "Smart features",
+        "writing": "Writing",
+        "teamMailboxes": "Team mailboxes"
+      },
+      "anonymousTeamToggle": "Always send anonymously as a team mailbox",
+      "anonymousTeamDescription": "Messages sent from a team mailbox do not include the Sender header: recipients see the address of the team, not yours. You can still change this for each message in the composer.",
       "newMailNotificationsDescription": "Shows a notification when an email reaches the Inbox while Twake Mail is in the background.",
       "newMailNotificationsToggle": "Show notifications",
       "newMailNotificationsBlocked": "Notifications are blocked: allow them for Twake Mail in the settings of the browser",
-      "newMailSound": "New email sound",
       "newMailSoundDescription": "Plays a sound when an email reaches the Inbox.",
       "newMailSoundToggle": "Play a sound"
     },
@@ -844,7 +922,11 @@
         "en": "English",
         "fr": "French",
         "ru": "Russian",
-        "vi": "Vietnamese"
+        "vi": "Vietnamese",
+        "it": "Italian",
+        "de": "German",
+        "mn": "Mongolian",
+        "es": "Spanish"
       },
       "label": "Language"
     },
@@ -896,7 +978,10 @@
       "label": "Folder actions",
       "openInNewTab": "Open in new tab",
       "createFilter": "Create filter",
-      "moveContent": "Move folder content"
+      "moveContent": "Move folder content",
+      "allowSubaddressing": "Allow subaddressing",
+      "disallowSubaddressing": "Disallow subaddressing",
+      "copySubaddress": "Copy subaddress"
     },
     "newFolder": "New folder",
     "create": {
@@ -918,7 +1003,7 @@
       "spaces": "This field cannot contain only spaces",
       "taken": "This folder name is already taken",
       "sameName": "There is already folder with the same name",
-      "characters": "Folder name cannot contain special characters"
+      "characters": "Folder name cannot contain . % * or a line break, nor start with #"
     },
     "delete": {
       "title": "Delete folders",
@@ -942,12 +1027,14 @@
       "success": "This folder is shown again"
     },
     "visibility": {
-      "hide": "Hide",
-      "show": "Show",
       "personal": "Personal folders",
       "team": "Team-mailboxes",
       "hideOf": "Hide %{name}",
-      "showOf": "Show %{name}"
+      "showOf": "Show %{name}",
+      "visible": "Visible",
+      "hidden": "Hidden",
+      "alwaysVisible": "Always visible",
+      "stateAction": "%{state}: %{action}"
     },
     "search": {
       "label": "Search for folders",
@@ -959,9 +1046,19 @@
       "progress": "Moving emails: %{moved} of %{total}"
     },
     "clean": "Clean",
+    "longPressHint": "Long press for actions",
     "progress": {
       "markAsRead": "Marking all messages in \"%{folderName}\" as read",
       "empty": "Emptying \"%{folderName}\""
+    },
+    "subaddressing": {
+      "confirm": "You are about to allow anyone to send emails directly to your folder \"%{nameMailbox}\" using:",
+      "allow": "Allow",
+      "allowed": "You have successfully allowed subaddressing for this folder",
+      "disallowed": "You have successfully disallowed subaddressing for this folder",
+      "failed": "There was an error dealing with the request",
+      "copied": "Email subaddress copied to clipboard",
+      "addressFailed": "Error while fetching the subaddress"
     }
   },
   "identities": {
@@ -970,6 +1067,7 @@
     "form": {
       "name": "Name",
       "namePlaceholder": "Enter name",
+      "nameHelp": "Recipients see this name as the sender of your emails",
       "replyTo": "Reply to",
       "bcc": "Bcc to",
       "addressPlaceholder": "Enter email address",
@@ -979,7 +1077,6 @@
       "save": "Save",
       "email": "Email address",
       "addressesHelp": "Separate several addresses with commas",
-      "nameRequired": "Name (required)",
       "emailLabel": "Email"
     },
     "errors": {
@@ -988,7 +1085,7 @@
       "invalidAddress": "This email address invalid",
       "imageUpload": "There was an error while uploading the image. Please try again.",
       "delete": "Delete Failed",
-      "imageTooLarge": "Please choose an image with size less than %{maxSize}KB",
+      "imageTooLarge": "Please choose an image with size less than %{maxSize}",
       "save": "The identity could not be saved",
       "forbiddenFrom": "You cannot send from this address",
       "load": "The identities could not be loaded",
@@ -1018,7 +1115,7 @@
     "empty": {
       "title": "No Rules Configured",
       "message": "Start by creating your first rule to automate email management.",
-      "action": "Create My First Rule"
+      "action": "Create your first rule"
     },
     "delete": {
       "title": "Delete rule",
@@ -1027,7 +1124,8 @@
     "toasts": {
       "created": "New filter was created",
       "updated": "Your filter has been updated",
-      "deleted": "The rule has been removed."
+      "deleted": "The rule has been removed.",
+      "moved": "Rule \"%{name}\" moved to position %{position} of %{count}"
     },
     "errors": {
       "save": "Create filter rule failed",
@@ -1038,12 +1136,15 @@
       "noForwardAddress": "Please input at least one recipient",
       "invalidForwardAddress": "Incorrect email format",
       "load": "The rules could not be loaded",
-      "delete": "The rule could not be deleted"
+      "delete": "The rule could not be deleted",
+      "noHeaderName": "Please enter a header name",
+      "invalidHeaderName": "A header name has no space and no colon",
+      "move": "The rule could not be moved"
     },
     "form": {
       "createTitle": "Create a New Rule",
       "editTitle": "Edit Rule",
-      "create": "Create Rule",
+      "create": "Create",
       "name": "Rule Name",
       "namePlaceholder": "Enter the rule name",
       "conditions": "Condition",
@@ -1070,7 +1171,9 @@
       "actionsPreview": "Actions: %{actions}",
       "forwardAddresses": "Recipients",
       "forwardPlaceholder": "Enter email address",
-      "keepACopy": "Keep a copy"
+      "keepACopy": "Keep a copy",
+      "headerName": "Header name",
+      "headerNamePlaceholder": "e.g. List-Id"
     },
     "combiners": {
       "AND": "All",
@@ -1081,7 +1184,8 @@
       "to": "To",
       "cc": "Cc",
       "recipient": "Recipient",
-      "subject": "Subject"
+      "subject": "Subject",
+      "header": "Header"
     },
     "comparators": {
       "contains": "Contains",
@@ -1105,7 +1209,12 @@
     "deleteOf": "Delete %{name}",
     "listLabel": "Rules",
     "count": "%{smart_count} rule |||| %{smart_count} rules",
-    "nameOfRules": "Name of Rules"
+    "nameOfRules": "Name of Rules",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveUpOf": "Move %{name} up",
+    "moveDownOf": "Move %{name} down",
+    "moreOf": "Actions on %{name}"
   },
   "forward": {
     "localCopy": "Keep a copy in Inbox",
@@ -1125,7 +1234,8 @@
       "delete": "Removing recipient failed.",
       "localCopy": "Edit local copy in forward failed.",
       "load": "The forwarding could not be loaded",
-      "ownAddress": "You cannot forward your emails to your own address"
+      "ownAddress": "You cannot forward your emails to your own address",
+      "alreadyAdded": "This address is already in the recipient list"
     },
     "externalWarning": {
       "title": "You are redirecting emails to another domain.",
@@ -1133,17 +1243,22 @@
     },
     "toasts": {
       "added": "The address has been added to the recipient list.",
+      "addedMany": "%{smart_count} address has been added to the recipient list. |||| %{smart_count} addresses have been added to the recipient list.",
       "deleted": "The address has been removed from the recipient list.",
+      "deletedMany": "%{smart_count} address has been removed from the recipient list. |||| %{smart_count} addresses have been removed from the recipient list.",
       "localCopyOn": "Local copy enabled.",
       "localCopyOff": "Local copy disabled."
     },
     "externalBanner": "You are redirecting emails to another domain. This could be a security threat or considered illegal data extraction.",
     "listLabel": "Forwarding addresses",
     "removeOf": "Remove %{email}",
-    "inputLabel": "New recipient",
+    "inputLabel": "Add a recipient",
+    "pasteHint": "Paste several addresses",
+    "emptyTitle": "Forwarding is off",
+    "emptyText": "Add an address above and every new email you receive will also be sent there.",
     "recipientCount": "%{smart_count} recipient |||| %{smart_count} recipients",
     "selectAll": "Select all",
-    "selectedCount": "%{count} selected",
+    "selectedCount": "%{smart_count} selected",
     "deselectAll": "Deselect all (%{count})",
     "remove": "Remove",
     "deleteAll": {
@@ -1154,11 +1269,22 @@
   },
   "vacation": {
     "enable": "Automatically reply to messages when they are received.",
+    "responder": "Vacation responder",
+    "starts": "Starts:",
+    "ends": "Ends:",
+    "rightAway": "Right away",
+    "pickTime": "Pick a time",
+    "untilTurnedOff": "When I turn it off",
+    "statusOn": "On",
+    "statusOff": "Off",
     "startDate": "Start date",
     "startTime": "Start time",
-    "stops": "Vacation stops at",
     "endDate": "End date",
     "endTime": "End time",
+    "selectStartDate": "Select start date",
+    "selectStartTime": "Select start time",
+    "selectEndDate": "Select end date",
+    "selectEndTime": "Select end time",
     "subject": "Subject",
     "subjectPlaceholder": "Enter subject",
     "message": "Message",
@@ -1195,6 +1321,7 @@
       "description": "Description (optional)",
       "descriptionPlaceholder": "Add a short description to explain what this label is for",
       "color": "Choose a label color",
+      "colorCurrent": "Label color: %{color}",
       "create": "Create label"
     },
     "errors": {
@@ -1230,11 +1357,15 @@
       "emptyMessage": "Create your first label to organize your emails more efficiently."
     },
     "more": "More",
+    "unnamed": "(No name)",
     "menuOf": "Actions on %{name}",
     "edit": "Edit",
     "colorNone": "No color",
     "colors": {
       "navyBlue": "Navy blue",
+      "skyBlue": "Sky blue",
+      "brightBlue": "Bright blue",
+      "royalBlue": "Royal blue",
       "purple": "Purple",
       "lavender": "Lavender",
       "indigo": "Indigo",
@@ -1255,14 +1386,11 @@
       "darkGrey": "Dark grey",
       "grey": "Grey"
     },
-    "colorCustom": "Custom color",
-    "colorCustomNamed": "Custom color %{color}",
     "colorHex": "Custom color (hexadecimal)",
     "colorHexHint": "Format #RRGGBB, for example #1A2B3C",
     "colorHexInvalid": "Enter a color as #RRGGBB, for example #1A2B3C",
-    "colorPicker": "Open the color picker",
     "removeFromEmail": "Remove the label %{name}",
-    "moreNames": "%{count} more labels: %{names}",
+    "moreNames": "%{smart_count} more label: %{names} |||| %{smart_count} more labels: %{names}",
     "listLabel": "Labels of the email"
   },
   "quota": {
@@ -1288,7 +1416,7 @@
   },
   "recovery": {
     "title": "Recover deleted messages",
-    "horizon": "You can recover messages deleted during the past %{period}",
+    "horizon": "You can recover messages deleted within the last %{period} days. Recovered emails will be restored to your recovered folder.",
     "deletionDate": "Deletion date",
     "receptionDate": "Reception date",
     "ranges": {
@@ -1297,7 +1425,8 @@
       "last30Days": "Last 30 days",
       "last6Months": "Last 6 months",
       "last1Year": "Last 1 year",
-      "allTime": "All time"
+      "allTime": "All time",
+      "customRange": "Custom range"
     },
     "recipients": "Recipients",
     "sender": "Sender",
@@ -1318,7 +1447,29 @@
       "invalidAddress": "This email address invalid",
       "start": "The recovery could not start"
     },
-    "days": "%{smart_count} day |||| %{smart_count} days"
+    "rangeValue": "From %{startDate} to %{endDate}"
+  },
+  "dateRange": {
+    "title": "Custom range",
+    "selectDate": "Select date",
+    "setDate": "Set date",
+    "startDate": "Start date",
+    "endDate": "End date",
+    "dateHint": "dd/mm/yyyy",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "ranges": {
+      "last7Days": "Last 7 days",
+      "last30Days": "Last 30 days",
+      "last6Months": "Last 6 months",
+      "last1Year": "Last 1 year"
+    },
+    "errors": {
+      "startMissing": "The start date cannot be null.",
+      "endMissing": "The end date cannot be null.",
+      "reversed": "The end time cannot be less than the start time.",
+      "beforeHorizon": "The start date cannot be before %{date}."
+    }
   },
   "calendar": {
     "banner": {
@@ -1356,6 +1507,8 @@
       "no": "You will not attend this meeting"
     },
     "replyFailed": "Event reply was sent unsuccessfully!",
+    "alreadyAnswered": "You have already given this answer to the invitation",
+    "eventCanceled": "This event was canceled",
     "counterAccepted": "You accepted the proposed time for this meeting",
     "eventLabel": "Event: %{title}",
     "allDay": "All day",
@@ -1377,6 +1530,10 @@
       "onDays": "on %{days}",
       "count": "%{smart_count} time |||| %{smart_count} times",
       "until": "until %{date}"
+    },
+    "occurrence": {
+      "only": "This occurrence only",
+      "originally": "This occurrence only (originally %{date})"
     },
     "untitled": "(No title)",
     "eventMark": "Event invitation"
@@ -1427,6 +1584,95 @@
       "title": "Twake Mail cannot open in this page",
       "description": "Another page shows this app: open Twake Mail directly to write your message."
     }
+  },
+  "delegation": {
+    "tabs": {
+      "delegates": "My delegates",
+      "delegated": "Delegated to me"
+    },
+    "delegates": {
+      "intro": "Let others access your mailbox. They'll get an email when you add them.",
+      "emptyTitle": "No one has access yet",
+      "emptyText": "Add someone below to share access to your inbox.",
+      "listTitle": "Who has access to me"
+    },
+    "delegated": {
+      "intro": "Mailboxes other people have given you access to, and your team mailboxes. You can switch into them from the mailbox switcher, and remove your own access at any time.",
+      "emptyTitle": "No mailboxes shared with you",
+      "emptyText": "When someone gives you access to their inbox, it will show up here.",
+      "listTitle": "Mailboxes delegated to me (%{smart_count}) |||| Mailboxes delegated to me (%{smart_count})"
+    },
+    "teams": {
+      "listTitle": "Team mailboxes (%{smart_count}) |||| Team mailboxes (%{smart_count})"
+    },
+    "add": {
+      "open": "Add",
+      "title": "Delegate access",
+      "text": "Give this person full access to your mailbox. They'll get an email notification.",
+      "field": "Email address",
+      "placeholder": "name@company.com",
+      "submit": "Add"
+    },
+    "remove": {
+      "submit": "Remove access",
+      "delegateTitle": "Remove delegate access?",
+      "delegateText": "%{email} will no longer be able to view or manage your inbox. You can add them again at any time.",
+      "ownTitle": "Remove your access?",
+      "ownText": "You'll no longer be able to view or manage %{email}. They'll need to share access with you again if you need it back.",
+      "delegateOf": "Remove the access of %{name}",
+      "ownOf": "Remove your access to the mailbox of %{name}",
+      "teamTitle": "Leave this team mailbox?",
+      "teamText": "You'll no longer be able to view or manage %{email}. An administrator will need to add you again if you need it back.",
+      "teamOf": "Leave the team mailbox %{name}"
+    },
+    "toasts": {
+      "added": "%{name} has been added",
+      "addedMany": "%{smart_count} delegate has been added |||| %{smart_count} delegates have been added",
+      "removed": "%{name} has been removed",
+      "left": "You no longer have access to the mailbox of %{name}",
+      "leftTeam": "You left the team mailbox %{name}",
+      "lostAccess": "You no longer have access to this mailbox"
+    },
+    "errors": {
+      "load": "The delegations could not be loaded.",
+      "add": "Access could not be given to %{addresses}.",
+      "remove": "The access could not be removed.",
+      "invalid": "This email address is invalid.",
+      "ownAddress": "You already have access to your own mailbox.",
+      "otherDomain": "Only people of %{domain} can be given access.",
+      "alreadyDelegate": "This person already has access.",
+      "teamMailbox": "A team mailbox cannot be given access.",
+      "empty": "Enter the address of the person to give access to.",
+      "sendAs": "The setting could not be changed."
+    },
+    "switcher": {
+      "own": "Your mailbox",
+      "delegated": "Delegated to you",
+      "team": "Team mailboxes",
+      "me": "my email",
+      "viewing": "Viewing %{name}",
+      "open": "Switch mailbox, viewing %{name}",
+      "back": "Back to your mailbox"
+    },
+    "banner": {
+      "delegated": "You are in the mailbox of %{name} (%{email}). Emails you send from here go out as %{name}.",
+      "team": "You are in the team mailbox %{name} (%{email}). Emails you send from here go out from this address.",
+      "delegatedOnBehalf": "You are in the mailbox of %{name} (%{email}). Emails you send from here go out on behalf of %{name}: they show you as the sender."
+    },
+    "sendAs": {
+      "label": "Send as me",
+      "of": "Let %{name} send as you; when off, their messages show they were sent on your behalf",
+      "asOwner": "You send as them",
+      "onBehalf": "You send on their behalf",
+      "addAsYou": "They can send emails as you.",
+      "addOnBehalf": "They can send emails only on your behalf: their emails show them as the sender."
+    }
+  },
+  "restrictedDistribution": {
+    "name": "Restricted distribution",
+    "required": "Required by the original message",
+    "chipRequired": "Restricted distribution, required by the original message",
+    "bannerDescription": "This message can be neither forwarded nor printed. An answer is sent in restricted distribution as well, to the participants of the conversation only."
   },
   "newMail": {
     "unknownSender": "Unknown sender",

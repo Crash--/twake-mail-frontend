@@ -3,7 +3,7 @@
 // tabs (Cozy apps); a folder tree does not fit in one. Every Twake app with
 // a long navigation (Calendar, Mail) rebuilds a modal drawer instead, and
 // `Nav*` would render as bottom tabs inside it (see docs/twake-mui-gaps.md).
-import { Icon } from '@linagora/twake-icons'
+import { Icon, Cross } from '@linagora/twake-icons'
 import {
   Box,
   Drawer,
@@ -14,8 +14,6 @@ import {
 } from '@linagora/twake-mui'
 import { useId, type ReactElement, type ReactNode } from 'react'
 
-import { Cross } from '@/ds/FlutterIcons/FlutterIcons'
-import { TOUCH_MEDIA, TOUCH_TARGET_SIZE } from '@/ds/TouchTargets/TouchTargets'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 
 /**
@@ -32,13 +30,37 @@ const DRAWER_GAP = 40
 const NEVER = '@media not all'
 const ALWAYS = '@media all'
 
+type StyleOverrides = Record<string, unknown>
+
+/**
+ * twake-mui's style overrides of a component, computed with `theme` rather
+ * than the theme they are rendered in
+ */
+function withTheme(
+  overrides: StyleOverrides | undefined,
+  theme: Theme
+): StyleOverrides | undefined {
+  if (overrides === undefined) return undefined
+  return Object.fromEntries(
+    Object.entries(overrides).map(([slot, style]) => [
+      slot,
+      typeof style === 'function'
+        ? (props: object): unknown =>
+            (style as (props: object) => unknown)({ ...props, theme })
+        : style
+    ])
+  )
+}
+
 /**
  * The theme with its wide-screen breakpoints whatever the viewport: inside
  * the drawer, twake-mui renders its desktop variant of `Nav`, `NavItem`,
  * `NavLink`, `NavIcon` and `NavText` (a vertical list) instead of the bottom
- * tabs it switches to below `lg`.
+ * tabs it switches to below `lg`. Its fields keep the breakpoints of the
+ * viewport: 16 px text under `md`, or iOS Safari zooms into them.
  */
 function wideScreenTheme(theme: Theme): Theme {
+  const inputBase = theme.components?.MuiInputBase
   return {
     ...theme,
     breakpoints: {
@@ -48,6 +70,13 @@ function wideScreenTheme(theme: Theme): Theme {
       between: () => NEVER,
       only: () => NEVER,
       not: () => NEVER
+    },
+    components: {
+      ...theme.components,
+      MuiInputBase: {
+        ...inputBase,
+        styleOverrides: withTheme(inputBase?.styleOverrides, theme)
+      }
     }
   }
 }
@@ -55,11 +84,8 @@ function wideScreenTheme(theme: Theme): Theme {
 const PAPER_SX = {
   maxWidth: `calc(100% - ${DRAWER_GAP}px)`,
   // White, as tmail-flutter's drawer
-  backgroundColor: 'background.paper',
-  // Rows and buttons of the drawer are touch targets (WCAG 2.5.5)
-  [TOUCH_MEDIA]: {
-    '& .MuiListItem-root': { height: TOUCH_TARGET_SIZE }
-  }
+  // Its rows keep the 36 px of the design; its buttons follow `TouchTargets`
+  backgroundColor: 'background.paper'
 } as const
 
 export interface NavigationDrawerProps {

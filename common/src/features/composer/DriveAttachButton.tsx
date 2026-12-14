@@ -1,13 +1,17 @@
-import { Drive, DriveText, Icon, ToTheCloud } from '@linagora/twake-icons'
+import { DrivePickerSkeleton } from '@linagora/twake-app-skeleton/drive'
+import { ToTheCloud } from '@linagora/twake-icons'
 import { Button, Typography, useColorScheme } from '@linagora/twake-mui'
 import { useEffect, useRef, type ReactElement } from 'react'
 
-import { ActionIconButton } from '@/ds/ActionIconButton/ActionIconButton'
+import {
+  ActionIcon,
+  ActionIconButton
+} from '@/ds/ActionIconButton/ActionIconButton'
 import { FramedDialog } from '@/ds/FramedDialog/FramedDialog'
 import type { DriveFile } from '@common/features/drive/driveIntent'
 import {
   useDrivePicker,
-  useDriveUrl
+  useDriveSdk
 } from '@common/features/drive/useDrivePicker'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
 import { useDriveAttachmentPreference } from '@common/features/settings/driveAttachmentPreference'
@@ -24,10 +28,10 @@ export interface DriveAttachButtonProps {
 
 /**
  * "Attach from Drive" (`TDRIVE_ENABLED`): the Twake Drive picker in a
- * dialog, where the user picks files and adds them as a link (a card in
- * the message) or as attachments (downloaded, then uploaded as any file,
- * with its progress). Nothing without a Drive for the user, or when turned
- * off in Settings > Preferences.
+ * dialog, where the user picks files and adds them as a link (a card in the
+ * message) or as attachments (downloaded, then uploaded as any file, with
+ * its progress). Offered once signed in to the Twake Workplace of the user,
+ * with Drive installed there, unless turned off in Settings > Preferences.
  */
 export function DriveAttachButton({
   maxFileSize,
@@ -36,7 +40,7 @@ export function DriveAttachButton({
 }: DriveAttachButtonProps): ReactElement | null {
   const { t } = useI18n()
   const { notify } = useNotify()
-  const driveUrl = useDriveUrl()
+  const driveSdk = useDriveSdk()
   // The picker of Drive is coloured as the app
   const { colorScheme = 'light' } = useColorScheme()
   const { isEnabled: isButtonShown } = useDriveAttachmentPreference()
@@ -103,14 +107,15 @@ export function DriveAttachButton({
   }
 
   const picker = useDrivePicker(
-    driveUrl,
+    driveSdk,
     {
       linkLabel: t('composer.drive.addAsLink'),
       attachLabel: t('composer.drive.addAsAttachment'),
       maxFileSize,
-      theme: colorScheme
+      theme: colorScheme === 'dark' ? 'dark' : 'light'
     },
-    handleFiles
+    handleFiles,
+    t('composer.drive.frameTitle')
   )
 
   const isOpen = picker.state.status !== 'closed'
@@ -124,7 +129,7 @@ export function DriveAttachButton({
     wasOpenRef.current = isOpen
   }, [isOpen])
 
-  if (driveUrl === null || !isButtonShown) return null
+  if (driveSdk === null || !isButtonShown) return null
   const { state } = picker
 
   return (
@@ -137,24 +142,21 @@ export function DriveAttachButton({
         className="u-ml-half"
         data-testid="composer-drive-button"
       >
-        <Icon icon={ToTheCloud} size={20} aria-hidden="true" />
+        <ActionIcon icon={ToTheCloud} />
       </ActionIconButton>
       <FramedDialog
         open={isOpen}
         title={t('composer.drive.title')}
-        src={state.status === 'open' ? state.intent.href : null}
-        frameTitle={t('composer.drive.frameTitle')}
+        frameContainerRef={picker.frameContainerRef}
         isReady={state.status === 'open' && state.isReady}
         loadingLabel={t('composer.drive.loading')}
-        loadingBrand={{
-          logo: <Icon icon={Drive} size={80} />,
-          name: <Icon icon={DriveText} size={120} />
-        }}
+        loadingView={
+          <DrivePickerSkeleton data-testid="drive-picker-skeleton" />
+        }
         closeLabel={t('common.close')}
         onClose={picker.close}
-        showCloseButton={state.status === 'open' && state.showCloseButton}
-        frameSize={state.status === 'open' ? state.size : null}
-        frameRef={picker.frameRef}
+        showCloseButton={false}
+        isClosable={state.status !== 'open' || state.isClosable}
         disableRestoreFocus
         message={
           state.status === 'failed' ? (

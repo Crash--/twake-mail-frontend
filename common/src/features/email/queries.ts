@@ -1,10 +1,16 @@
 import { queryOptions } from '@tanstack/react-query'
-import type { Email, JmapClient } from 'jmap-client-ts'
+import type { Email, JmapClient } from '@linagora/jmap-client-ts'
 
 import type { QueryOptionsFor } from '@common/app/queryOptionsTypes'
 
 import { PRIORITY_HEADERS, type PriorityHeaders } from './importance'
-import { TWP_MESSAGE_HEADER } from './twpWarnings'
+import { SMIME_STATUS_HEADER } from './smimeStatus'
+import { CALENDAR_SENDER_MISMATCH_HEADER } from './calendarSenderMismatch'
+import {
+  SUSPICIOUS_DISPLAY_NAME_HEADER,
+  SUSPICIOUS_DOMAIN_HEADER,
+  TWP_MESSAGE_HEADER
+} from './twpWarnings'
 
 /** The email properties the reading view shows */
 export const EMAIL_VIEW_PROPERTIES = [
@@ -15,6 +21,7 @@ export const EMAIL_VIEW_PROPERTIES = [
   'receivedAt',
   'subject',
   'from',
+  'sender',
   'to',
   'cc',
   'bcc',
@@ -23,7 +30,8 @@ export const EMAIL_VIEW_PROPERTIES = [
   'attachments',
   'hasAttachment',
   'replyTo',
-  'blobId'
+  'blobId',
+  'sender'
 ] as const
 
 /** The posting address of a mailing list (RFC 2369), for "Reply to list" */
@@ -37,14 +45,21 @@ export const READ_RECEIPT_HEADER = 'header:Disposition-Notification-To:asText'
 
 export type EmailDetail = Pick<
   Email,
-  Exclude<(typeof EMAIL_VIEW_PROPERTIES)[number], 'replyTo' | 'blobId'>
+  Exclude<
+    (typeof EMAIL_VIEW_PROPERTIES)[number],
+    'replyTo' | 'blobId' | 'sender'
+  >
 > &
-  Partial<Pick<Email, 'replyTo' | 'blobId'>> &
+  Partial<Pick<Email, 'replyTo' | 'blobId' | 'sender'>> &
   PriorityHeaders & {
     [LIST_POST_HEADER]?: string[] | null
     [LIST_UNSUBSCRIBE_HEADER]?: string[] | null
     [READ_RECEIPT_HEADER]?: string | null
     [TWP_MESSAGE_HEADER]?: string[] | null
+    [SUSPICIOUS_DISPLAY_NAME_HEADER]?: string | null
+    [SUSPICIOUS_DOMAIN_HEADER]?: string | null
+    [CALENDAR_SENDER_MISMATCH_HEADER]?: string | null
+    [SMIME_STATUS_HEADER]?: string | null
   }
 
 export type EmailDetailKey = readonly ['email', string, 'detail', string]
@@ -81,6 +96,10 @@ export function emailQueryOptions(
             LIST_UNSUBSCRIBE_HEADER,
             READ_RECEIPT_HEADER,
             TWP_MESSAGE_HEADER,
+            SUSPICIOUS_DISPLAY_NAME_HEADER,
+            SUSPICIOUS_DOMAIN_HEADER,
+            CALENDAR_SENDER_MISMATCH_HEADER,
+            SMIME_STATUS_HEADER,
             ...PRIORITY_HEADERS
           ],
           fetchHTMLBodyValues: true

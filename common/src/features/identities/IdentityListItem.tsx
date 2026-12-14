@@ -1,14 +1,14 @@
-import { Icon } from '@linagora/twake-icons'
+import {
+  CheckCircle,
+  Icon,
+  Trash,
+  PenOutlined,
+  RadioUnchecked
+} from '@linagora/twake-icons'
 import { Radio } from '@linagora/twake-mui'
 import type { ReactElement } from 'react'
 
-import {
-  DeleteFilled,
-  EditPen,
-  RadioOff,
-  RadioOn
-} from '@/ds/FlutterIcons/FlutterIcons'
-import { SettingsRowButton } from '@/ds/SettingsButtons/SettingsButtons'
+import { ActionIconButton } from '@/ds/ActionIconButton/ActionIconButton'
 import {
   SettingsListHtml,
   SettingsListItem,
@@ -17,6 +17,7 @@ import {
 import { useI18n } from '@common/i18n/useI18n'
 
 import { formatIdentityAddresses, signatureHtml } from './identityForm'
+import { identityDisplayName } from './identityName'
 import type { IdentitySummary } from './queries'
 
 export interface IdentityListItemProps {
@@ -30,10 +31,11 @@ export interface IdentityListItemProps {
 }
 
 /**
- * An identity in Settings > Profiles, as tmail-flutter lists it: the radio
- * making it the default one, name, address, Reply-To, Bcc, "--" and the
- * signature as it is written, then "Edit" and "Delete" (no delete for the
- * identity of the account, which the server keeps).
+ * An identity in Settings > Profiles, as the Figma lists it: the radio
+ * making it the default one, name, address, Reply-To, Bcc, then "Edit" and
+ * "Delete" (no delete for the identity of the account, which the server
+ * keeps), shown while the row is hovered or focused, and the signature as it
+ * is written under the row.
  */
 export function IdentityListItem({
   identity,
@@ -43,8 +45,10 @@ export function IdentityListItem({
   onDelete
 }: IdentityListItemProps): ReactElement {
   const { t } = useI18n()
-  const editLabel = t('identities.editOf', { name: identity.name })
-  const deleteLabel = t('identities.deleteOf', { name: identity.name })
+  const displayName = identityDisplayName(identity)
+  const label = displayName ?? identity.email
+  const editLabel = t('identities.editOf', { name: label })
+  const deleteLabel = t('identities.deleteOf', { name: label })
   const replyTo = formatIdentityAddresses(identity.replyTo)
   const bcc = formatIdentityAddresses(identity.bcc)
   const signature = signatureHtml(identity)
@@ -52,6 +56,7 @@ export function IdentityListItem({
   return (
     <SettingsListItem
       data-testid="identity-item"
+      isActionsOnHover
       dataAttributes={{
         'data-identity-name': identity.name,
         'data-default': isDefault || undefined
@@ -60,14 +65,12 @@ export function IdentityListItem({
         withDefaultRadio ? (
           <Radio
             value={identity.id}
-            // tmail-flutter's ring, filled once it is the default one
-            icon={<Icon icon={RadioOff} size={18} />}
-            checkedIcon={<Icon icon={RadioOn} size={18} />}
+            // The Figma's ring, a check in a disc once it is the default one
+            icon={<Icon icon={RadioUnchecked} size={18} />}
+            checkedIcon={<Icon icon={CheckCircle} size={18} />}
             slotProps={{
               input: {
-                'aria-label': t('identities.setDefaultOf', {
-                  name: identity.name
-                })
+                'aria-label': t('identities.setDefaultOf', { name: label })
               }
             }}
             data-testid="identity-default-radio"
@@ -76,33 +79,44 @@ export function IdentityListItem({
       }
       actions={
         <>
-          <SettingsRowButton
-            label={t('common.edit')}
-            name={editLabel}
-            icon={EditPen}
+          <ActionIconButton
+            label={editLabel}
             onClick={() => {
               onEdit(identity)
             }}
             data-testid="identity-edit-button"
-          />
+          >
+            <Icon icon={PenOutlined} size={16} aria-hidden="true" />
+          </ActionIconButton>
           {identity.mayDelete ? (
-            <SettingsRowButton
-              label={t('common.delete')}
-              name={deleteLabel}
-              icon={DeleteFilled}
+            <ActionIconButton
+              label={deleteLabel}
               onClick={event => {
                 onDelete(identity, event.currentTarget)
               }}
               data-testid="identity-delete-button"
-            />
+            >
+              <Icon icon={Trash} size={16} aria-hidden="true" />
+            </ActionIconButton>
           ) : null}
         </>
       }
+      footer={
+        signature === '' ? undefined : (
+          <SettingsListHtml
+            html={signature}
+            data-testid="identity-item-signature"
+          />
+        )
+      }
     >
       <SettingsListText variant="name" data-testid="identity-item-name">
-        {identity.name}
+        {label}
       </SettingsListText>
-      <SettingsListText variant="detail">{identity.email}</SettingsListText>
+      {/* Without a name, the address is already the title */}
+      {displayName === null ? null : (
+        <SettingsListText variant="detail">{identity.email}</SettingsListText>
+      )}
       {replyTo === '' ? null : (
         <SettingsListText variant="detail">
           <span className="u-uppercase">{t('identities.form.replyTo')}</span>
@@ -114,15 +128,6 @@ export function IdentityListItem({
           <span className="u-uppercase">{t('email.bcc')}</span>
           {`: ${bcc}`}
         </SettingsListText>
-      )}
-      {signature === '' ? null : (
-        <>
-          <SettingsListText variant="mark">--</SettingsListText>
-          <SettingsListHtml
-            html={signature}
-            data-testid="identity-item-signature"
-          />
-        </>
       )}
     </SettingsListItem>
   )

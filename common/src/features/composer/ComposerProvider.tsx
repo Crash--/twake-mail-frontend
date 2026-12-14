@@ -29,6 +29,7 @@ import {
   type WindowOverflowItem
 } from '@/ds/DockedWindow/WindowOverflowMenu'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
+import { failedChunk } from '@common/app/failedChunk'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
 import {
   useSuspendShortcuts,
@@ -51,7 +52,8 @@ import { LOCAL_SAVE_DELAY_MS } from './draftPolicy'
 import type {
   ComposerForm as ComposerFormType,
   ComposerFormHandle,
-  ComposerInit
+  ComposerInit,
+  ComposerOutcome
 } from './ComposerForm'
 import {
   acquireComposerLock,
@@ -70,7 +72,7 @@ let loadedComposerForm: typeof ComposerFormType | null = null
 const loadComposerForm = async (): Promise<{
   default: typeof ComposerFormType
 }> => {
-  const module = await import('./ComposerForm')
+  const module = await import('./ComposerForm').catch(failedChunk)
   loadedComposerForm = module.ComposerForm
   return { default: module.ComposerForm }
 }
@@ -79,18 +81,36 @@ const LazyComposerForm = lazy(loadComposerForm)
 /** The "New message" buttons of the layouts (sidebar, floating button) */
 const COMPOSE_BUTTON_SELECTOR = '[data-testid="compose-email-button"]'
 
+/** An element the focus can go back to: in the page, not its body */
+const isFocusTarget = (
+  element: Element | null | undefined
+): element is HTMLElement =>
+  element instanceof HTMLElement &&
+  element !== document.body &&
+  element !== document.documentElement &&
+  element.isConnected
+
 /**
  * Gives the focus back once a composer is closed: to what opened it, or,
- * when nothing did (a composer restored after a reload) or it is gone, to
- * the "New message" button if the focus was left on the page body.
+ * when nothing did (a composer restored after a reload, a /mailto link, a
+ * shortcut pressed with nothing focused), it is gone, or it is about to go
+ * (the row of a draft just sent, deleted, issue #1143, or saved again as a
+ * new version, issue #1164), to the "New
+ * message" button if the focus was left on the page body or on that opener.
  */
-const focusAfterClose = (opener: Element | null | undefined): void => {
-  if (opener instanceof HTMLElement && opener.isConnected) {
+const focusAfterClose = (
+  opener: Element | null | undefined,
+  isOpenerLeaving: boolean
+): void => {
+  if (!isOpenerLeaving && isFocusTarget(opener)) {
     opener.focus()
     return
   }
   const focused = document.activeElement
-  if (focused !== null && focused !== document.body) return
+  const isFocusLost =
+    !isFocusTarget(focused) ||
+    (isOpenerLeaving && opener?.contains(focused) === true)
+  if (!isFocusLost) return
   document.querySelector<HTMLElement>(COMPOSE_BUTTON_SELECTOR)?.focus()
 }
 
@@ -549,9 +569,17 @@ export function ComposerProvider({
   )
 
   const close = useCallback(
-    (id: string): void => {
+    (id: string, outcome: ComposerOutcome | null = null): void => {
       settleOpening(id)
       const opener = openers.current.get(id)
+      // A draft of the server sent, deleted or saved again (a new version,
+      // under a new id, issue #1164) leaves its list, and the row that
+      // opened it goes with it
+      const openedDraftId = entriesRef.current.find(entry => entry.id === id)
+        ?.init.draftId
+      const isOpenerLeaving =
+        openedDraftId !== undefined &&
+        (outcome !== null || drafts.current.get(id)?.draftId !== openedDraftId)
       openers.current.delete(id)
       forms.current.delete(id)
       drafts.current.get(id)?.release()
@@ -569,7 +597,7 @@ export function ComposerProvider({
       setEntries(current => current.filter(entry => entry.id !== id))
       // Once the window is gone
       requestAnimationFrame(() => {
-        focusAfterClose(opener)
+        focusAfterClose(opener, isOpenerLeaving)
       })
     },
     [accountId, settleOpening]
@@ -675,8 +703,7 @@ export function ComposerProvider({
               mode={shownMode(fittedModes[index])}
               isModal={!isDesktop}
               tabletCard={tabletCard}
-              isShared={entries.length > 1}
-              width={dockedWindowWidth(screenWidth, entries.length)}
+              width={dockedWindowWidth(screenWidth)}
               // Over the page: the menu goes in the window shown
               titleBarActions={!isDesktop && index === 0 ? overflowMenu : null}
               setMode={setMode}
@@ -710,8 +737,6 @@ interface ComposerSlotProps {
   isModal: boolean
   /** Tablets: the card of tmail-flutter rather than the whole screen */
   tabletCard: 'full' | 'centered' | undefined
-  /** Other windows share the dock */
-  isShared: boolean
   /** Width of a window in the dock, in px */
   width: number
   titleBarActions: ReactNode
@@ -723,7 +748,7 @@ interface ComposerSlotProps {
   onChange: (id: string) => void
   registerForm: (id: string, handle: ComposerFormHandle) => void
   setDraft: (id: string, draftId: string | null) => void
-  close: (id: string) => void
+  close: (id: string, outcome: ComposerOutcome) => void
   requestClose: (id: string) => Promise<void>
   /** The focus went in the composer */
   onFocusIn: (id: string) => void
@@ -735,7 +760,6 @@ function ComposerSlot({
   mode,
   isModal,
   tabletCard,
-  isShared,
   width,
   titleBarActions,
   setMode,
@@ -781,9 +805,12 @@ function ComposerSlot({
   const handleRequestClose = useCallback((): void => {
     void requestClose(id)
   }, [id, requestClose])
-  const handleDone = useCallback((): void => {
-    close(id)
-  }, [id, close])
+  const handleDone = useCallback(
+    (outcome: ComposerOutcome): void => {
+      close(id, outcome)
+    },
+    [id, close]
+  )
 
   return (
     // Hidden (no room): kept mounted, nothing typed is lost
@@ -805,7 +832,6 @@ function ComposerSlot({
         // title bar of the window
         isTitleBarHidden={tabletCard === undefined}
         card={isModal ? tabletCard : undefined}
-        isShared={isShared}
         width={width}
         titleBarActions={titleBarActions}
         // Its own layer in the view transitions of the navigations: not

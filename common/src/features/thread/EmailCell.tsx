@@ -1,5 +1,17 @@
-import { Icon } from '@linagora/twake-icons'
 import {
+  Icon,
+  EmailNotification,
+  EmailOpen,
+  FolderMoveto,
+  InfoOutlined,
+  Openwith,
+  Right,
+  Star,
+  StarOutline,
+  Trash
+} from '@linagora/twake-icons'
+import {
+  Checkbox,
   Tooltip,
   type VirtualizedTableColumn,
   type VirtualizedTableRow
@@ -7,46 +19,42 @@ import {
 import type { MouseEvent, ReactElement } from 'react'
 import { useHref, useNavigate } from 'react-router'
 
+import { GradientAvatar } from '@/ds/GradientAvatar/GradientAvatar'
+import { FAVORITE_COLOR, IconAction } from '@/ds/IconAction/IconAction'
 import {
-  firstLetterOf,
-  GradientAvatar
-} from '@/ds/GradientAvatar/GradientAvatar'
-import {
-  Attachment,
-  EmailNotification,
-  EmailOpen,
-  FolderMoveto,
-  Openwith,
-  Reply,
-  Right,
-  Star,
-  StarOutline,
-  Trash,
-  WarningCircle
-} from '@/ds/FlutterIcons/FlutterIcons'
-import { IconAction } from '@/ds/IconAction/IconAction'
-import { MoreVerticalIcon } from '@/ds/ListIcons/ListIcons'
+  AttachmentIcon,
+  ForwardOutlineIcon,
+  MoreVerticalIcon,
+  ReplyOutlineIcon
+} from '@/ds/ListIcons/ListIcons'
 import { MailboxTag } from '@/ds/MailboxTag/MailboxTag'
-import { ForwardIcon } from '@/ds/ReplyIcons/ReplyIcons'
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
 import { CalendarEventMark } from '@/ds/CalendarEventMark/CalendarEventMark'
+import {
+  COMPACT_ROW_ASIDE_ROOM,
+  CompactRowAside
+} from '@/ds/CompactRowAside/CompactRowAside'
 import { CompactRowLines } from '@/ds/CompactRowLines/CompactRowLines'
-import { RowCheckbox } from '@/ds/RowCheckbox/RowCheckbox'
 import { RowDate } from '@/ds/RowDate/RowDate'
 import { RowHoverActions } from '@/ds/RowHoverActions/RowHoverActions'
 import { RowHoverSpace } from '@/ds/RowHoverActions/RowHoverSpace'
 import { RowLine } from '@/ds/RowLine/RowLine'
 import { RowLink } from '@/ds/RowLink/RowLink'
-import { RowSender } from '@/ds/RowSender/RowSender'
+import { ROW_AVATAR_SIZE, RowSender } from '@/ds/RowSender/RowSender'
 import { RowStateSlot } from '@/ds/RowStateSlot/RowStateSlot'
 import { SecondaryText } from '@/ds/SecondaryText/SecondaryText'
-import { SelectableAvatar } from '@/ds/SelectableAvatar/SelectableAvatar'
+import {
+  COMPACT_AVATAR_SIZE,
+  SelectableAvatar
+} from '@/ds/SelectableAvatar/SelectableAvatar'
 import { StatusDot } from '@/ds/StatusDot/StatusDot'
-import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
+import type { ScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import { hasCalendarEvent } from '@common/features/calendar/calendarHeader'
 import { useEmailViewReady } from '@common/features/email/useEmailViewReady'
 import { prepareViewTransition } from '@/ds/ViewTransition/viewTransition'
-import { formatAddressNames } from '@common/features/email/addresses'
+import {
+  addressAvatar,
+  formatAddressNames
+} from '@common/features/email/addresses'
 import { isMarkedImportant } from '@common/features/email/importance'
 import {
   ANSWERED,
@@ -61,7 +69,7 @@ import { useI18n } from '@common/i18n/useI18n'
 
 import { ActionRequiredTag } from '@common/features/ai/ActionRequiredTag'
 import { LabelChips, labelsOfEmail } from '@common/features/labels/LabelChips'
-import type { Label } from 'jmap-client-ts/linagora'
+import type { Label } from '@linagora/jmap-client-ts/linagora'
 import { HighlightedText } from '@common/features/search/HighlightedText'
 
 import type { ConversationOpenState } from './conversationTarget'
@@ -75,15 +83,13 @@ import type { EmailListItemData, EmailSnippet } from './queries'
 import type { ThreadSummary } from './threadSummary'
 import { useEmailSelectionContext } from './useEmailSelection'
 
-/** The attachment icon of a wide row (`steelGray200`) */
-const ATTACHMENT_ICON_COLOR = TMAIL.greyFaint
-/** The yellow star of tmail-flutter, after the subject of a compact row */
-const STAR_COLOR = '#FFCC00'
+const CHEVRON_ICON_COLOR = 'var(--twake-palette-text-icon)'
+const SECONDARY_ICON_COLOR = 'var(--twake-palette-text-secondary)'
 
 /**
  * The columns of the email list, in their order, as tmail-flutter: `lead`
- * (selection, star, answered or forwarded, unread), `sender` (avatar and
- * name), `subject` and `trailing` (attachment and date, replaced by the
+ * (selection, star, unread), `sender` (avatar and name), `subject` (after
+ * the answered or forwarded state) and `trailing` (attachment and date, replaced by the
  * actions on hover) on a wide list; `select` (the avatar, which selects
  * the row) and `message` (sender, date, subject, preview on three lines)
  * on a narrow one (phone, tablet)
@@ -98,6 +104,8 @@ export type EmailColumnId =
 export type EmailRowData = EmailListItemData & {
   snippet: EmailSnippet | null
   thread: ThreadSummary | null
+  /** The server could not read the email: only its metadata is known */
+  isUnavailable: boolean
 }
 
 /** The rows of the table are the emails themselves */
@@ -169,6 +177,15 @@ export interface EmailCellProps {
    * (`getHoverActionsRoom`: 44 px actions on a touch screen)
    */
   hoverActionsRoom?: number
+  /**
+   * The screen size the list is laid out for, read once by the list rather
+   * than by each cell (issue #1091)
+   */
+  screenSize: ScreenSize
+  /**
+   * A screen held in the hand (`useIsHandheld`), read once by the list too
+   */
+  isHandheld: boolean
   /** Set by `VirtualizedTable` for each cell */
   row?: VirtualizedTableRow
   column?: VirtualizedTableColumn
@@ -201,6 +218,8 @@ export function EmailCell({
   labels = [],
   showActionRequired = false,
   hoverActionsRoom = getHoverActionsRoom(false),
+  screenSize,
+  isHandheld,
   row,
   column
 }: EmailCellProps): ReactElement | null {
@@ -208,7 +227,7 @@ export function EmailCell({
   const selection = useEmailSelectionContext()
   const navigate = useNavigate()
   const ensureEmailViewReady = useEmailViewReady()
-  const screenSize = useScreenSize()
+  const isPhone = screenSize === 'mobile'
   const path = isEmailRow(row) ? getEmailPath(row.id) : ''
   const href = useHref(path)
 
@@ -221,15 +240,17 @@ export function EmailCell({
   const hasAttachment = thread?.hasAttachment ?? email.hasAttachment
   const isImportant = showImportant && isMarkedImportant(email)
   const isEvent = hasCalendarEvent(email)
-  // As tmail-flutter: a conversation row shows the labels of the email that
-  // represents it. To show the union of its emails (issue #110), pass
-  // `thread.members` here instead of `email`.
-  const emailLabels = labelsOfEmail(labels, email)
   const isActionRequired = showActionRequired && hasKeyword(email, NEEDS_ACTION)
-  // As tmail-flutter (`LabelTagListWidget`): 3 tags on a desktop, 1 below
-  const maxLabels = screenSize === 'desktop' ? 3 : 1
-  const labelChips = (max: number): ReactElement | null =>
-    emailLabels.length === 0 && !isActionRequired ? null : (
+  // A table renders this component once per column: each part below is
+  // built by the columns that show it only (a wide row has 4 cells)
+  // As tmail-flutter (`LabelTagListWidget`): 3 tags on a wide row, 1 on a
+  // compact one (a narrow table on a desktop too), the others behind "+N"
+  const labelChipsOf = (): ReactElement | null => {
+    // As tmail-flutter: a conversation row shows the labels of the email that
+    // represents it. To show the union of its emails (issue #110), pass
+    // `thread.members` here instead of `email`.
+    const emailLabels = labelsOfEmail(labels, email)
+    return emailLabels.length === 0 && !isActionRequired ? null : (
       <>
         {isActionRequired ? (
           <span className="u-flex-shrink-0 u-mr-half">
@@ -238,28 +259,33 @@ export function EmailCell({
         ) : null}
         <LabelChips
           labels={emailLabels}
-          max={max}
+          max={column.id === 'subject' ? 3 : 1}
           size="small"
           nowrap
           className="u-flex-shrink-0 u-mr-half"
         />
       </>
     )
+  }
   // Its participants ("Alice, Bob, Me") rather than the last sender
-  const correspondents =
-    thread !== null && !showRecipients
-      ? thread.participants.join(', ')
-      : formatAddressNames(showRecipients ? email.to : email.from)
+  const correspondentsOf = (): string => {
+    const names =
+      thread !== null && !showRecipients
+        ? thread.participants.join(', ')
+        : formatAddressNames(showRecipients ? email.to : email.from)
+    // As mail clients do for a draft without recipient: never a blank column
+    return names !== ''
+      ? names
+      : t(showRecipients ? 'thread.row.noRecipient' : 'thread.row.noSender')
+  }
 
-  // Decorative: the name of the sender is the text next to it. As
-  // tmail-flutter: the first letter of the name on the gradient of the address
+  // Decorative: the name of the sender is the text next to it. The same
+  // avatar as in the reading view
   const avatarAddress = (showRecipients ? email.to : email.from)?.[0] ?? null
-  const avatarName = avatarAddress?.name ?? ''
-  const avatarEmail = avatarAddress?.email ?? ''
-  const avatar = (
+  const avatarOf = (): ReactElement => (
     <GradientAvatar
-      text={firstLetterOf(avatarName === '' ? avatarEmail : avatarName)}
-      colorKey={avatarEmail}
+      {...addressAvatar(avatarAddress)}
+      size={column.id === 'select' ? COMPACT_AVATAR_SIZE : ROW_AVATAR_SIZE}
       data-testid="email-list-item-avatar"
     />
   )
@@ -268,13 +294,12 @@ export function EmailCell({
   const handleToggleStar = (): void => {
     onToggleStar(email)
   }
-  // As tmail-flutter: the star of a wide row is a bare 20 px icon
   const wideStarButton = (
     <IconAction
       label={starLabel}
       icon={isStarred ? Star : StarOutline}
-      tone={isStarred ? 'starred' : 'muted'}
-      size={20}
+      tone={isStarred ? 'starred' : 'default'}
+      iconSize={16}
       aria-pressed={isStarred}
       onClick={handleToggleStar}
       data-testid="email-list-item-star"
@@ -287,8 +312,7 @@ export function EmailCell({
       Object.keys(email.mailboxIds).some(id => templateMailboxIds.has(id)))
       ? openTemplate
       : undefined
-  // As tmail-flutter: whether the email was answered or forwarded, an icon
-  // named by its tooltip in a slot kept empty otherwise
+  // Whether the email was answered or forwarded, an icon named by its tooltip
   const isAnswered = email.keywords[ANSWERED] === true
   const isForwarded = email.keywords[FORWARDED] === true
   const answeredLabel = isAnswered
@@ -305,11 +329,12 @@ export function EmailCell({
           className="u-flex"
           data-testid="email-list-item-answered"
         >
-          {isAnswered ? (
-            <Icon icon={Reply} size={16} aria-hidden="true" />
-          ) : (
-            <ForwardIcon size={16} />
-          )}
+          <Icon
+            icon={isAnswered ? ReplyOutlineIcon : ForwardOutlineIcon}
+            size={16}
+            color={SECONDARY_ICON_COLOR}
+            aria-hidden="true"
+          />
         </span>
       </Tooltip>
     )
@@ -322,7 +347,7 @@ export function EmailCell({
       label={seenLabel}
       icon={isUnread ? EmailOpen : EmailNotification}
       onClick={handleToggleSeen}
-      tone="steel"
+      tone="icon"
       iconSize={16}
       size={ACTION_SIZE}
       data-testid="email-list-item-toggle-seen"
@@ -339,7 +364,7 @@ export function EmailCell({
         label={openLabel}
         icon={Openwith}
         onClick={handleOpenInNewTab}
-        tone="steel"
+        tone="icon"
         iconSize={16}
         size={ACTION_SIZE}
         data-testid="email-list-item-open-in-new-tab"
@@ -354,7 +379,7 @@ export function EmailCell({
       label={moveLabel}
       icon={FolderMoveto}
       onClick={handleMove}
-      tone="steel"
+      tone="icon"
       iconSize={16}
       size={ACTION_SIZE}
       data-testid="email-list-item-move"
@@ -373,7 +398,7 @@ export function EmailCell({
       label={removeLabel}
       icon={Trash}
       onClick={handleRemove}
-      tone="steel"
+      tone="icon"
       iconSize={16}
       size={ACTION_SIZE}
       data-testid="email-list-item-remove"
@@ -389,7 +414,7 @@ export function EmailCell({
       icon={MoreVerticalIcon}
       aria-haspopup="menu"
       onClick={handleOpenMenu}
-      tone="steel"
+      tone="icon"
       iconSize={16}
       size={ACTION_SIZE}
       data-testid="email-list-item-more"
@@ -401,25 +426,23 @@ export function EmailCell({
   }
   const checkbox =
     selection === null ? null : (
-      <RowCheckbox
+      <Checkbox
         checked={isSelected}
         onClick={handleSelect}
-        label={t('thread.selection.select', { subject: email.subject ?? '' })}
+        size="small"
+        slotProps={{
+          input: {
+            'aria-label': t('thread.selection.select', {
+              subject: email.subject ?? ''
+            })
+          }
+        }}
         data-testid="email-list-item-checkbox"
       />
     )
   const unreadDot = isUnread ? (
     <StatusDot label={t('email.unread')} data-testid="unread-status-icon" />
   ) : null
-  const compactAvatar = (
-    <GradientAvatar
-      text={firstLetterOf(avatarName === '' ? avatarEmail : avatarName)}
-      colorKey={avatarEmail}
-      size={48}
-      fontSize={17}
-      data-testid="email-list-item-avatar"
-    />
-  )
   // The frame stays when the email is read: the names line up
   const framedDot = (
     <StatusDot
@@ -428,7 +451,22 @@ export function EmailCell({
       data-testid="unread-status-icon"
     />
   )
+  // On a phone or a touch tablet a long press selects the row; while rows
+  // are selected a tap selects or unselects one instead of opening it
+  const isSelecting =
+    selection !== null &&
+    (selection.selected.length > 0 || selection.isAllInFolder)
+  const handleLongPress =
+    isHandheld && selection !== null
+      ? (): void => {
+          selection.toggle(email.id, false)
+        }
+      : undefined
   const handleNavigate = (): void => {
+    if (isHandheld && isSelecting) {
+      selection.toggle(email.id, false)
+      return
+    }
     if (onOpenTemplate) {
       onOpenTemplate(email)
       return
@@ -445,7 +483,7 @@ export function EmailCell({
       })
     })
   }
-  const wideDate = (
+  const wideDateOf = (): ReactElement => (
     <RowDate isStrong={isUnread} data-testid="email-list-item-date">
       <time
         dateTime={email.receivedAt}
@@ -461,13 +499,16 @@ export function EmailCell({
       snippet={email.snippet?.subject ?? null}
     />
   )
+  const previewText = email.isUnavailable
+    ? t('thread.unavailable')
+    : email.preview
   const preview = (
     <HighlightedText
-      text={email.preview}
+      text={previewText}
       snippet={email.snippet?.preview ?? null}
     />
   )
-  const mailboxNames = getMailboxNames?.(email) ?? null
+  const mailboxNamesOf = (): string | null => getMailboxNames?.(email) ?? null
   const threadSize = thread !== null && thread.count > 1 ? thread.count : null
   const threadCount =
     threadSize === null ? null : (
@@ -483,27 +524,41 @@ export function EmailCell({
       </SecondaryText>
     )
   // As tmail-flutter: the folder of a search result in a pill
-  const mailboxLabel =
-    mailboxNames === null ? null : (
+  const mailboxLabelOf = (): ReactElement | null => {
+    const mailboxNames = mailboxNamesOf()
+    return mailboxNames === null ? null : (
       <MailboxTag
         name={mailboxNames}
         label={t('search.inMailbox', { name: mailboxNames })}
         data-testid="email-list-item-mailbox"
       />
     )
+  }
   // As tmail-flutter: an email carrying a calendar event shows a calendar
   // before the subject, said in the name of the row link
   const eventMark = isEvent ? (
     <CalendarEventMark
-      isMuted={!isUnread}
-      gap={screenSize === 'desktop' ? 12 : screenSize === 'mobile' ? 4 : 8}
+      gap={
+        // 8 px between the labels, the state icons and the subject of a
+        // wide row
+        column.id === 'subject'
+          ? 8
+          : screenSize === 'desktop'
+            ? 12
+            : screenSize === 'mobile'
+              ? 4
+              : 8
+      }
+      size={screenSize === 'mobile' ? 18 : 20}
       data-testid="email-list-item-event-icon"
     />
   ) : null
   // Said in the name of the row link: the icon shows it to the eye
   const importantIcon = isImportant ? (
     <Icon
-      icon={WarningCircle}
+      icon={InfoOutlined}
+      size={20}
+      color={SECONDARY_ICON_COLOR}
       aria-hidden="true"
       className="u-mr-half u-flex-shrink-0"
       data-testid="important-flag-icon"
@@ -511,30 +566,32 @@ export function EmailCell({
   ) : null
 
   // As tmail-flutter: 8 px after the folder, the date 8 px after it
-  const wideAttachment = hasAttachment ? (
-    <span className="u-flex u-flex-shrink-0 u-ml-half">
-      {/* As tmail-flutter: 16 px, light steel grey */}
-      <Icon
-        icon={Attachment}
-        size={16}
-        color={ATTACHMENT_ICON_COLOR}
-        role="img"
-        aria-label={t('email.attachment')}
-      />
-    </span>
-  ) : null
+  // 16 px in the line of a compact row, as the answered state
+  const attachmentMark = (size: 16 | 20): ReactElement | null =>
+    hasAttachment ? (
+      <span className="u-flex u-flex-shrink-0 u-ml-half">
+        <Icon
+          icon={AttachmentIcon}
+          size={size}
+          color={SECONDARY_ICON_COLOR}
+          role="img"
+          aria-label={t('email.attachment')}
+        />
+      </span>
+    ) : null
 
   switch (column.id as EmailColumnId) {
     case 'select':
-      // As tmail-flutter: the 48 px avatar, which selects the row
+      // The avatar, which selects the row
       return selection === null ? (
-        compactAvatar
+        avatarOf()
       ) : (
         <SelectableAvatar
-          avatar={compactAvatar}
+          avatar={avatarOf()}
           checked={isSelected}
           onClick={handleSelect}
           label={t('thread.selection.select', { subject: email.subject ?? '' })}
+          checkedLook={isHandheld ? 'round' : 'square'}
           data-testid="email-list-item-checkbox"
         />
       )
@@ -543,7 +600,6 @@ export function EmailCell({
         <span className="u-flex u-flex-items-center">
           {checkbox}
           {wideStarButton}
-          <RowStateSlot>{answeredState}</RowStateSlot>
           <RowStateSlot>{framedDot}</RowStateSlot>
         </span>
       )
@@ -551,7 +607,7 @@ export function EmailCell({
       return (
         // The names take the ellipsis, the number of messages stays in view
         <RowSender
-          avatar={avatar}
+          avatar={avatarOf()}
           isStrong={isUnread}
           trailing={
             threadSize === null ? null : (
@@ -567,17 +623,18 @@ export function EmailCell({
           }
           data-testid="email-list-item-sender"
         >
-          {correspondents}
+          {correspondentsOf()}
         </RowSender>
       )
     case 'subject': {
+      const mailboxNames = mailboxNamesOf()
       // Read before the subject: what the other cells show to the eye
       const context = [
         isUnread ? t('email.unread') : null,
         isStarred ? t('email.starred') : null,
         isImportant ? t('email.important') : null,
         isEvent ? t('calendar.eventMark') : null,
-        correspondents,
+        correspondentsOf(),
         threadSize === null
           ? null
           : t('thread.messageCount', { smart_count: threadSize })
@@ -588,18 +645,25 @@ export function EmailCell({
           onNavigate={handleNavigate}
           current={email.id === openEmailId}
         >
-          <span className="u-visuallyhidden">{`${context.join(', ')}, `}</span>
+          {context.length > 0 ? (
+            <span className="u-visuallyhidden">{`${context.join(', ')}, `}</span>
+          ) : null}
           <RowLine
             isStrong={isUnread}
+            // The labels first, then the state icons, then the subject
+            start={labelChipsOf()}
             leading={
+              answeredState === null &&
               eventMark === null &&
-              importantIcon === null &&
-              emailLabels.length === 0 &&
-              !isActionRequired ? null : (
+              importantIcon === null ? null : (
                 <>
+                  {answeredState === null ? null : (
+                    <span className="u-flex u-flex-shrink-0 u-mr-half">
+                      <RowStateSlot inLink>{answeredState}</RowStateSlot>
+                    </span>
+                  )}
                   {eventMark}
                   {importantIcon}
-                  {labelChips(maxLabels)}
                 </>
               )
             }
@@ -607,7 +671,9 @@ export function EmailCell({
               <span data-testid="email-list-item-subject">{subject}</span>
             }
             secondary={
-              <span data-testid="email-list-item-preview">{preview}</span>
+              previewText.trim() === '' ? null : (
+                <span data-testid="email-list-item-preview">{preview}</span>
+              )
             }
             trailing={
               // As tmail-flutter: the preview stops before the date of the
@@ -617,11 +683,21 @@ export function EmailCell({
                 {mailboxNames === null ? null : (
                   <MailboxTag name={mailboxNames} label={mailboxNames} />
                 )}
-                {hasAttachment ? (
-                  <span className="u-flex u-flex-shrink-0 u-ml-half">
-                    <Icon icon={Attachment} size={16} />
-                  </span>
-                ) : null}
+                {/* Kept without an attachment: the previews end in line */}
+                <span className="u-flex u-flex-shrink-0 u-ml-half">
+                  <RowStateSlot
+                    size={20}
+                    data-testid="email-list-item-attachment-room"
+                  >
+                    {hasAttachment ? (
+                      <Icon
+                        icon={AttachmentIcon}
+                        size={20}
+                        color={SECONDARY_ICON_COLOR}
+                      />
+                    ) : null}
+                  </RowStateSlot>
+                </span>
                 <RowDate isStrong={isUnread}>
                   {formatListDate(email.receivedAt, lang)}
                 </RowDate>
@@ -633,15 +709,16 @@ export function EmailCell({
     }
     case 'trailing':
       return (
-        // As tmail-flutter: the actions 11 px apart, 16 px before the edge
+        // Mounted once the row is hovered or focused: a list mounts its
+        // rows without these five buttons and their tooltips
         <RowHoverActions
-          endGap={16}
+          lazy
           replaces={
             <>
               {/* As tmail-flutter: the folder right before the attachment */}
-              {mailboxLabel}
-              {wideAttachment}
-              {wideDate}
+              {mailboxLabelOf()}
+              {attachmentMark(20)}
+              {wideDateOf()}
             </>
           }
         >
@@ -661,13 +738,15 @@ export function EmailCell({
         isEvent ? t('calendar.eventMark') : null
       ].filter(state => state !== null)
       // As tmail-flutter's compact tile: sender, marks and date then a
-      // chevron; subject (the folder, the star); one line of preview
-      return (
+      // chevron; subject (the folder, the star); one line of preview. A
+      // phone has no chevron, and the star toggle ends the preview line
+      const link = (
         <RowLink
           href={href}
           onNavigate={handleNavigate}
           current={email.id === openEmailId}
           multiline
+          onLongPress={handleLongPress}
         >
           {states.length > 0 ? (
             <span className="u-visuallyhidden">{`${states.join(', ')}, `}</span>
@@ -682,23 +761,25 @@ export function EmailCell({
                 </span>
               )
             }
-            sender={correspondents}
+            sender={correspondentsOf()}
             senderEnd={
               <>
                 {threadCount}
                 {answeredState}
-                {wideAttachment}
-                {wideDate}
+                {attachmentMark(16)}
+                {wideDateOf()}
               </>
             }
             end={
-              <Icon
-                icon={Right}
-                size={16}
-                color={ATTACHMENT_ICON_COLOR}
-                aria-hidden="true"
-                className="u-flex-shrink-0"
-              />
+              isPhone ? null : (
+                <Icon
+                  icon={Right}
+                  size={16}
+                  color={CHEVRON_ICON_COLOR}
+                  aria-hidden="true"
+                  className="u-flex-shrink-0"
+                />
+              )
             }
             subject={
               <>
@@ -709,12 +790,12 @@ export function EmailCell({
             }
             subjectEnd={
               <>
-                {mailboxLabel}
-                {isStarred ? (
+                {mailboxLabelOf()}
+                {isStarred && !isPhone ? (
                   <Icon
                     icon={Star}
                     size={15}
-                    color={STAR_COLOR}
+                    color={FAVORITE_COLOR}
                     aria-hidden="true"
                     className="u-flex-shrink-0"
                   />
@@ -722,7 +803,8 @@ export function EmailCell({
               </>
             }
             preview={preview}
-            previewEnd={labelChips(maxLabels)}
+            previewEnd={labelChipsOf()}
+            previewEndRoom={isPhone ? COMPACT_ROW_ASIDE_ROOM : 0}
             testIds={{
               sender: 'email-list-item-sender',
               subject: 'email-list-item-subject',
@@ -730,6 +812,11 @@ export function EmailCell({
             }}
           />
         </RowLink>
+      )
+      return isPhone ? (
+        <CompactRowAside aside={wideStarButton}>{link}</CompactRowAside>
+      ) : (
+        link
       )
     }
     default:

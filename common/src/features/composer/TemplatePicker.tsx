@@ -1,3 +1,4 @@
+import { Template } from '@linagora/twake-icons'
 import { Typography } from '@linagora/twake-mui'
 import { useMemo, type ReactElement } from 'react'
 
@@ -5,7 +6,6 @@ import {
   FilterableListbox,
   type FilterableListboxOption
 } from '@/ds/FilterableListbox/FilterableListbox'
-import { Note } from '@/ds/FlutterIcons/FlutterIcons'
 import { PickerSheet } from '@/ds/PickerSheet/PickerSheet'
 import {
   isTeamTemplates,
@@ -59,7 +59,7 @@ export function TemplatePicker({
         [teamOf.get(template.mailboxId), template.preview]
           .filter(part => part !== undefined && part !== null && part !== '')
           .join(' · ') || null,
-      icon: Note
+      icon: Template
     }))
   }, [templates.data, mailboxes, t])
 

@@ -1,8 +1,14 @@
+import { isSupportedFilter } from '@common/testing/fakeEmailQuery'
+import {
+  elapsedMs,
+  randomTexts,
+  STRESS_TIME_LIMIT_MS
+} from '@common/testing/redos'
+
 import {
   EMPTY_SEARCH_FILTER,
   isEmptySearch,
   usesAdvancedFields,
-  isReversedDateRange,
   parseSearchParams,
   searchPath,
   splitWords,
@@ -15,9 +21,37 @@ import {
 
 const CONTEXT = {
   trashAndSpamIds: ['trash', 'spam'],
-  teamFolderIds: { team: ['team-inbox', 'team-sent'], empty: [] },
+  teamFolderIds: {
+    team: ['team-inbox', 'team-sent'],
+    single: ['single-inbox'],
+    empty: []
+  },
+  mailboxIds: [
+    'inbox',
+    'trash',
+    'spam',
+    'team',
+    'team-inbox',
+    'team-sent',
+    'team-trash',
+    'single',
+    'single-inbox',
+    'empty'
+  ],
   today: '2026-10-04'
 }
+
+/** Every mailbox but the folders of the team mailbox `team` */
+const OUTSIDE_TEAM = [
+  'inbox',
+  'trash',
+  'spam',
+  'team',
+  'team-trash',
+  'single',
+  'single-inbox',
+  'empty'
+]
 
 function filter(overrides: Partial<SearchFilter>): SearchFilter {
   return { ...EMPTY_SEARCH_FILTER, ...overrides }
@@ -60,6 +94,26 @@ describe('search filter URL', () => {
     expect(parseSearchParams(params)).toEqual(EMPTY_SEARCH_FILTER)
   })
 
+  it.each(['2026-13-45', '2026-02-30', '2026-00-10', '2026-04-31'])(
+    'ignores the impossible day %s instead of rolling it over',
+    day => {
+      const params = new URLSearchParams(`date=custom&start=${day}&end=${day}`)
+
+      expect(parseSearchParams(params)).toEqual(filter({ dateRange: 'custom' }))
+    }
+  )
+
+  it('keeps real days, a leap day and year 0000 included', () => {
+    const params = new URLSearchParams(
+      'date=custom&start=0000-01-01&end=2028-02-29'
+    )
+
+    expect(parseSearchParams(params)).toMatchObject({
+      startDate: '0000-01-01',
+      endDate: '2028-02-29'
+    })
+  })
+
   it('takes the order the user last picked when the URL has none', () => {
     expect(parseSearchParams(new URLSearchParams(), 'oldest').sort).toBe(
       'oldest'
@@ -88,27 +142,6 @@ describe('search filter helpers', () => {
     expect(withTypedText(filter({ hasAttachment: true }), 'report')).toEqual(
       filter({ text: 'report', hasAttachment: true })
     )
-  })
-
-  it('tells a custom range ending before it starts', () => {
-    const custom = (
-      startDate: string | null,
-      endDate: string | null
-    ): SearchFilter => filter({ dateRange: 'custom', startDate, endDate })
-
-    expect(isReversedDateRange(custom('2026-10-10', '2026-10-01'))).toBe(true)
-    expect(isReversedDateRange(custom('2026-10-07', '2026-10-07'))).toBe(false)
-    expect(isReversedDateRange(custom('2026-10-01', '2026-10-10'))).toBe(false)
-    expect(isReversedDateRange(custom('2026-10-10', null))).toBe(false)
-    expect(
-      isReversedDateRange(
-        filter({
-          dateRange: 'last7Days',
-          startDate: '2026-10-10',
-          endDate: '2026-10-01'
-        })
-      )
-    ).toBe(false)
   })
 
   it('tells an empty search, whatever its order', () => {
@@ -146,22 +179,38 @@ describe('toJmapFilter', () => {
         }),
         CONTEXT
       )
-    ).toEqual({
-      operator: 'AND',
-      conditions: [
-        { text: 'TEAM' },
-        {
-          operator: 'OR',
-          conditions: [{ inMailbox: 'team-inbox' }, { inMailbox: 'team-sent' }]
-        }
-      ]
-    })
+    ).toEqual({ text: 'TEAM', inMailboxOtherThan: OUTSIDE_TEAM })
     expect(
       toJmapFilter(
         filter({ scope: { kind: 'mailbox', mailboxId: 'empty' } }),
         CONTEXT
       )
     ).toEqual({ inMailbox: 'empty' })
+    expect(
+      toJmapFilter(
+        filter({ scope: { kind: 'mailbox', mailboxId: 'single' } }),
+        CONTEXT
+      )
+    ).toEqual({ inMailbox: 'single-inbox' })
+  })
+
+  it('never nests a mailbox condition, which James refuses', () => {
+    expect(
+      isSupportedFilter(
+        toJmapFilter(
+          filter({
+            text: 'TEAM',
+            from: ['alice', 'bob'],
+            to: ['carol'],
+            label: 'work',
+            starred: true,
+            notWords: ['spam'],
+            scope: { kind: 'mailbox', mailboxId: 'team' }
+          }),
+          CONTEXT
+        )
+      )
+    ).toBe(true)
   })
 
   it('maps the quick filters to keywords and attachments', () => {
@@ -234,6 +283,31 @@ describe('toJmapFilter', () => {
     })
   })
 
+  it('drops a custom bound a JMAP UTCDate cannot express', () => {
+    const range = filter({
+      scope: { kind: 'everywhere' },
+      dateRange: 'custom',
+      startDate: '2026-09-01',
+      endDate: '9999-12-31'
+    })
+
+    expect(toJmapFilter(range, CONTEXT)).toEqual({
+      after: midnight(2026, 9, 1)
+    })
+  })
+
+  it('reads a two-digit year as itself, not as a 1900s year', () => {
+    const range = filter({
+      scope: { kind: 'everywhere' },
+      dateRange: 'custom',
+      startDate: '0050-03-01'
+    })
+
+    expect(toJmapFilter(range, CONTEXT)).toEqual({
+      after: '0050-03-01T00:00:00Z'
+    })
+  })
+
   it('combines senders, recipients and excluded words with operators', () => {
     const advanced = filter({
       scope: { kind: 'everywhere' },
@@ -275,6 +349,21 @@ describe('toSearchRequest', () => {
     ).toEqual([{ property: 'from', isAscending: false }])
   })
 
+  it('never sends a date bound outside the 4-digit years of a JMAP UTCDate', () => {
+    const UTC_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
+    const params = new URLSearchParams(
+      'date=custom&start=0000-01-01&end=9999-12-31'
+    )
+    const { filter: jmapFilter } = toSearchRequest(
+      parseSearchParams(params),
+      CONTEXT
+    )
+    const bounds = JSON.stringify(jmapFilter).match(/"(after|before)":"[^"]*"/g)
+
+    expect(bounds).toEqual(['"after":"0000-01-01T00:00:00Z"'])
+    expect(bounds?.[0]?.split('":"')[1]?.slice(0, -1)).toMatch(UTC_DATE)
+  })
+
   it('tells a search using what only the advanced search sets', () => {
     expect(usesAdvancedFields(filter({ text: 'x', starred: true }))).toBe(false)
     expect(usesAdvancedFields(filter({ subject: 'report' }))).toBe(true)
@@ -288,5 +377,98 @@ describe('toSearchRequest', () => {
         })
       )
     ).toBe(true)
+  })
+})
+
+describe('withTypedText against ReDoS', () => {
+  it('reads an address as the original pattern did', () => {
+    const original = /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/
+    for (const typed of randomTexts(['a', '.', '@', ' ', ','], {
+      count: 5000
+    })) {
+      expect([typed, withTypedText(EMPTY_SEARCH_FILTER, typed).from]).toEqual([
+        typed,
+        original.test(typed.trim()) ? [typed.trim()] : []
+      ])
+    }
+  })
+
+  it('reads a long text in a linear time', () => {
+    const typed = 'a@a' + '.a'.repeat(25_000) + '.@..'
+    expect(
+      elapsedMs(() => withTypedText(EMPTY_SEARCH_FILTER, typed))
+    ).toBeLessThan(STRESS_TIME_LIMIT_MS)
+  })
+})
+
+describe('toJmapFilter with an Object.prototype key as mailbox id', () => {
+  it.each(['__proto__', 'constructor', 'toString'])(
+    'restricts a search in the mailbox %s to that mailbox',
+    mailboxId => {
+      const parsed = parseSearchParams(new URLSearchParams({ in: mailboxId }))
+      expect(toSearchRequest(parsed, CONTEXT).filter).toEqual({
+        inMailbox: mailboxId
+      })
+    }
+  )
+
+  it('keeps the label next to the mailbox condition', () => {
+    const parsed = parseSearchParams(
+      new URLSearchParams({ in: 'constructor', label: 'r' })
+    )
+    expect(toSearchRequest(parsed, CONTEXT).filter).toEqual({
+      hasKeyword: 'r',
+      inMailbox: 'constructor'
+    })
+  })
+
+  it('reads a bound root named after an Object.prototype key as having no folder', () => {
+    expect(
+      toJmapFilter(
+        filter({
+          text: 'report',
+          scope: { kind: 'mailbox', mailboxId: 'team-sent' }
+        }),
+        { ...CONTEXT, boundTeamRootId: 'constructor' }
+      )
+    ).toEqual({ text: 'report', inMailbox: 'constructor' })
+  })
+})
+
+describe('toJmapFilter bound to a team mailbox', () => {
+  const BOUND = { ...CONTEXT, boundTeamRootId: 'team' }
+
+  it('looks in the folders of the team mailbox by default and everywhere', () => {
+    const inTeam = { text: 'report', inMailboxOtherThan: OUTSIDE_TEAM }
+
+    expect(toJmapFilter(filter({ text: 'report' }), BOUND)).toEqual(inTeam)
+    expect(
+      toJmapFilter(
+        filter({ text: 'report', scope: { kind: 'everywhere' } }),
+        BOUND
+      )
+    ).toEqual(inTeam)
+    // A folder of the user: still the team mailbox
+    expect(
+      toJmapFilter(
+        filter({
+          text: 'report',
+          scope: { kind: 'mailbox', mailboxId: 'personal-inbox' }
+        }),
+        BOUND
+      )
+    ).toEqual(inTeam)
+  })
+
+  it('keeps a folder of the team mailbox', () => {
+    expect(
+      toJmapFilter(
+        filter({
+          text: 'report',
+          scope: { kind: 'mailbox', mailboxId: 'team-sent' }
+        }),
+        BOUND
+      )
+    ).toEqual({ text: 'report', inMailbox: 'team-sent' })
   })
 })

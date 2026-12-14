@@ -1,7 +1,7 @@
 import {
-  invertEmailChanges,
   planEmailChanges,
   toEmailPatch,
+  undoEmailChanges,
   type TargetEmail
 } from './planEmailChanges'
 
@@ -85,6 +85,19 @@ describe('planEmailChanges', () => {
     })
   })
 
+  it('sets and takes off several keywords in one patch', () => {
+    const [change] = planEmailChanges([readInInbox], {
+      kind: 'keywords',
+      keywords: { first: true, second: true, $seen: false }
+    })
+
+    expect(change && toEmailPatch(change)).toEqual({
+      'keywords/$seen': null,
+      'keywords/first': true,
+      'keywords/second': true
+    })
+  })
+
   it('destroys emails with no patch', () => {
     const [change] = planEmailChanges([inInbox], { kind: 'destroy' })
 
@@ -93,7 +106,9 @@ describe('planEmailChanges', () => {
   })
 })
 
-describe('invertEmailChanges', () => {
+describe('undoEmailChanges', () => {
+  const notCached = (): null => null
+
   it('undoes moves and keywords, not destructions', () => {
     const moved = planEmailChanges([inInbox], {
       kind: 'move',
@@ -102,7 +117,7 @@ describe('invertEmailChanges', () => {
     })
     const destroyed = planEmailChanges([readInInbox], { kind: 'destroy' })
 
-    const inverse = invertEmailChanges([...moved, ...destroyed])
+    const inverse = undoEmailChanges([...moved, ...destroyed], notCached)
 
     expect(inverse).toHaveLength(1)
     expect(inverse[0]?.after).toEqual(inInbox)
@@ -110,5 +125,71 @@ describe('invertEmailChanges', () => {
       'mailboxIds/archive': null,
       'mailboxIds/inbox': true
     })
+  })
+
+  it('puts back in its folder only an email moved again meanwhile', () => {
+    const moved = planEmailChanges([inInbox], {
+      kind: 'move',
+      from: 'inbox',
+      to: 'trash'
+    })
+    const movedAgain: TargetEmail = {
+      ...inInbox,
+      mailboxIds: { archive: true }
+    }
+
+    const [undo] = undoEmailChanges(moved, () => movedAgain)
+
+    expect(undo?.after?.mailboxIds).toEqual({ inbox: true })
+    expect(undo && toEmailPatch(undo)).toEqual({
+      'mailboxIds/archive': null,
+      'mailboxIds/inbox': true
+    })
+  })
+
+  it('keeps a mailbox added meanwhile when still where it was moved', () => {
+    const moved = planEmailChanges([inInbox], {
+      kind: 'move',
+      from: 'inbox',
+      to: 'trash'
+    })
+    const alsoInWork: TargetEmail = {
+      ...inInbox,
+      mailboxIds: { trash: true, work: true }
+    }
+
+    const [undo] = undoEmailChanges(moved, () => alsoInWork)
+
+    expect(undo && toEmailPatch(undo)).toEqual({
+      'mailboxIds/trash': null,
+      'mailboxIds/inbox': true
+    })
+  })
+
+  it('leaves out an email already back where it was', () => {
+    const moved = planEmailChanges([inInbox], {
+      kind: 'move',
+      from: 'inbox',
+      to: 'trash'
+    })
+
+    expect(undoEmailChanges(moved, () => inInbox)).toEqual([])
+  })
+
+  it('undoes a keyword without moving back an email moved meanwhile', () => {
+    const read = planEmailChanges([inInbox], {
+      kind: 'keyword',
+      keyword: '$seen',
+      isSet: true
+    })
+    const readInArchive: TargetEmail = {
+      ...inInbox,
+      mailboxIds: { archive: true },
+      keywords: { $seen: true, $flagged: true }
+    }
+
+    const [undo] = undoEmailChanges(read, () => readInArchive)
+
+    expect(undo && toEmailPatch(undo)).toEqual({ 'keywords/$seen': null })
   })
 })

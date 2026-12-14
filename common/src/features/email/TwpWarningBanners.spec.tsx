@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route } from 'react-router'
 
@@ -84,7 +84,7 @@ describe('TwpWarningBanners', () => {
     const banner = await screen.findByTestId('twp-warning-0')
     expect(banner).toHaveAccessibleName('Information: About this message')
     expect(banner).toHaveTextContent(
-      'This email is from an external sender immitating known users, double check the mail address.'
+      'This email is from an external sender imitating known users, double check the mail address.'
     )
     expect(banner).not.toHaveTextContent('ignored')
   })
@@ -119,6 +119,158 @@ describe('TwpWarningBanners', () => {
     expect(
       container.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
+  })
+
+  it('asks the addresses of an invitation not sent by its organizer', async () => {
+    const server = makeServer(undefined)
+    renderView(server)
+    await screen.findByTestId('email-view-subject')
+
+    const get = server.callsOf('Email/get')[0]
+    expect(get?.properties).toContain(
+      'header:X-Twake-Calendar-Sender-Mismatch:asText'
+    )
+  })
+
+  it('asks the X-Suspicious-DisplayName and X-Suspicious-Domain headers', async () => {
+    const server = makeServer(undefined)
+    renderView(server)
+    await screen.findByTestId('email-view-subject')
+
+    const get = server.callsOf('Email/get')[0]
+    expect(get?.properties).toEqual(
+      expect.arrayContaining([
+        'header:X-Suspicious-DisplayName:asText',
+        'header:X-Suspicious-Domain:asText'
+      ])
+    )
+  })
+
+  it.each(['X-Suspicious-DisplayName', 'X-Suspicious-Domain'])(
+    'warns of a suspicious sender for %s: true',
+    async header => {
+      const server = makeFakeJmapServer({
+        mailboxes: makeDefaultMailboxes(),
+        emails: [
+          makeEmailWithBody(
+            { id: 'e1', subject: 'Invoice', headers: { [header]: 'true' } },
+            { text: 'Hello' }
+          )
+        ]
+      })
+      renderView(server)
+
+      const banner = await screen.findByTestId('twp-warning-0')
+      expect(banner).toHaveAccessibleName(
+        'Warning: Be careful with this message'
+      )
+      expect(banner).toHaveTextContent(
+        'This email is from an external sender imitating known users, double check the mail address.'
+      )
+    }
+  )
+
+  it('shows one suspicious sender banner when both flags are set', async () => {
+    const server = makeFakeJmapServer({
+      mailboxes: makeDefaultMailboxes(),
+      emails: [
+        makeEmailWithBody(
+          {
+            id: 'e1',
+            subject: 'Invoice',
+            headers: {
+              'X-Suspicious-DisplayName': 'true',
+              'X-Suspicious-Domain': 'true'
+            }
+          },
+          { text: 'Hello' }
+        )
+      ]
+    })
+    renderView(server)
+
+    await screen.findByTestId('twp-warning-0')
+    expect(screen.getAllByTestId(/^twp-warning-\d$/)).toHaveLength(1)
+  })
+
+  it('shows one suspicious sender banner when X-TWP-Message and both flags say it', async () => {
+    const server = makeFakeJmapServer({
+      mailboxes: makeDefaultMailboxes(),
+      emails: [
+        makeEmailWithBody(
+          {
+            id: 'e1',
+            subject: 'Invoice',
+            headers: {
+              'X-TWP-Message': ['level:info code:suspicious-sender Text'],
+              'X-Suspicious-DisplayName': 'true',
+              'X-Suspicious-Domain': 'true'
+            }
+          },
+          { text: 'Hello' }
+        )
+      ]
+    })
+    renderView(server)
+
+    await screen.findByTestId('twp-warning-0')
+    expect(screen.getAllByTestId(/^twp-warning-\d$/)).toHaveLength(1)
+  })
+
+  it('keeps a suspicious sender banner dismissed with the keyword after the headers', async () => {
+    const server = makeFakeJmapServer({
+      mailboxes: makeDefaultMailboxes(),
+      emails: [
+        makeEmailWithBody(
+          {
+            id: 'e1',
+            subject: 'Invoice',
+            headers: {
+              'X-TWP-Message': ['level:warn code:virus'],
+              'X-Suspicious-DisplayName': 'true'
+            }
+          },
+          { text: 'Hello' }
+        )
+      ]
+    })
+    renderView(server)
+
+    await userEvent.click(await screen.findByTestId('twp-warning-dismiss-1'))
+
+    await waitFor(() => {
+      expect(keywordsOf(server)).toHaveProperty('twp-warning-dismissed-1', true)
+    })
+    expect(screen.queryByTestId('twp-warning-1')).toBeNull()
+    expect(screen.getByTestId('twp-warning-0')).toBeInTheDocument()
+  })
+
+  it('names the organizer and the sender of an invitation not sent by its organizer', async () => {
+    const server = makeFakeJmapServer({
+      mailboxes: makeDefaultMailboxes(),
+      emails: [
+        makeEmailWithBody(
+          {
+            id: 'e1',
+            subject: 'Meeting',
+            headers: {
+              'X-TWP-Message':
+                'level:warn code:calendar-sender-mismatch Server text, ignored',
+              'X-Twake-Calendar-Sender-Mismatch':
+                'organizer=<boss@example.com>; sender=<intruder@example.org>'
+            }
+          },
+          { text: 'Hello' }
+        )
+      ]
+    })
+    renderView(server)
+
+    const banner = await screen.findByTestId('twp-warning-0')
+    expect(banner).toHaveTextContent(
+      'This invitation claims to be organized by boss@example.com but was sent by intruder@example.org. Accept it only if you trust the sender.'
+    )
+    expect(banner).not.toHaveTextContent('ignored')
   })
 
   it('shows the text of the server of an unknown code as plain text', async () => {
@@ -214,6 +366,22 @@ describe('TwpWarningBanners', () => {
 
     expect(await screen.findByTestId('twp-warning-0')).toBeInTheDocument()
     expect(screen.queryByTestId('twp-warning-dismiss-0')).toBeNull()
+  })
+
+  it('disables the dismissal while offline, and enables it back online', async () => {
+    const onLine = jest.spyOn(window.navigator, 'onLine', 'get')
+    onLine.mockReturnValue(false)
+    renderView(makeServer(['level:warn A']))
+
+    expect(await screen.findByTestId('twp-warning-dismiss-0')).toBeDisabled()
+
+    onLine.mockReturnValue(true)
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    expect(screen.getByTestId('twp-warning-dismiss-0')).toBeEnabled()
+    onLine.mockRestore()
   })
 
   it('offers Not spam for an error in Spam, and moves the email to the Inbox', async () => {

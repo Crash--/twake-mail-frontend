@@ -1,4 +1,8 @@
-import { createClient, type JmapClient, type Session } from 'jmap-client-ts'
+import {
+  createClient,
+  type JmapClient,
+  type Session
+} from '@linagora/jmap-client-ts'
 
 import { METHOD_CAPABILITIES } from '@common/jmap/methodCapabilities'
 import { WEBPUSH_VAPID_CAPABILITY } from '@common/jmap/pushSubscription'

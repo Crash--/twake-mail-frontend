@@ -30,12 +30,37 @@ export interface EmailListKeyboard {
   scrollerRef: RefCallback<HTMLElement | Window | null>
   /** Focuses the first row, e.g. once the selection toolbar went */
   focusList: () => void
+  /** Shows the first rows: the most recent emails */
+  scrollToTop: () => void
+  /**
+   * While `action` runs on the row of `emailId` and a few frames after,
+   * a focus lost (on the page body) once the row left goes to the row that
+   * took its place, or the previous one at the end of the list
+   */
+  keepFocusAfterRow: (emailId: string, action: Promise<boolean>) => void
+}
+
+/** The actions keeping the row in the list */
+const STAYING_ACTIONS: readonly EmailActionName[] = [
+  'markAsRead',
+  'markAsUnread',
+  'star',
+  'unstar'
+]
+
+/** Frames the focus is still watched for once the action is done */
+const FOCUS_FRAMES = 60
+
+function isFocusLost(): boolean {
+  const active = document.activeElement
+  return active === null || active === document.body
 }
 
 /**
  * The keyboard of the email list. Shortcuts act on the selection, or else
  * on the row holding the focus: `j` / `k` move to the next / previous row,
- * `e` archives, `#` deletes, `s` stars, `u` marks unread; they apply while
+ * `e` archives, `#` (Delete, Backspace) deletes, `s` stars, `q` marks read,
+ * `u` marks unread; they apply while
  * the focus is in the list, or when no email is open beside it. In the
  * list, Ctrl+A (Cmd+A) selects the loaded emails and Escape clears the
  * selection.
@@ -59,6 +84,11 @@ export function useEmailListShortcuts(
   useEffect(() => {
     selectionRef.current = selection
   }, [selection])
+  // Read by `keepFocusAfterRow`, stable for the memoized rows
+  const emailsRef = useRef(emails)
+  useEffect(() => {
+    emailsRef.current = emails
+  }, [emails])
 
   const handleKeyDown = useCallback((event: KeyboardEvent): void => {
     const current = selectionRef.current
@@ -86,6 +116,49 @@ export function useEmailListShortcuts(
   const focusList = useCallback((): void => {
     if (scroller.current !== null) moveRowFocus(scroller.current, null, 1)
   }, [])
+
+  const scrollToTop = useCallback((): void => {
+    if (scroller.current !== null) scroller.current.scrollTop = 0
+  }, [])
+
+  // The row goes away under the focus as soon as the cache drops it, long
+  // before the server answers; a dialog (folder picker, confirmation) gives
+  // the focus back to its opener once closed, gone by then too
+  const keepFocusAfterRow = useCallback(
+    (emailId: string, action: Promise<boolean>): void => {
+      const list = emailsRef.current
+      const index = list.findIndex(email => email.id === emailId)
+      const neighbours = [list[index + 1]?.id, list[index - 1]?.id].filter(
+        id => id !== undefined
+      )
+      const rowFocus = (id: string): Element | null =>
+        scroller.current?.querySelector(
+          `tr[data-email-id="${CSS.escape(id)}"] [${ROW_FOCUS_ATTRIBUTE}]`
+        ) ?? null
+      let isSettled = false
+      let isCancelled = false
+      let framesLeft = FOCUS_FRAMES
+      const watch = (): void => {
+        if (isCancelled) return
+        if (rowFocus(emailId) === null && isFocusLost()) {
+          const target = neighbours.map(rowFocus).find(found => found !== null)
+          if (target instanceof HTMLElement) target.focus()
+        }
+        if (isSettled) framesLeft -= 1
+        if (framesLeft > 0) requestAnimationFrame(watch)
+      }
+      void action
+        .then(done => {
+          isSettled = true
+          isCancelled = !done
+        })
+        .catch(() => {
+          isCancelled = true
+        })
+      requestAnimationFrame(watch)
+    },
+    []
+  )
 
   const focusedEmail = (): EmailListItemData | null => {
     const id = focusedEmailId()
@@ -126,8 +199,7 @@ export function useEmailListShortcuts(
     const first = chosen[0]
     if (first === undefined) return
     const isSelection = selection.selected.length > 0
-    const leaves =
-      action !== 'markAsUnread' && action !== 'star' && action !== 'unstar'
+    const leaves = !STAYING_ACTIONS.includes(action)
     // The row goes away: the focus moves on to the next one first
     if (leaves && !isSelection) focusRow(nextRowId(first.id))
     void run({ action, emails: expandTargets(chosen), mailboxId }).then(
@@ -175,6 +247,9 @@ export function useEmailListShortcuts(
           expandTargets([row]).some(email => hasKeyword(email, FLAGGED))
         runOnTargets(chosen.every(isStarred) ? 'unstar' : 'star')
       },
+      q: () => {
+        runOnTargets('markAsRead')
+      },
       u: () => {
         runOnTargets('markAsUnread')
       }
@@ -185,5 +260,5 @@ export function useEmailListShortcuts(
       selection.selected.length > 0
   )
 
-  return { scrollerRef, focusList }
+  return { scrollerRef, focusList, scrollToTop, keepFocusAfterRow }
 }

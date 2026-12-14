@@ -12,9 +12,9 @@ search, actions on emails and settings come next.
 
 ## Stack
 
-Rsbuild, React 19, TypeScript (strict), react-router 7,
+Rsbuild, React 19, TypeScript 7 (strict), react-router 7,
 [`@linagora/twake-mui`](https://github.com/linagora/twake-ui) and
-`@linagora/twake-icons`, TanStack Query 5, `twake-i18n`, `openid-client` 6,
+`@linagora/twake-icons`, TanStack Query 5, `twake-i18n`, `@linagora/twake-oidc`,
 jmap-client-ts 2, DOMPurify, Sentry, Jest 30 + Testing
 Library, Playwright. Contributors and AI agents: read
 [AGENTS.md](AGENTS.md) first.
@@ -73,7 +73,14 @@ The configuration is read at runtime, so one image serves every deployment:
   `common/src/window.d.ts` and validated at startup by
   `common/src/config/config.ts`. An invalid configuration shows an explicit
   screen listing the problems.
+- `i18n-overrides.js` (optional): the wording of the deployment, texts
+  that replace the ones of the product, see
+  [`public/i18n-overrides.example.js`](public/i18n-overrides.example.js) and
+  [Custom wording](docs/deployment.md#custom-wording).
 - `version.js`: the released version, written by the Docker build.
+- `version.json`: the build served and the release notes, written by the
+  Docker build too. A tab whose bundle names another build offers a reload
+  and shows the notes, see [Release notes](#release-notes).
 
 None of them is cached by nginx.
 
@@ -82,7 +89,8 @@ None of them is cached by nginx.
 `AUTH_MODE` selects the mode:
 
 - `oidc` (default): Authorization Code flow with PKCE (S256) through
-  `openid-client`. The SSO comes back to `/callback`, then the user lands on
+  [`@linagora/twake-oidc`](https://github.com/linagora/twake-libs/tree/main/packages/twake-oidc),
+  `openid-client` for the refresh. The SSO comes back to `/callback`, then the user lands on
   the page first asked for. Tokens stay in memory: a reload goes through the
   SSO again, silently while the SSO session lasts. The access token is
   renewed with the refresh token one minute before it expires, and when the
@@ -102,8 +110,8 @@ None of them is cached by nginx.
 | `npm run serve` | Serve the production build on port 5000 |
 | `npm test` | Unit tests (Jest, `dom` and `node` projects) |
 | `npm run test:scripts` | Tests of the Node scripts (`node --test`) |
-| `npm run lint` / `lint:fix` | ESLint |
-| `npm run format` / `format:check` | Prettier |
+| `npm run lint` / `lint:fix` | Rslint |
+| `npm run format` / `format:check` | rs fmt |
 | `npm run typecheck` | `tsc -b` on every workspace |
 | `npm run import-flutter-arb` | Import translations from tmail-flutter, see [docs/i18n.md](docs/i18n.md) |
 | `npm run copy-from-common` | Copy a `common` module into the app to override it (`@injected`) |
@@ -123,7 +131,7 @@ common/src/
   features/email/    reading view, keywords (read, starred)
   features/push/     JMAP push over WebSocket
   features/<name>/   one folder per feature, with its queries.ts
-  i18n/ locales/     translations (en, fr, ru, vi)
+  i18n/ locales/     translations (en, fr, ru, vi, it, de, mn, es)
   jmap/              JMAP client and session providers
   layout/            top bar, sidebar, app layout
   testing/           test helpers (renderWithProviders, fake JMAP server)
@@ -131,6 +139,7 @@ deploy/docker/       nginx configuration and entrypoint script of the image
 deploy/docker-compose/ Docker Compose examples: the app alone, a demo with tmail-backend
 deploy/helm/         Helm chart
 docs/                deployment, twake-mui gaps, translations
+release-notes/       what users see in the "What's new" dialog: notes and images, see Release notes
 scripts/             project scripts
 upgrade-instructions/ configuration changes per release
 e2e/                 end-to-end tests, separate npm package (not a workspace)
@@ -139,7 +148,7 @@ e2e/                 end-to-end tests, separate npm package (not a workspace)
 ## Docker
 
 ```bash
-docker build -f apps/private/Dockerfile --build-arg BUILD_VERSION=0.6.0 -t twake-mail-frontend .
+docker build -f apps/private/Dockerfile --build-arg BUILD_VERSION=0.20.0 -t twake-mail-frontend .
 docker run -p 127.0.0.1:8080:80 --read-only --tmpfs /tmp \
   -v $PWD/my.env.js:/usr/share/nginx/html/.env.js:ro \
   twake-mail-frontend
@@ -158,6 +167,23 @@ embedding in Twake Workplace, Docker Compose, Helm) is in
 [`docs/deployment.md`](docs/deployment.md). To try it out with a demo
 backend: `cd deploy/docker-compose/demo && docker compose up -d --build`, then
 <http://localhost:8080> as `alice@example.com` / `alice`.
+
+## Release notes
+
+[`release-notes/en.md`](release-notes/en.md) and
+[`release-notes/fr.md`](release-notes/fr.md) are what users read in the
+"What's new in Twake Mail" dialog. The Docker build writes them into
+`/version.json`; another language is one more `<code>.md`, and a language
+without its file falls back to English. Above them, the dialog shows
+`release-notes/whats-new-light.png` or `whats-new-dark.png`, as the app's
+theme: the image build serves them under `/release-notes/`.
+
+Before tagging a release, rewrite both files with what the users will see
+since the release they run: one line per change, starting with `- `, plain
+text (no Markdown), no issue or PR number. The CHANGELOG stays the
+technical record. Replace both images with a capture of the main change, in
+the light and dark themes, with fictional data only, cropped to 960 × 312 px
+(the bottom sixth is hidden).
 
 ## Registry
 
@@ -187,11 +213,8 @@ the build output.
 
 The app talks JMAP through
 [jmap-client-ts](https://github.com/linagora/jmap-client-ts) v2, installed
-from `github:Crash--/jmap-client-ts#v2` until it is published: npm builds it
-with its `prepare` script, approved for the locked commit in the
-`allowScripts` field of `package.json`. After moving the dependency to a new
-commit (`npm install jmap-client-ts@github:Crash--/jmap-client-ts#v2 -w
-@mail/common`), approve it again with `npm approve-scripts jmap-client-ts`.
+from npm as `@linagora/jmap-client-ts` (prereleases under the `next` tag,
+pinned to an exact version in `common/package.json`).
 
 One client is created per sign-in (`common/src/jmap/JmapClientProvider.tsx`),
 authenticated by the auth service (`makeJmapAuth.ts`: Bearer or Basic header,

@@ -15,7 +15,9 @@ on:
   push:
     branches: [main]
     tags: ['v*.*.*']
+  # push stays unfiltered: every commit of main and every tag gets its image
   pull_request:
+    paths-ignore: [docs/decisions.md]
   workflow_dispatch:
 
 permissions:
@@ -26,14 +28,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Skips the jobs when this change of the pull request already passed (.github/actions/passed-patch)
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.passed.outputs.key }}
+      skip: ${{ steps.passed.outputs.skip }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - id: passed
+        uses: ./.github/actions/passed-patch
+        with:
+          workflow: docker
+
   image:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       packages: write # push to GHCR
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Image repository
         id: repository
@@ -60,7 +80,7 @@ jobs:
 
       - name: Tags and labels
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           # A placeholder when the name is invalid: metadata-action rejects it
           images: ${{ steps.repository.outputs.push == 'true' && steps.repository.outputs.name || 'twake-mail-frontend' }}
@@ -89,12 +109,12 @@ jobs:
             echo "build=$VERSION-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # ---------------------------------------------------------------- smoke test
       - name: Build for the smoke test (linux/amd64)
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/private/Dockerfile
@@ -117,7 +137,7 @@ jobs:
       # ------------------------------------------------------------------ publish
       - name: Log in to ${{ steps.repository.outputs.registry }}
         if: steps.repository.outputs.push == 'true'
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ${{ steps.repository.outputs.registry }}
           # The secrets when set (any registry, GHCR of another owner included), else the
@@ -126,7 +146,7 @@ jobs:
           password: ${{ secrets.REGISTRY_PASSWORD || secrets.GITHUB_TOKEN }}
 
       - name: Build (linux/amd64, linux/arm64) and push
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: apps/private/Dockerfile
@@ -157,10 +177,12 @@ jobs:
   # The demo of deploy/docker-compose/demo: the documented `docker compose up` must give a
   # working app and backend on one origin
   compose-demo:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Start the demo
         working-directory: deploy/docker-compose/demo
@@ -189,3 +211,15 @@ jobs:
         if: always()
         working-directory: deploy/docker-compose/demo
         run: docker compose down -v
+
+  remember:
+    needs: [gate, image, compose-demo]
+    if: needs.gate.outputs.key != '' && needs.gate.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: touch .passed-patch
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .passed-patch
+          key: ${{ needs.gate.outputs.key }}

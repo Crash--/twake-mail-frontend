@@ -5,6 +5,38 @@ import { expect, test } from '../support/fixtures'
 const FILTER = 'com:linagora:params:jmap:filter'
 
 test.describe('RULE email rules', () => {
+  test('RULE-20 the fields of a condition share a row, Enter saves the rule', async ({
+    page,
+    user
+  }) => {
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const settings = await mailbox.openSettings()
+    await settings.open('email-rules')
+    await settings.addRuleButton.click()
+    const dialog = settings.ruleDialog
+    const condition = dialog.getByTestId('rule-condition')
+    const field = await condition
+      .getByTestId('rule-condition-field-select')
+      .boundingBox()
+    const comparator = await condition
+      .getByTestId('rule-condition-comparator-select')
+      .boundingBox()
+    const value = await condition
+      .getByTestId('rule-condition-value-input')
+      .boundingBox()
+    expect(comparator?.x).toBeGreaterThan((field?.x ?? 0) + (field?.width ?? 0))
+    expect(value?.y).toBeGreaterThan(
+      (field?.y ?? 0) + (field?.height ?? 0)
+    )
+
+    await condition.getByTestId('rule-condition-value-input').fill('by enter')
+    await settings.selectRuleAction(1, 'Mark as seen')
+    await dialog.getByTestId('rule-name-input').fill('By enter')
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeHidden()
+    await expect(settings.rule('By enter')).toBeVisible()
+  })
+
   // The reading view of a single email: its sender is a button
   test.use({ emailsOneByOne: true })
 
@@ -126,6 +158,8 @@ test.describe('RULE email rules', () => {
     await expect(settings.rule('Newsletters')).toContainText(
       'Subject, contains: [weekly]'
     )
+    await expect(page.getByText('Name of Rules')).toBeVisible()
+    await expect(page.getByText('1 rule', { exact: true })).toBeVisible()
 
     await jmap.sendEmail({
       to: user.email,
@@ -147,5 +181,99 @@ test.describe('RULE email rules', () => {
       .click()
     await expect(settings.toast).toContainText('The rule has been removed.')
     await expect(page.getByTestId('email-rules-empty')).toBeVisible()
+  })
+
+  test('RULE-03 a rule moving to a folder deleted since cannot be saved until another folder is chosen', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    // tmail-backend drops the folder from the rules when it is deleted
+    // (tmail-backend#2307): the rule is saved after, as a client that did
+    // not know yet would
+    const gone = await jmap.createMailbox({ name: 'Gone' })
+    await jmap.destroyMailbox(gone.id)
+    const kept = await jmap.createMailbox({ name: 'Kept' })
+    await jmap.call(
+      'Filter/set',
+      {
+        update: {
+          singleton: [
+            {
+              id: '0',
+              name: 'Dangling',
+              conditionGroup: {
+                conditionCombiner: 'AND',
+                conditions: [
+                  { field: 'subject', comparator: 'contains', value: '[gone]' }
+                ]
+              },
+              action: {
+                appendIn: { mailboxIds: [gone.id] },
+                markAsSeen: true,
+                markAsImportant: false,
+                reject: false,
+                withKeywords: []
+              }
+            }
+          ]
+        }
+      },
+      [FILTER]
+    )
+
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const settings = await mailbox.openSettings()
+    await settings.open('email-rules')
+    await expect(settings.rule('Dangling')).toContainText(
+      'Subject, contains: [gone]'
+    )
+    await expect(settings.rule('Dangling')).not.toContainText('""')
+
+    await settings
+      .rule('Dangling')
+      .getByTestId('email-rule-edit-button')
+      .click()
+    const dialog = settings.ruleDialog
+    const folder = dialog.getByTestId('rule-action-folder-button')
+    await expect(folder).toHaveAccessibleName('Choose a folder')
+    await dialog.getByTestId('rule-preview-toggle').click()
+    await expect(dialog.getByTestId('rule-actions-preview')).toContainText(
+      'Actions: Move message, Mark as seen'
+    )
+
+    await dialog.getByTestId('create-rule-button').click()
+    await expect(folder).toBeFocused()
+    await expect(folder).toHaveAttribute('aria-invalid', 'true')
+    await expect(folder).toHaveAccessibleDescription(
+      'Please select a mailbox to move the message'
+    )
+    await expect(dialog).toBeVisible()
+    await expectNoA11yViolations(page)
+
+    await folder.click()
+    const picker = page.getByRole('dialog', { name: 'Choose a folder' })
+    await picker.getByRole('option', { name: /Kept/ }).click()
+    await expect(folder).toContainText('Kept')
+    await expect(folder).not.toHaveAttribute('aria-invalid', 'true')
+    await dialog.getByTestId('create-rule-button').click()
+    await expect(dialog).toBeHidden()
+
+    await expect
+      .poll(async () => {
+        const result = await jmap.call('Filter/get', { ids: ['singleton'] }, [
+          FILTER
+        ])
+        return (result.list as { rules: unknown[] }[])[0]?.rules
+      })
+      .toEqual([
+        expect.objectContaining({
+          name: 'Dangling',
+          action: expect.objectContaining({
+            appendIn: { mailboxIds: [kept.id] },
+            markAsSeen: true
+          })
+        })
+      ])
   })
 })

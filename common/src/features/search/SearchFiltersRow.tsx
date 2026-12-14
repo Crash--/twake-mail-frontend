@@ -1,9 +1,8 @@
-import { Icon } from '@linagora/twake-icons'
+import { Icon, Left } from '@linagora/twake-icons'
 import { Box, IconButton, Tooltip } from '@linagora/twake-mui'
 import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router'
 
-import { Left } from '@/ds/FlutterIcons/FlutterIcons'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import { useI18n } from '@common/i18n/useI18n'
 
@@ -17,9 +16,9 @@ export interface SearchFiltersRowProps {
 }
 
 /**
- * The back button and the filters of the search results. On a desktop, as
- * tmail-flutter, they sit above the white card of the list (`FlatMain`
- * header, `SearchFiltersHeader`), else at the top of the results.
+ * The back button and the filters of the search results. On a desktop they
+ * sit under the search, above the list (`SearchFiltersHeader`), else at the
+ * top of the results.
  */
 export function SearchFiltersRow({
   filter

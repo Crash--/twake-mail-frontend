@@ -1,14 +1,16 @@
-import type { JmapClient, SearchSnippet } from 'jmap-client-ts'
+import type { JmapClient } from '@linagora/jmap-client-ts'
 
 import { hasSearchedWords } from '@common/features/search/queries'
+import { getInChunks } from '@common/jmap/maxObjectsInGet'
 import { settle } from '@common/jmap/settle'
 
 import {
   byReceivedAt,
   EMAIL_LIST_PAGE_SIZE,
   EMAIL_LIST_PROPERTIES,
+  fetchThreadMembersInChunks,
+  matchesListFilter,
   orderByIds,
-  THREAD_MEMBER_PROPERTIES,
   type EmailListData,
   type EmailListItemData,
   type EmailListPage,
@@ -28,13 +30,35 @@ export const QUERY_CHUNK_SIZE = 256
 export const MAX_REFRESHED_RESULTS = 8 * QUERY_CHUNK_SIZE
 
 /**
+ * The members of the threads `threadIds`: their `Thread/get`, then the
+ * `Email/get` of their emails, each in chunks of `maxObjectsInGet`
+ */
+async function fetchConversationMembers(
+  client: JmapClient,
+  accountId: string,
+  threadIds: readonly string[]
+): Promise<{ list: ThreadMember[] }> {
+  const found = await getInChunks(
+    client,
+    [...new Set(threadIds)],
+    (builder, chunk) => builder.call('Thread/get', { accountId, ids: chunk })
+  )
+  return fetchThreadMembersInChunks(
+    client,
+    accountId,
+    found.list.flatMap(thread => thread.emailIds)
+  )
+}
+
+/**
  * Queries the loaded window of a list again (search results, conversations
  * of a mailbox), after changes the client cannot place: James has no
  * `Email/queryChanges`. The `Email/query` of the ids, by chunks of 256 in
  * one request (the loaded rows stay, and the scroll position with them),
- * then, when new ids appear, one request with the `Email/get` and `SearchSnippet/get` of the
- * new ids and, for conversations, the `Thread/get` of their threads and
- * the `Email/get` of their members. The emails already listed are kept as
+ * then, when new ids appear, the `Email/get` and `SearchSnippet/get` of the
+ * new ids and, for conversations, the `Thread/get` of their threads and the
+ * `Email/get` of their members, each in chunks of `maxObjectsInGet`, as
+ * tmail-flutter. The emails already listed are kept as
  * they are, with their members (push patched them). Null when the window
  * is too large.
  */
@@ -83,57 +107,41 @@ export async function refreshQueryList(
   const threads = new Map<string, readonly ThreadMember[]>(
     data.pages.flatMap(page => Object.entries(page.threads ?? {}))
   )
+  const unavailable = new Set(
+    data.pages.flatMap(page => page.unavailable ?? [])
+  )
   if (missing.length > 0) {
-    const calls: {
-      current: {
-        emails: PromiseLike<{ list: EmailListItemData[] }>
-        snippets: PromiseLike<{ list: SearchSnippet[] }>
-        members: PromiseLike<{ list: ThreadMember[] }> | null
-      } | null
-    } = { current: null }
-    await client.requestSettled(builder => {
-      const emails = builder.call('Email/get', {
-        accountId,
-        ids: missing,
-        properties: [...EMAIL_LIST_PROPERTIES]
-      })
-      const snippets = builder.call('SearchSnippet/get', {
-        accountId,
-        filter: hasSearchedWords(filter) ? filter : null,
-        emailIds: missing
-      })
-      // The members of the new conversations
-      const threadsOfNew = collapseThreads
-        ? builder.call('Thread/get', {
+    // The new ids (up to MAX_REFRESHED_RESULTS) and their snippets, in
+    // chunks of `maxObjectsInGet`
+    const [listed, found] = await Promise.all([
+      getInChunks(client, missing, (builder, chunk) =>
+        builder.call('Email/get', {
+          accountId,
+          ids: chunk,
+          properties: [...EMAIL_LIST_PROPERTIES]
+        })
+      ),
+      settle(
+        getInChunks(client, missing, (builder, chunk) =>
+          builder.call('SearchSnippet/get', {
             accountId,
-            '#ids': emails.ref('/list/*/threadId')
+            filter: hasSearchedWords(filter) ? filter : null,
+            emailIds: chunk
           })
-        : null
-      const members = threadsOfNew
-        ? builder.call('Email/get', {
-            accountId,
-            '#ids': threadsOfNew.ref('/list/*/emailIds'),
-            properties: [...THREAD_MEMBER_PROPERTIES]
-          })
-        : null
-      calls.current = { emails, snippets, members }
-      return [
-        emails,
-        snippets,
-        ...(threadsOfNew && members ? [threadsOfNew, members] : [])
-      ]
-    })
-    if (calls.current === null) throw new Error('The request was not built')
-    const { members } = calls.current
-    const [emails, found, membersResult] = await Promise.all([
-      settle(calls.current.emails),
-      settle(calls.current.snippets),
-      members === null ? null : settle(members)
+        )
+      )
     ])
-    if (!emails.ok) throw emails.error
-    for (const email of orderByIds(emails.value.list, missing)) {
-      known.set(email.id, email)
-    }
+    // The members of the new conversations, optional
+    const membersResult = collapseThreads
+      ? await settle(
+          fetchConversationMembers(
+            client,
+            accountId,
+            listed.list.map(email => email.threadId)
+          )
+        )
+      : null
+    const fetched = orderByIds(listed.list, missing)
     if (found.ok) {
       for (const { emailId, subject, preview } of found.value.list) {
         snippets.set(emailId, { subject, preview })
@@ -151,28 +159,44 @@ export async function refreshQueryList(
         threads.set(threadId, [...list].sort(byReceivedAt))
       }
     }
+    // A stale index may return emails that no longer match: they are not
+    // listed (the ones already listed stay as push patched them)
+    for (const email of fetched) {
+      if (matchesListFilter(filter, email, threads.get(email.threadId))) {
+        known.set(email.id, email)
+      }
+    }
   }
 
-  const emails = query.ids.flatMap((id): EmailListItemData[] => {
-    const email = known.get(id)
-    return email ? [email] : []
-  })
   const total = query.total ?? null
   const isComplete = query.ids.length < windowSize
   // Fetched emails may be newer: the window keeps the state it was patched
   // to, and the next changes bring them again, harmlessly
   const state = firstPage.state
-  const pageCount = Math.max(1, Math.ceil(emails.length / EMAIL_LIST_PAGE_SIZE))
+  const pageCount = Math.max(
+    1,
+    Math.ceil(query.ids.length / EMAIL_LIST_PAGE_SIZE)
+  )
   const pages = Array.from({ length: pageCount }, (_, index): EmailListPage => {
     const position = index * EMAIL_LIST_PAGE_SIZE
-    const slice = emails.slice(position, position + EMAIL_LIST_PAGE_SIZE)
+    const ids = query.ids.slice(position, position + EMAIL_LIST_PAGE_SIZE)
+    // Pages cover the positions of the server's results, those of emails
+    // not listed included, so that the next page starts after them
+    const slice = ids.flatMap((id): EmailListItemData[] => {
+      const email = known.get(id)
+      return email ? [email] : []
+    })
+    const lost = slice.flatMap(email =>
+      unavailable.has(email.id) ? [email.id] : []
+    )
     const page: EmailListPage = {
       emails: slice,
       position,
-      count: slice.length,
+      count: ids.length,
       total,
       isLast: index === pageCount - 1 && isComplete,
       state,
+      ...(lost.length > 0 ? { unavailable: lost } : {}),
       snippets: Object.fromEntries(
         slice.flatMap(email => {
           const snippet = snippets.get(email.id)

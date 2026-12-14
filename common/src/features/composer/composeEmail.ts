@@ -7,7 +7,7 @@ import {
   type Identity,
   type JmapClient,
   type SetError
-} from 'jmap-client-ts'
+} from '@linagora/jmap-client-ts'
 
 import { findReferencedCids } from '@common/features/email/emailBody'
 import {
@@ -16,7 +16,14 @@ import {
   TEMPLATES_NAME
 } from '@common/features/mailbox/mailboxTree'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
+import { identityDisplayName } from '@common/features/identities/identityName'
 import { IMPORTANT_HEADER_VALUES } from '@common/features/email/importance'
+import {
+  isRestricted,
+  RESTRICTED_DISTRIBUTION_HEADER,
+  RESTRICTED_DISTRIBUTION_HEADER_VALUE,
+  RESTRICTED_DISTRIBUTION_KEYWORD
+} from '@common/features/labels/restrictedDistribution'
 
 import { htmlToText, toEmailHtml } from './emailHtml'
 import { runExclusive, templatesLockName } from './draftLocks'
@@ -24,7 +31,11 @@ import type { InlineImageStore } from './InlineImageStore'
 import type { AnswerKeyword, Answering } from './replyContent'
 import type { TemplatesTarget } from './templatesFolder'
 
-/** Header keeping the identity of a draft (tmail-flutter reads it too) */
+/**
+ * Header keeping the identity of a draft or a template (tmail-flutter reads
+ * it too). The message sent leaves it out, as tmail-flutter: the recipients
+ * have no use for an internal id.
+ */
 export const IDENTITY_HEADER = 'header:X-JMAP-Identity:asText'
 
 /**
@@ -42,11 +53,41 @@ export const ANSWERING_HEADER = 'header:X-Twake-Answering:asText'
 const DRAFT_SESSION_NAME = 'X-Twake-Draft-Session'
 export const DRAFT_SESSION_HEADER = `header:${DRAFT_SESSION_NAME}:asText`
 
-/** Asks the recipients for a read receipt (RFC 8098), with `RETURN_PATH_HEADER` */
+/**
+ * Asks the recipients for a read receipt (RFC 8098). Unlike tmail-flutter, no
+ * Return-Path beside it: the delivering server writes that one (RFC 5321
+ * §4.4), and RFC 8621 allows no `asText` on it
+ */
 export const READ_RECEIPT_REQUEST_HEADER =
   'header:Disposition-Notification-To:asText'
-/** tmail-flutter writes the address of the read receipts there too */
-export const RETURN_PATH_HEADER = 'header:Return-Path:asText'
+
+/**
+ * The client that wrote the message, on every email created (tmail-flutter
+ * tf#1139, tf#221): without it, Rspamd takes a webmail message for a spoofed
+ * one
+ */
+export const USER_AGENT_HEADER = 'header:User-Agent:asText'
+/**
+ * The language of the UI, on every email created (tf#2215). On the text and
+ * HTML parts: RFC 8621 forbids `Content-*` on the Email object, and James
+ * refuses it there (and ignores the `language` of a part on creation)
+ */
+export const CONTENT_LANGUAGE_HEADER = 'header:Content-Language:asText'
+/** The language of the UI, the one answers are best written in (tf#2215) */
+export const ACCEPT_LANGUAGE_HEADER = 'header:Accept-Language:asText'
+
+const USER_AGENT_PRODUCT = 'Twake-Mail'
+
+/** The User-Agent of the emails: `Twake-Mail/<version> <browser user agent>` */
+export function mailUserAgent(
+  appVersion: string,
+  browserUserAgent: string
+): string {
+  // A header value holds no line break
+  const browser = browserUserAgent.replace(/\s+/g, ' ').trim()
+  const product = `${USER_AGENT_PRODUCT}/${appVersion.trim() || 'dev'}`
+  return browser === '' ? product : `${product} ${browser}`
+}
 
 const ANSWER_KEYWORDS: readonly string[] = ['$answered', '$forwarded']
 
@@ -73,9 +114,17 @@ export function parseAnswering(
 }
 
 export interface ComposedMessage {
-  /** Identity sending it, kept in the drafts (`IDENTITY_HEADER`) */
+  /** Identity sending it, kept in the drafts and templates (`IDENTITY_HEADER`) */
   identityId: string | null
   from: EmailAddress
+  /**
+   * Who writes it on behalf of `from` (`Sender`, RFC 5322 §3.6.2): the
+   * user, when it goes out from a team mailbox, or from a mailbox delegated
+   * to them whose owner wants it on their behalf; null to leave it out (sent
+   * anonymously, from the user's own address, or as the owner). Templates
+   * never keep it.
+   */
+  sender?: EmailAddress | null
   to: EmailAddress[]
   cc?: EmailAddress[]
   bcc?: EmailAddress[]
@@ -99,11 +148,20 @@ export interface ComposedMessage {
   /** Marked important: `X-Priority`, `Importance`, `Priority` */
   isImportant?: boolean
   /**
+   * Restricted distribution: the `dr` keyword on the draft, then the copy
+   * in Sent, and the header the server reads at delivery
+   */
+  isRestricted?: boolean
+  /**
    * The Reply-To of the message sent when the user typed none: the one of
    * the identity, as tmail-flutter (`createReplyToRecipients`); drafts keep
    * only what was typed
    */
   identityReplyTo?: EmailAddress[]
+  /** `User-Agent` of the email (`mailUserAgent`); none when null */
+  userAgent?: string | null
+  /** Language of the UI: `Content-Language` and `Accept-Language` */
+  language?: string | null
 }
 
 /**
@@ -115,7 +173,7 @@ export function identityReplyTo(
   identity: Pick<Identity, 'name' | 'email' | 'replyTo'> | undefined
 ): EmailAddress[] {
   if (!identity) return []
-  const name = identity.name === '' ? null : identity.name
+  const name = identityDisplayName(identity)
   const replyTo = identity.replyTo ?? []
   if (replyTo.length > 0) {
     return replyTo.map(address => ({
@@ -139,6 +197,11 @@ export interface AttachedFile {
   type: string
   name: string
   size: number
+  /**
+   * Charset of a text file (`textCharset`), sent with its part: null or
+   * absent for other files, or when its type names one
+   */
+  charset?: string | null
 }
 
 export interface MailboxIds {
@@ -187,8 +250,8 @@ async function uploadDataImages(
 
 /**
  * The JMAP Email of a message, in Drafts. `htmlBody` + `textBody` +
- * inline `attachments` (not `bodyStructure`: tmail-backend 1.0.21 ignores
- * it on creation) give multipart/related[multipart/alternative[text, html],
+ * inline `attachments` (not `bodyStructure`: tmail-backend refuses it on
+ * creation) give multipart/related[multipart/alternative[text, html],
  * images].
  */
 export async function buildEmail(
@@ -198,6 +261,7 @@ export async function buildEmail(
   purpose: BuildPurpose = 'draft'
 ): Promise<EmailCreate> {
   const html = await uploadDataImages(toEmailHtml(message.editorHtml), images)
+  const identityId = purpose === 'send' ? null : message.identityId
   const answering = purpose === 'draft' ? (message.answering ?? null) : null
   const draftSession =
     purpose === 'draft' ? (message.draftSession ?? null) : null
@@ -209,44 +273,60 @@ export async function buildEmail(
         ? (message.identityReplyTo ?? [])
         : []
   const readReceiptTo = message.readReceiptTo ?? null
+  const sender = purpose === 'template' ? null : (message.sender ?? null)
+  const userAgent = message.userAgent ?? ''
+  const language = message.language ?? ''
+  const partLanguage =
+    language === '' ? {} : { [CONTENT_LANGUAGE_HEADER]: language }
+  const isRestrictedMessage = message.isRestricted === true
   return {
     mailboxIds: { [mailboxIds.drafts]: true },
-    keywords: { $draft: true, $seen: true },
+    keywords: {
+      $draft: true,
+      $seen: true,
+      ...(isRestrictedMessage
+        ? { [RESTRICTED_DISTRIBUTION_KEYWORD]: true }
+        : {})
+    },
     from: [message.from],
+    ...(sender === null ? {} : { sender: [sender] }),
     to: message.to,
     cc: message.cc ?? [],
     bcc: message.bcc ?? [],
     replyTo: replyTo.length > 0 ? replyTo : null,
     subject: message.subject,
-    ...(message.identityId === null
-      ? {}
-      : { [IDENTITY_HEADER]: message.identityId }),
+    ...(identityId === null ? {} : { [IDENTITY_HEADER]: identityId }),
     ...(answering === null
       ? {}
       : { [ANSWERING_HEADER]: formatAnswering(answering) }),
     ...(draftSession === null ? {} : { [DRAFT_SESSION_HEADER]: draftSession }),
     ...(readReceiptTo === null || readReceiptTo === ''
       ? {}
-      : {
-          [READ_RECEIPT_REQUEST_HEADER]: readReceiptTo,
-          [RETURN_PATH_HEADER]: readReceiptTo
-        }),
+      : { [READ_RECEIPT_REQUEST_HEADER]: readReceiptTo }),
     ...(message.isImportant === true ? IMPORTANT_HEADER_VALUES : {}),
+    ...(isRestrictedMessage
+      ? {
+          [RESTRICTED_DISTRIBUTION_HEADER]: RESTRICTED_DISTRIBUTION_HEADER_VALUE
+        }
+      : {}),
+    ...(userAgent === '' ? {} : { [USER_AGENT_HEADER]: userAgent }),
+    ...(language === '' ? {} : { [ACCEPT_LANGUAGE_HEADER]: language }),
     inReplyTo: message.inReplyTo,
     references: message.references,
     bodyValues: {
       html: { value: html },
       text: { value: htmlToText(html) }
     },
-    htmlBody: [{ partId: 'html', type: 'text/html' }],
-    textBody: [{ partId: 'text', type: 'text/plain' }],
+    htmlBody: [{ partId: 'html', type: 'text/html', ...partLanguage }],
+    textBody: [{ partId: 'text', type: 'text/plain', ...partLanguage }],
     attachments: [
       ...images.attachmentsFor(findReferencedCids(html)),
       ...(message.attachments ?? []).map((file): EmailBodyPartCreate => ({
         blobId: file.blobId,
         type: file.type,
         name: file.name,
-        disposition: 'attachment'
+        disposition: 'attachment',
+        ...((file.charset ?? null) === null ? {} : { charset: file.charset })
       }))
     ]
   }
@@ -523,7 +603,13 @@ export async function saveTemplate(
   const template: EmailCreate = {
     ...email,
     mailboxIds: { [mailboxId]: true },
-    keywords: { $seen: true }
+    // A restricted template opens restricted (`loadDraftContent`)
+    keywords: {
+      $seen: true,
+      ...(isRestricted(email.keywords)
+        ? { [RESTRICTED_DISTRIBUTION_KEYWORD]: true }
+        : {})
+    }
   }
   const [set, saved] = await client.request(builder => [
     builder.call('Email/set', { accountId, create: { template } }),
@@ -567,6 +653,7 @@ export type SendFailure =
   | 'tooLarge'
   | 'overQuota'
   | 'forbiddenFrom'
+  | 'forbiddenToSend'
   | 'invalidRecipients'
   | 'invalidArguments'
   | 'other'
@@ -601,6 +688,12 @@ const SEND_FAILURES: Record<string, SendFailure> = {
   forbiddenFrom: 'forbiddenFrom',
   // What tmail-backend answers instead of the forbiddenFrom of RFC 8621
   forbiddenMailFrom: 'forbiddenFrom',
+  /**
+   * Sending blocked for the whole account, as tmail-backend does while
+   * the mail DNS configuration of a newly provisioned domain is not
+   * validated: the mailbox works, nothing goes out yet
+   */
+  forbiddenToSend: 'forbiddenToSend',
   invalidRecipients: 'invalidRecipients',
   invalidArguments: 'invalidArguments'
 }
@@ -638,9 +731,19 @@ export function readFailure(error: SetError | undefined): {
 }
 
 /**
+ * The patch moving a sent message from Drafts to Sent. Without a Sent
+ * folder it stays in Drafts: an email patched to no mailbox at all is
+ * refused, or lost (tmail-flutter#4797)
+ */
+function moveToSent({ drafts, sent }: MailboxIds): Record<string, true | null> {
+  if (sent === null) return {}
+  return { [`mailboxIds/${drafts}`]: null, [`mailboxIds/${sent}`]: true }
+}
+
+/**
  * Sends a message, in one request: `Email/set` creates it in Drafts, then
- * `EmailSubmission/set` submits it and, once submitted, moves it to Sent,
- * marks it seen and drops `$draft` (`onSuccessUpdateEmail`).
+ * `EmailSubmission/set` submits it and, once submitted, moves it to Sent
+ * (when the account has one), marks it seen and drops `$draft` (`onSuccessUpdateEmail`).
  *
  * The previous versions of the draft are destroyed afterwards, in their
  * own request, and only when the message was created: JMAP would run a
@@ -667,10 +770,7 @@ export async function sendEmail(
       create: { submission: { identityId, emailId: '#message' } },
       onSuccessUpdateEmail: {
         '#submission': {
-          [`mailboxIds/${mailboxIds.drafts}`]: null,
-          ...(mailboxIds.sent === null
-            ? {}
-            : { [`mailboxIds/${mailboxIds.sent}`]: true }),
+          ...moveToSent(mailboxIds),
           'keywords/$draft': null,
           'keywords/$seen': true
         }

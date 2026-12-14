@@ -80,11 +80,13 @@ export function focusIndicatorThemeOptions(
   return {
     components: {
       MuiCssBaseline: {
-        styleOverrides: theme => ({
+        // An object, not a function: twake-mui merges it with its own global
+        // CSS, which a function would replace
+        styleOverrides: {
           ':root': {
             '--focus-ring-width': `${String(FOCUS_RING_WIDTH[focusIndicator])}px`,
             // The CSS variable of the theme follows its colour scheme
-            '--focus-ring-color': theme.vars.palette.primary.main,
+            '--focus-ring-color': 'var(--twake-palette-primary-main)',
             '--focus-ring-offset': '2px'
           },
           [INSET_ROWS]: FOCUS_RING_INSET,
@@ -92,6 +94,16 @@ export function focusIndicatorThemeOptions(
             FOCUS_RING,
           // Nor the outline of the browser
           [`${SCRIPT_FOCUSED}:focus`]: { outline: 'none' },
+          // Discreet, nor in a text field: the editor of the composer, a
+          // `contenteditable`, has it on a click (MUI fields remove theirs).
+          // It weighs no more than `:focus-visible`, so a component's own wins
+          ...(focusIndicator === 'discreet'
+            ? {
+                [`:where(${TEXT_FIELDS.discreet}):focus-visible`]: {
+                  outline: 'none'
+                }
+              }
+            : {}),
           // Enhanced, a MUI field is outlined around its box
           ...(focusIndicator === 'enhanced'
             ? {
@@ -100,7 +112,7 @@ export function focusIndicatorThemeOptions(
               }
             : {}),
           ...globalCss
-        })
+        }
       },
       // ButtonBase removes the outline with a class: the rule goes there
       MuiButtonBase: {

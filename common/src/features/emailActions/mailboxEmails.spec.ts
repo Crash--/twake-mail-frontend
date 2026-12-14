@@ -1,4 +1,4 @@
-import { createClient, type JmapClient } from 'jmap-client-ts'
+import { createClient, type JmapClient } from '@linagora/jmap-client-ts'
 import { METHOD_CAPABILITIES } from '@common/jmap/methodCapabilities'
 
 import {
@@ -56,6 +56,24 @@ describe('fetchMailboxEmails', () => {
     ).toEqual([
       ['Email/query', 'Email/get'],
       ['Email/query', 'Email/get']
+    ])
+  })
+
+  it('asks pages within maxObjectsInGet', async () => {
+    const server = makeFakeJmapServer({
+      emails: makeEmails(120),
+      maxObjectsInGet: 50
+    })
+
+    const emails = await fetchMailboxEmails(
+      makeClient(server),
+      FAKE_ACCOUNT_ID,
+      'mailbox-inbox'
+    )
+
+    expect(emails).toHaveLength(120)
+    expect(server.callsOf('Email/query').map(args => args.limit)).toEqual([
+      50, 50, 50
     ])
   })
 

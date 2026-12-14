@@ -5,11 +5,20 @@ import { Box } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
 
 import { ROW_CONTAINERS } from './rowContainers'
+import { useRowActivation } from './useRowActivation'
 
 export interface RowHoverActionsProps {
   children: ReactNode
   /** What holds the actions: a table row, or a list item (a folder) */
   in?: keyof typeof ROW_CONTAINERS
+  /**
+   * Mounts the actions only while the row is hovered or owns the focus (or
+   * the row after it does, for Shift+Tab), on a screen with hover: a long
+   * list then mounts its rows without their buttons and tooltips, and only
+   * the rows in use carry them. Only with `replaces`, whose actions take no
+   * room
+   */
+  lazy?: boolean
   /**
    * What the actions take the place of on hover or focus (a date): it stays
    * in the DOM and the layout, only faded. On a screen without hover the
@@ -18,25 +27,29 @@ export interface RowHoverActionsProps {
    * `RowHoverSpace` keeps at the end of the cell before.
    */
   replaces?: ReactNode
-  /** With `replaces`: room after the actions, in px */
-  endGap?: number
 }
 
 /**
  * Actions of a table row (or a list item), shown when it is hovered or holds the focus:
  * keyboard users tab to them like to any control, touch screens (no hover)
- * always show them.
+ * always show them. `lazy` ones are mounted only while the row is hovered
+ * or focused.
  */
 export function RowHoverActions({
   children,
   in: container = 'tableRow',
-  replaces,
-  endGap = 0
+  lazy = false,
+  replaces
 }: RowHoverActionsProps): ReactElement {
   const row = ROW_CONTAINERS[container]
+  const { ref: rowRef, isActive } = useRowActivation(
+    row,
+    lazy && replaces !== undefined
+  )
   if (replaces !== undefined) {
     return (
       <Box
+        ref={rowRef}
         className="u-flex u-flex-items-center u-flex-justify-end"
         sx={{ position: 'relative', width: '100%' }}
       >
@@ -65,9 +78,6 @@ export function RowHoverActions({
             right: 0,
             // As wide as they are, whatever the width of the cell
             width: 'max-content',
-            // tmail-flutter's actions are 11 px apart
-            gap: '11px',
-            pr: `${endGap}px`,
             opacity: 0,
             [`${row}:hover &, ${row}:focus-within &`]: { opacity: 1 },
             '@media (hover: none)': {
@@ -79,7 +89,7 @@ export function RowHoverActions({
             }
           }}
         >
-          {children}
+          {isActive ? children : null}
         </Box>
       </Box>
     )

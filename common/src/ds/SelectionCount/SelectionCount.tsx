@@ -1,16 +1,12 @@
-// Upstream to twake-ui: no, the look of tmail-flutter's selection bar
-// (`TopBarThreadSelection`): "N selected" in Regular 15, steel grey.
+// Upstream to twake-ui: no, the "N selected" of the selection bar, in
+// twake-mui's `body2` and `text.primary`, 4 px before the cross.
 import { Typography } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
 
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
-
 const COUNT_SX = {
-  fontSize: 15,
-  fontWeight: 400,
-  lineHeight: '20px',
-  color: TMAIL.steel,
-  mr: 1
+  typography: 'body2',
+  color: 'text.primary',
+  mr: 0.5
 } as const
 
 export interface SelectionCountProps {

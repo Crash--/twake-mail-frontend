@@ -1,13 +1,18 @@
+import { QueryClient } from '@tanstack/react-query'
 import { VirtuosoMockContext } from '@linagora/twake-mui'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { WebSocketLike } from 'jmap-client-ts'
+import type { WebSocketLike } from '@linagora/jmap-client-ts'
 import { useState, type ReactElement } from 'react'
+import { useLocation } from 'react-router'
 
+import { MailboxSwitcherButton } from '@common/features/delegation/MailboxSwitcherButton'
 import { MailboxTree } from '@common/features/mailbox/MailboxTree'
+import { quotaKeys } from '@common/features/quota/quota'
 import { EmailList } from '@common/features/thread/EmailList'
 import {
   FAKE_ACCOUNT_ID,
+  FAKE_USERNAME,
   FAKE_WEBSOCKET_URL,
   makeEmail,
   makeDefaultMailboxes,
@@ -17,8 +22,10 @@ import {
 } from '@common/testing/fakeJmapServer'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
 import type { SpaceBridge } from '@common/features/teamMailboxEmbed/spaceBridge'
+import { useMailboxView } from '@common/jmap/JmapSessionProvider'
+import { writeMailboxView } from '@common/jmap/mailboxView'
 
-import { PushProvider } from './PushProvider'
+import { PushProvider, STATES_POLL_INTERVAL_MS } from './PushProvider'
 
 class FakeWebSocket implements WebSocketLike {
   static instances: FakeWebSocket[] = []
@@ -123,7 +130,9 @@ async function showListAgainAfter(delay: number): Promise<void> {
 async function renderWithPush(
   server: FakeJmapServer,
   alertsNewEmails = false,
-  spaceBridge: SpaceBridge | null = null
+  spaceBridge: SpaceBridge | null = null,
+  /** False: the channel is left connecting, for the test to open it */
+  opens = true
 ): Promise<{
   socket: FakeWebSocket
   result: ReturnType<typeof renderWithProviders>
@@ -154,6 +163,7 @@ async function renderWithPush(
     expect(FakeWebSocket.instances).toHaveLength(1)
   })
   const socket = lastSocket()
+  if (!opens) return { socket, result }
   const getsBefore = countCalls(server, 'Email/get')
   act(() => {
     socket.open()
@@ -560,6 +570,145 @@ describe('PushProvider', () => {
       expect(shown).toEqual([])
     })
 
+    it('alerts once an email found by a later read of the states while the channel is closed, none at the first', async () => {
+      jest.useFakeTimers({ advanceTimers: true })
+      try {
+        const server = makeFakeJmapServer({
+          emails: [makeEmail({ id: 'e1', subject: 'Already there' })]
+        })
+        renderWithProviders(
+          <PushProvider WebSocket={FakeWebSocket} alertsNewEmails>
+            <VirtuosoMockContext.Provider
+              value={{ viewportHeight: 100_000, itemHeight: 56 }}
+            >
+              <EmailList mailboxId="mailbox-inbox" />
+            </VirtuosoMockContext.Provider>
+          </PushProvider>,
+          {
+            route: '/mailbox/mailbox-inbox',
+            path: '/mailbox/:mailboxId',
+            withJmapSession: true,
+            jmapServer: server
+          }
+        )
+        await screen.findByTestId('email-list-item')
+        const readStates = async (): Promise<void> => {
+          const reads = countCalls(server, 'Mailbox/get')
+          await act(async () => {
+            await jest.advanceTimersByTimeAsync(STATES_POLL_INTERVAL_MS)
+          })
+          await waitFor(() => {
+            expect(countCalls(server, 'Mailbox/get')).toBeGreaterThan(reads)
+          })
+          await act(async () => {
+            await jest.advanceTimersByTimeAsync(10)
+          })
+        }
+
+        // Here before the first read of the states: not new
+        server.addEmail(makeEmail({ id: 'before', subject: 'Before' }))
+        await readStates()
+        expect(shown).toEqual([])
+
+        server.addEmail(makeEmail({ id: 'later', subject: 'Later' }))
+        await readStates()
+        await waitFor(() => {
+          expect(shown).toEqual([
+            { title: 'Bob Dupont', body: 'Later', tag: 'later' }
+          ])
+        })
+        // The next read finds nothing more: no second alert for it
+        await readStates()
+        expect(shown.map(({ tag }) => tag)).toEqual(['later'])
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
+    it('alerts once an email pushed while the starting state is still being read, without another push', async () => {
+      const server = makeServer()
+      const { socket } = await renderWithPush(server, true, null, false)
+      // The server answers the read of the states as it was before the email
+      const before = server.states().Email
+      server.handlers.set('Email/get', args =>
+        Array.isArray(args.ids) && args.ids.length === 0
+          ? {
+              accountId: FAKE_ACCOUNT_ID,
+              state: before,
+              list: [],
+              notFound: []
+            }
+          : undefined
+      )
+      const release = server.holdRequests('Mailbox/get')
+      act(() => {
+        socket.open()
+      })
+
+      server.addEmail(makeEmail({ id: 'pushed', subject: 'Pushed early' }))
+      act(() => {
+        socket.receive(stateChange(FAKE_ACCOUNT_ID, server.states()))
+      })
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 20))
+      })
+      expect(shown).toEqual([])
+      release()
+
+      await waitFor(() => {
+        expect(shown).toEqual([
+          { title: 'Bob Dupont', body: 'Pushed early', tag: 'pushed' }
+        ])
+      })
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 50))
+      })
+      expect(shown).toHaveLength(1)
+    })
+
+    it('never alerts twice an email found by the states read when the channel opens again, then pushed', async () => {
+      const server = makeServer()
+      const { socket } = await renderWithPush(server, true)
+
+      act(() => {
+        socket.drop()
+      })
+      server.addEmail(makeEmail({ id: 'down', subject: 'While down' }))
+      await waitFor(
+        () => {
+          expect(FakeWebSocket.instances).toHaveLength(2)
+        },
+        { timeout: 3000 }
+      )
+      const gets = countCalls(server, 'Email/get')
+      act(() => {
+        lastSocket().open()
+      })
+      await waitFor(() => {
+        expect(countCalls(server, 'Email/get')).toBeGreaterThan(gets)
+      })
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 0))
+      })
+
+      // The server pushes the state the read already told
+      act(() => {
+        lastSocket().receive(stateChange(FAKE_ACCOUNT_ID, server.states()))
+      })
+      server.addEmail(makeEmail({ id: 'after', subject: 'After' }))
+      act(() => {
+        lastSocket().receive(stateChange(FAKE_ACCOUNT_ID, server.states()))
+      })
+
+      await waitFor(() => {
+        expect(shown.map(({ tag }) => tag)).toEqual(['after'])
+      })
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 50))
+      })
+      expect(shown.map(({ tag }) => tag)).toEqual(['after'])
+    })
+
     it('takes the lock of the alerts only on a page that alerts', async () => {
       const request = jest.fn(() => Promise.resolve())
       Object.defineProperty(navigator, 'locks', {
@@ -608,7 +757,8 @@ describe('PushProvider', () => {
         syncHistory: () => () => undefined,
         notifyLoginRequired: jest.fn(),
         reportBadges: jest.fn(),
-        notify
+        notify,
+        watchScroll: () => () => undefined
       }
       const server = makeFakeJmapServer({
         webSocket: true,
@@ -648,7 +798,8 @@ describe('PushProvider', () => {
         syncHistory: () => () => undefined,
         notifyLoginRequired: jest.fn(),
         reportBadges: jest.fn(),
-        notify
+        notify,
+        watchScroll: () => () => undefined
       })
       const before = countCalls(server, 'Email/changes')
 
@@ -898,6 +1049,141 @@ describe('PushProvider', () => {
         ).toEqual(['opened'])
       })
 
+      /** Where the tab is, and which mailbox it shows */
+      function Where(): ReactElement {
+        const { pathname } = useLocation()
+        const { view } = useMailboxView()
+        return <p data-testid="where">{`${pathname} (${view.kind})`}</p>
+      }
+
+      function renderInView(
+        view: Parameters<typeof writeMailboxView>[1]
+      ): FakeJmapServer {
+        writeMailboxView(FAKE_USERNAME, view)
+        const server = makeFakeJmapServer({
+          webSocket: true,
+          mailboxes: [...makeDefaultMailboxes(), ...makeTeamMailboxes()],
+          delegatedAccounts: [
+            { accountId: 'account-boss', name: 'boss@example.com' }
+          ],
+          emails: [makeEmail({ id: 'e1', subject: 'Already there' })]
+        })
+        servePushSubscriptions(server)
+        renderWithProviders(
+          <PushProvider WebSocket={FakeWebSocket} alertsNewEmails>
+            <Where />
+            <VirtuosoMockContext.Provider
+              value={{ viewportHeight: 100_000, itemHeight: 56 }}
+            >
+              <EmailList mailboxId="mailbox-inbox" />
+            </VirtuosoMockContext.Provider>
+          </PushProvider>,
+          {
+            route: '/mailbox/mailbox-inbox',
+            withJmapSession: true,
+            jmapServer: server
+          }
+        )
+        return server
+      }
+
+      describe('while another mailbox than the own one is shown', () => {
+        afterEach(() => {
+          window.sessionStorage.clear()
+        })
+
+        it('alerts nothing of a delegated mailbox, takes no lock, keeps the web push of the user', async () => {
+          // The locks of the web push run; the alerts' one is looked for
+          const request = jest.fn(
+            (
+              _name: string,
+              ...rest: [() => unknown] | [unknown, () => unknown]
+            ): Promise<unknown> => {
+              const run = rest.length === 1 ? rest[0] : rest[1]
+              return Promise.resolve(run())
+            }
+          )
+          Object.defineProperty(navigator, 'locks', {
+            value: { request },
+            configurable: true
+          })
+          jest.useFakeTimers({ advanceTimers: true })
+          try {
+            const server = renderInView({
+              kind: 'delegated',
+              accountId: 'account-boss'
+            })
+            await screen.findByTestId('email-list-item')
+            await waitFor(() => {
+              expect(countCalls(server, 'PushSubscription/set')).toBe(1)
+            })
+
+            // The states are read twice, the email of the boss arriving
+            // between: it would alert at the second read if it counted
+            await act(async () => {
+              await jest.advanceTimersByTimeAsync(STATES_POLL_INTERVAL_MS)
+            })
+            server.addEmail(makeEmail({ id: 'boss-mail', subject: 'For boss' }))
+            await act(async () => {
+              await jest.advanceTimersByTimeAsync(STATES_POLL_INTERVAL_MS)
+            })
+            expect(await screen.findByText('For boss')).toBeVisible()
+            await act(async () => {
+              await jest.advanceTimersByTimeAsync(50)
+            })
+
+            expect(shown).toEqual([])
+            expect(workerShown).toEqual([])
+            expect(
+              request.mock.calls.map(([name]) => name).join()
+            ).not.toContain('twake-mail-new-mail-alert')
+            // The worker answers the web push, not this tab
+            expect(tell({ type: 'twake-mail-push', accountIds: null })).toEqual(
+              []
+            )
+            // The subscription is the user's: created once, never given up
+            const sets = server.requests
+              .flatMap(request => request.methodCalls)
+              .filter(([name]) => name === 'PushSubscription/set')
+            expect(sets).toHaveLength(1)
+            expect(sets[0]?.[1]).toHaveProperty('create')
+            expect(
+              window.localStorage.getItem('twake-mail.push.subscriptions')
+            ).toContain('ps1')
+          } finally {
+            jest.useRealTimers()
+            Reflect.deleteProperty(navigator, 'locks')
+          }
+        })
+
+        it.each([
+          ['delegated', { kind: 'delegated', accountId: 'account-boss' }],
+          ['team', { kind: 'team', rootId: 'team' }]
+        ] as const)(
+          'opens the email of a clicked notification in the own mailbox, from a %s one',
+          async (_name, view) => {
+            renderInView(view)
+            await screen.findByTestId('where')
+            expect(screen.getByTestId('where')).toHaveTextContent(
+              `(${view.kind})`
+            )
+
+            const answers = tell({
+              type: 'twake-mail-open',
+              url: '/mailbox/mailbox-inbox/email/e1',
+              accountId: FAKE_ACCOUNT_ID
+            })
+
+            expect(answers).toEqual(['opened'])
+            await waitFor(() => {
+              expect(screen.getByTestId('where')).toHaveTextContent(
+                '/mailbox/mailbox-inbox/email/e1 (own)'
+              )
+            })
+          }
+        )
+      })
+
       it('sends the verification code of its subscription back to the server', async () => {
         const server = makeServer()
         servePushSubscriptions(server)
@@ -928,6 +1214,230 @@ describe('PushProvider', () => {
           update: { ps1: { verificationCode: 'code' } }
         })
       })
+    })
+  })
+
+  it('shows a delegation granted meanwhile when the page comes back', async () => {
+    const server = makeServer()
+    renderWithProviders(
+      <PushProvider WebSocket={FakeWebSocket}>
+        <MailboxSwitcherButton />
+      </PushProvider>,
+      { withJmapSession: true, jmapServer: server }
+    )
+    await waitFor(() => {
+      expect(server.calledMethods()).toContain('Mailbox/get')
+    })
+    expect(screen.queryByTestId('mailbox-switcher-button')).toBe(null)
+
+    server.delegatedAccounts.push({
+      accountId: 'account-boss',
+      name: 'boss@example.com'
+    })
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Switch mailbox, viewing my email'
+      })
+    )
+    expect(
+      within(screen.getByRole('menu')).getByRole('menuitemradio', {
+        name: /boss@example\.com/
+      })
+    ).toBeVisible()
+  })
+
+  it('reads no state while the channel is open', async () => {
+    jest.useFakeTimers({ advanceTimers: true })
+    try {
+      const server = makeServer()
+      const { socket } = await renderWithPush(server)
+      // The server answers the pings: the channel stays open
+      const send = socket.send.bind(socket)
+      socket.send = (data: string): void => {
+        send(data)
+        const message = JSON.parse(data) as { id?: string }
+        if (message.id?.startsWith('ping-') === true) {
+          socket.receive({
+            '@type': 'Response',
+            requestId: message.id,
+            methodResponses: [['Core/echo', {}, 'ping']],
+            sessionState: 'session-state'
+          })
+        }
+      }
+      const getsBefore = countCalls(server, 'Email/get')
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(3 * STATES_POLL_INTERVAL_MS)
+      })
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(0)
+      })
+
+      expect(countCalls(server, 'Email/get')).toBe(getsBefore)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  describe('on a server without push', () => {
+    async function renderWithoutPush(): Promise<{
+      server: FakeJmapServer
+      result: ReturnType<typeof renderWithProviders>
+    }> {
+      const server = makeFakeJmapServer({
+        emails: [makeEmail({ id: 'e1', subject: 'Already there' })]
+      })
+      const result = renderWithProviders(
+        <PushProvider WebSocket={FakeWebSocket}>
+          <VirtuosoMockContext.Provider
+            value={{ viewportHeight: 100_000, itemHeight: 56 }}
+          >
+            <EmailList mailboxId="mailbox-inbox" />
+          </VirtuosoMockContext.Provider>
+        </PushProvider>,
+        {
+          route: '/mailbox/mailbox-inbox',
+          path: '/mailbox/:mailboxId',
+          withJmapSession: true,
+          jmapServer: server
+        }
+      )
+      await screen.findByTestId('email-list-item')
+      return { server, result }
+    }
+
+    it('shows a new email when the page comes back to the front', async () => {
+      const { server } = await renderWithoutPush()
+
+      server.addEmail(makeEmail({ id: 'e2', subject: 'Just arrived' }))
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+
+      expect(await screen.findByText('Just arrived')).toBeVisible()
+      expect(FakeWebSocket.instances).toHaveLength(0)
+    })
+
+    it('shows a new email every few minutes, and the storage used again', async () => {
+      const invalidate = jest.spyOn(QueryClient.prototype, 'invalidateQueries')
+      jest.useFakeTimers({ advanceTimers: true })
+      try {
+        const { server } = await renderWithoutPush()
+        const statesRead = countCalls(server, 'Mailbox/get')
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(STATES_POLL_INTERVAL_MS)
+        })
+        await waitFor(() => {
+          expect(countCalls(server, 'Mailbox/get')).toBe(statesRead + 1)
+        })
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(0)
+        })
+        const quota = { queryKey: quotaKeys.all(FAKE_ACCOUNT_ID) }
+        expect(invalidate).not.toHaveBeenCalledWith(quota)
+
+        server.addEmail(makeEmail({ id: 'e2', subject: 'Just arrived' }))
+        act(() => {
+          jest.advanceTimersByTime(STATES_POLL_INTERVAL_MS)
+        })
+
+        expect(await screen.findByText('Just arrived')).toBeVisible()
+        expect(invalidate).toHaveBeenCalledWith(quota)
+      } finally {
+        jest.useRealTimers()
+        invalidate.mockRestore()
+      }
+    })
+
+    it('reads nothing once unmounted', async () => {
+      jest.useFakeTimers({ advanceTimers: true })
+      const setInterval = jest.spyOn(window, 'setInterval')
+      const clearInterval = jest.spyOn(window, 'clearInterval')
+      try {
+        const { server, result } = await renderWithoutPush()
+        result.unmount()
+        // Other timers outlive the provider (request deadlines, the cache):
+        // its own are the intervals, every one cleared
+        const started = setInterval.mock.results.map(
+          ({ value }): unknown => value
+        )
+        expect(started.length).toBeGreaterThan(0)
+        expect(clearInterval.mock.calls.map(([id]) => id)).toEqual(
+          expect.arrayContaining(started)
+        )
+        const requests = server.requests.length
+
+        act(() => {
+          jest.advanceTimersByTime(3 * STATES_POLL_INTERVAL_MS)
+          document.dispatchEvent(new Event('visibilitychange'))
+        })
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(0)
+        })
+
+        expect(server.requests.length).toBe(requests)
+      } finally {
+        setInterval.mockRestore()
+        clearInterval.mockRestore()
+        jest.useRealTimers()
+      }
+    })
+  })
+
+  describe('in a mailbox delegated to the user', () => {
+    afterEach(() => {
+      window.sessionStorage.clear()
+    })
+
+    it('opens no channel, and catches up when the page comes back', async () => {
+      writeMailboxView(FAKE_USERNAME, {
+        kind: 'delegated',
+        accountId: 'account-boss'
+      })
+      const server = makeFakeJmapServer({
+        webSocket: true,
+        delegatedAccounts: [
+          { accountId: 'account-boss', name: 'boss@example.com' }
+        ],
+        emails: [makeEmail({ id: 'e1', subject: 'Already there' })]
+      })
+      renderWithProviders(
+        <PushProvider WebSocket={FakeWebSocket}>
+          <VirtuosoMockContext.Provider
+            value={{ viewportHeight: 100_000, itemHeight: 56 }}
+          >
+            <EmailList mailboxId="mailbox-inbox" />
+          </VirtuosoMockContext.Provider>
+        </PushProvider>,
+        {
+          route: '/mailbox/mailbox-inbox',
+          path: '/mailbox/:mailboxId',
+          withJmapSession: true,
+          jmapServer: server
+        }
+      )
+      await screen.findByTestId('email-list-item')
+      expect(FakeWebSocket.instances).toHaveLength(0)
+      // The delegated account is the one read
+      expect(server.callsOf('Email/query')[0]).toMatchObject({
+        accountId: 'account-boss'
+      })
+
+      server.addEmail(makeEmail({ id: 'e2', subject: 'Just arrived' }))
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+
+      expect(await screen.findByText('Just arrived')).toBeVisible()
+      expect(FakeWebSocket.instances).toHaveLength(0)
     })
   })
 })

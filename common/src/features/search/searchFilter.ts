@@ -2,7 +2,7 @@ import type {
   EmailComparator,
   EmailFilterCondition,
   Filter
-} from 'jmap-client-ts'
+} from '@linagora/jmap-client-ts'
 
 import { EVENT, FLAGGED, SEEN } from '@common/features/email/keywords'
 import type { SearchRequest } from '@common/features/thread/queries'
@@ -96,16 +96,6 @@ export const EMPTY_SEARCH_FILTER: SearchFilter = {
   sort: DEFAULT_SORT_ORDER
 }
 
-/** True when a custom range ends before it starts: it matches no email */
-export function isReversedDateRange(filter: SearchFilter): boolean {
-  return (
-    filter.dateRange === 'custom' &&
-    filter.startDate !== null &&
-    filter.endDate !== null &&
-    filter.endDate < filter.startDate
-  )
-}
-
 /** True when the filter asks for nothing: no search to run */
 export function isEmptySearch(filter: SearchFilter): boolean {
   return (
@@ -144,7 +134,8 @@ export function splitWords(value: string): string[] {
     .filter(word => word !== '')
 }
 
-const EMAIL_ADDRESS = /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/
+// The lookahead, implied by the rest, keeps it linear (ReDoS)
+const EMAIL_ADDRESS = /^[^\s@,<>]+@(?=[^\s@,<>]+$)[^\s@,<>]+\.[^\s@,<>]+$/
 
 /**
  * The filter for a text typed in the search bar: an email address searches
@@ -192,8 +183,21 @@ const EVERYWHERE = 'all'
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 
+/** Whether a `YYYY-MM-DD` day exists (not 2026-13-45 nor 2026-02-30) */
+function isRealDay(day: string): boolean {
+  const [year, month, date] = day.split('-').map(Number)
+  const midnight = startOfDay(day)
+  return (
+    midnight.getFullYear() === year &&
+    midnight.getMonth() + 1 === month &&
+    midnight.getDate() === date
+  )
+}
+
 function readDay(value: string | null): string | null {
-  return value !== null && ISO_DAY.test(value) ? value : null
+  return value !== null && ISO_DAY.test(value) && isRealDay(value)
+    ? value
+    : null
 }
 
 function isOneOf<T extends string>(
@@ -288,8 +292,19 @@ export interface SearchContext {
    * no email, a search in it looks in its folders
    */
   teamFolderIds: Readonly<Record<string, readonly string[]>>
+  /**
+   * Ids of every known mailbox: a search in several folders of a team
+   * mailbox leaves out all the others, since James refuses `inMailbox`
+   * under an `OR`
+   */
+  mailboxIds: readonly string[]
   /** The day the relative date ranges count from, `YYYY-MM-DD` */
   today: string
+  /**
+   * The root of the team mailbox the screens are bound to (the mailbox
+   * switcher): every search looks in its folders only
+   */
+  boundTeamRootId?: string | null
 }
 
 /** `YYYY-MM-DD` of a local date */
@@ -302,12 +317,34 @@ export function formatDay(date: Date): string {
 /** Midnight (local time) of a `YYYY-MM-DD` day, moved by `days` days */
 function startOfDay(day: string, days = 0): Date {
   const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
-  return new Date(year, month - 1, date + days)
+  // Not `new Date(year, …)`, which reads years 0 to 99 as 1900 to 1999
+  const midnight = new Date(0)
+  midnight.setFullYear(year, month - 1, date + days)
+  midnight.setHours(0, 0, 0, 0)
+  return midnight
 }
 
-/** JMAP `UTCDate`: no milliseconds */
-function toUtcDate(date: Date): string {
-  return date.toISOString().replace(/\.\d{3}Z$/, 'Z')
+const UTC_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
+
+/**
+ * JMAP `UTCDate`: no milliseconds, a four-digit year. `null` outside years
+ * 0000 to 9999, which `toISOString` writes `±YYYYYY`.
+ */
+function toUtcDate(date: Date): string | null {
+  const utcDate = date.toISOString().replace(/\.\d{3}Z$/, 'Z')
+  return UTC_DATE.test(utcDate) ? utcDate : null
+}
+
+/**
+ * A bound of the received date, dropped when it falls outside what a
+ * `UTCDate` can say: every email is on the right side of it anyway.
+ */
+function dateBound(
+  name: 'after' | 'before',
+  date: Date
+): Pick<EmailFilterCondition, 'after' | 'before'> {
+  const utcDate = toUtcDate(date)
+  return utcDate === null ? {} : { [name]: utcDate }
 }
 
 const RANGE_DAYS: Readonly<Record<DateRange, number | null>> = {
@@ -332,14 +369,14 @@ function dateBounds(
     return {
       ...(filter.startDate === null
         ? {}
-        : { after: toUtcDate(startOfDay(filter.startDate)) }),
+        : dateBound('after', startOfDay(filter.startDate))),
       ...(filter.endDate === null
         ? {}
-        : { before: toUtcDate(startOfDay(filter.endDate, 1)) })
+        : dateBound('before', startOfDay(filter.endDate, 1)))
     }
   }
   const days = RANGE_DAYS[filter.dateRange]
-  return days === null ? {} : { after: toUtcDate(startOfDay(today, -days)) }
+  return days === null ? {} : dateBound('after', startOfDay(today, -days))
 }
 
 function anyOf(
@@ -351,14 +388,44 @@ function anyOf(
 }
 
 /**
+ * The folders of a team mailbox by the id of its root, none for any other
+ * id: an own-property lookup, since the id comes from the URL and an
+ * `Object.prototype` key (`__proto__`, `constructor`) is no team root
+ */
+function foldersOfTeam(
+  teamFolderIds: SearchContext['teamFolderIds'],
+  rootId: string
+): readonly string[] {
+  return Object.hasOwn(teamFolderIds, rootId)
+    ? (teamFolderIds[rootId] ?? [])
+    : []
+}
+
+/**
  * The `Email/query` filter of a search, as tmail-flutter builds it: one
  * condition gathering the simple criteria, ANDed with an `OR` per sender
  * list and per recipient, and a `NOT` of the excluded words.
  */
 export function toJmapFilter(
   filter: SearchFilter,
-  { trashAndSpamIds, teamFolderIds, today }: SearchContext
+  context: SearchContext
 ): Filter<EmailFilterCondition> {
+  const { trashAndSpamIds, teamFolderIds, mailboxIds, today } = context
+  const boundRootId = context.boundTeamRootId ?? null
+  if (boundRootId !== null) {
+    const isInTeam =
+      filter.scope.kind === 'mailbox' &&
+      (filter.scope.mailboxId === boundRootId ||
+        foldersOfTeam(teamFolderIds, boundRootId).includes(
+          filter.scope.mailboxId
+        ))
+    if (!isInTeam) {
+      return toJmapFilter(
+        { ...filter, scope: { kind: 'mailbox', mailboxId: boundRootId } },
+        { ...context, boundTeamRootId: null }
+      )
+    }
+  }
   const condition: EmailFilterCondition = { ...dateBounds(filter, today) }
   const text = filter.text.trim()
   const subject = filter.subject.trim()
@@ -375,10 +442,18 @@ export function toJmapFilter(
   if (filter.unread) condition.notKeyword = SEEN
   const teamFolders =
     filter.scope.kind === 'mailbox'
-      ? (teamFolderIds[filter.scope.mailboxId] ?? [])
+      ? foldersOfTeam(teamFolderIds, filter.scope.mailboxId)
       : []
   if (filter.scope.kind === 'mailbox' && teamFolders.length === 0) {
     condition.inMailbox = filter.scope.mailboxId
+  } else if (teamFolders.length === 1) {
+    condition.inMailbox = teamFolders[0]
+  } else if (teamFolders.length > 1) {
+    // James accepts one `inMailbox` at the top only, never under an `OR`:
+    // any folder of the team mailbox is "none of the other mailboxes"
+    condition.inMailboxOtherThan = mailboxIds.filter(
+      id => !teamFolders.includes(id)
+    )
   } else if (filter.scope.kind === 'default' && trashAndSpamIds.length > 0) {
     condition.inMailboxOtherThan = [...trashAndSpamIds]
   }
@@ -386,10 +461,6 @@ export function toJmapFilter(
 
   // `unread` already holds `notKeyword`: the events go in a condition of their own
   const extra: Filter<EmailFilterCondition>[] = [...labelCondition]
-  // A team mailbox: any of its folders (one `inMailbox` per condition)
-  if (teamFolders.length > 0) {
-    extra.push(anyOf(teamFolders.map(inMailbox => ({ inMailbox }))))
-  }
   if (filter.notIncludeEvents) extra.push({ notKeyword: EVENT })
   if (filter.from.length > 1) {
     extra.push(anyOf(filter.from.map(from => ({ from }))))

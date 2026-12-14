@@ -24,6 +24,8 @@ function ecosystemOf(
       paywallUrlTemplate: null,
       workplaceFqdnFallbackTemplate: null,
       sentry: null,
+      scribePromptUrl: null,
+      driveAttachmentEnabled: true,
       document: {},
       ...parts
     }

@@ -20,7 +20,7 @@ The chart is also published as an OCI artifact by the CI of the repository
 when its owner can publish packages (see `docs/deployment.md`):
 
 ```bash
-helm install twake-mail oci://ghcr.io/<owner>/charts/twake-mail-frontend --version 0.6.0 -f my-values.yaml
+helm install twake-mail oci://ghcr.io/<owner>/charts/twake-mail-frontend --version 0.20.0 -f my-values.yaml
 ```
 
 Minimal values, JMAP and the SSO on their own hosts:
@@ -69,11 +69,12 @@ the configuration points to:
 - `config.serverUrl` and its WebSocket origin (`wss://` for `https://`),
   unless it is a path (JMAP on the origin of the app);
 - `config.sso.baseUrl` with `authMode: oidc`;
-- `config.sentry.dsn`;
-- `config.tdrive.intentUrl` when it is a fixed URL. The Drive of each user
-  usually has its own host (a URI template): list the Drive hosts in
-  `csp.connectSrc` (its API) and `csp.frameSrc` (the picker), with a wildcard
-  such as `https://*.workplace.example.com`.
+- `config.sentry.dsn`.
+
+The Workplace of each user usually has its own host: list the Workplace
+hosts in `csp.connectSrc` (the platform top bar and the Drive picker talk to
+its cozy-stack) and the Drive hosts in `csp.frameSrc` (the picker), with a
+wildcard such as `https://*.workplace.example.com`.
 
 Add other origins with `csp.connectSrc`, and the origins allowed to frame the
 app (Twake Workplace, with `config.workplaceEmbedding: true`) with
@@ -89,6 +90,24 @@ in its JMAP session (`url.prefix=https://mail.example.com` and
 `websocket.url.prefix=wss://mail.example.com` in `jmap.properties`). The
 ingress controller must pass WebSocket upgrades through (Traefik and
 ingress-nginx do).
+
+## Logotype
+
+The image serves the logotype of the top bar and the login page as files,
+at the paths of tmail-flutter's image. To show another one, put both SVGs in
+a ConfigMap and name it in `logotype.configMap`:
+
+```bash
+kubectl --namespace twake-mail create configmap twake-mail-logotype \
+  --from-file=ic_logo_with_text.svg=my-logo.svg \
+  --from-file=ic_logo_with_text_dark.svg=my-logo-dark.svg
+```
+
+Both keys are required: `ic_logo_with_text_dark.svg` is shown in the dark
+scheme (give the same file twice to keep one logotype). They are mounted with
+`subPath`, so a change of the ConfigMap shows after a restart of the pods
+(`kubectl rollout restart`). See the deployment guide of the repository
+(`docs/deployment.md`) for the size and the cache.
 
 ## Values
 
@@ -127,8 +146,15 @@ ingress-nginx do).
 | `config.workplaceEmbedding` | `false` | Inside an iframe of Twake Workplace, leave the platform top bar to the container |
 | `config.twakeSpaceUrl` | `""` | `TWAKE_SPACE_URL`: no longer read by the app, which learns where TwakeSpace is from its greeting; only serves `frame-ancestors`: allow TwakeSpace in `csp.frameAncestors` |
 | `config.forwardWarningMessage` | `""` | |
-| `config.tdrive.enabled`, `config.tdrive.intentUrl` | `false`, `""` | Twake Drive picker of the composer (OIDC only); `intentUrl` is the Drive (cozy-stack) of the user, a URI template |
+| `config.allowedLanguages` | `""` | `ALLOWED_LANGUAGES`: the languages offered, comma-separated in the order of the picker (`mn,en`); empty offers every language |
+| `config.tdrive.enabled` | `false` | Twake Drive picker of the composer, on the Workplace of the user when Drive is installed there |
+| `config.saveToDrive.enabled` | `false` | `SAVE_TO_DRIVE_ENABLED`: "Save to my Drive" on the attachments, with `config.tdrive.enabled`, when the mail server gives download tokens and Drive is installed |
+| `config.driveViewer.enabled` | `false` | `DRIVE_VIEWER_ENABLED`: with `config.saveToDrive.enabled`, "See in Drive" opens the Drive viewer inside Mail instead of a new tab; needs a Drive that serves the OPEN intent |
+| `config.newVersionCheck.enabled` | `false` | `NEW_VERSION_CHECK_ENABLED`: an open tab offers a reload once the image serves another build (`/version.json`) |
+| `config.newVersionCheck.releaseNotesUrl` | `""` | `RELEASE_NOTES_URL`: http(s) page where users read every change, linked under the release notes of the dialog; no link when empty |
+| `config.privacyNoticeUrl` | `""` | `PRIVACY_NOTICE_URL`: http(s) privacy notice of the deployment, linked next to the AI options of Settings > Preferences; no link when empty |
 | `config.extraEnvJs` | `""` | JavaScript appended to `.env.js` as is |
+| `logotype.configMap` | `""` | See [Logotype](#logotype) |
 | `csp.autoConnectSrc` | `true` | See above |
 | `csp.connectSrc`, `csp.frameSrc` | `[]` | Extra sources |
 | `csp.frameAncestors` | `["'self'"]` | Who may frame the app |

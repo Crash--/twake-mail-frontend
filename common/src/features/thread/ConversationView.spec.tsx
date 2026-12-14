@@ -17,8 +17,12 @@ import {
   installFakeLabels
 } from '@common/testing/fakeLinagora'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
+import { AIBOT_CAPABILITY } from '@common/features/scribe/scribe'
+import { AI_LABEL_CATEGORIZATION_KEY } from '@common/features/settings/serverSettings'
+import { NEEDS_ACTION } from '@common/features/email/keywords'
 import { ComposerProvider } from '@common/features/composer/ComposerProvider'
 import { LabelActionsProvider } from '@common/features/labels/LabelActionsProvider'
+import { TeamMailboxEmbedProvider } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
 import { TeamMailboxPane } from '@common/layout/TeamMailboxPane'
 
 import { ConversationView } from './ConversationView'
@@ -104,6 +108,13 @@ function toggle(name: RegExp): HTMLElement {
   return first
 }
 
+/** A message of the conversation, named by its sender */
+function messageOf(name: RegExp): HTMLElement {
+  const message = toggle(name).closest('li')
+  if (message === null) throw new Error(`no message for ${name.source}`)
+  return message
+}
+
 /** The actions of the whole conversation, beside the back button */
 function conversationActions(): HTMLElement {
   return screen.getByRole('toolbar', { name: 'Conversation actions' })
@@ -179,6 +190,20 @@ describe('ConversationView', () => {
       ).toHaveLength(1)
     })
 
+    it('warns of a suspicious sender in the expanded message with X-Suspicious-DisplayName', async () => {
+      const server = makeServer()
+      const message = server.emails.find(email => email.id === 'c')
+      if (message === undefined) throw new Error('no message c')
+      message.headers = { 'X-Suspicious-DisplayName': 'true' }
+      await renderConversation(server)
+
+      const banner = await screen.findByTestId('twp-warning-0')
+      expect(banner).toHaveTextContent(
+        'This email is from an external sender imitating known users'
+      )
+      expect(screen.getAllByTestId(/^twp-warning-\d$/)).toHaveLength(1)
+    })
+
     it('keeps a collapsed message plain, without banner nor badge', async () => {
       await renderConversation(makeServer())
 
@@ -218,15 +243,28 @@ describe('ConversationView', () => {
     })
 
     it('is the email opened from a search result or a link, focused and scrolled to', async () => {
+      await renderConversation(makeServer(), { emailId: 'b' })
+
+      expect(toggle(/Carol/)).toHaveFocus()
+      expect(scrollIntoView).toHaveBeenCalledWith({
+        block: 'start',
+        behavior: 'instant'
+      })
+      expect(scrollIntoView.mock.contexts[0]).toBe(toggle(/Carol/))
+    })
+
+    it('keeps the subject in view, not scrolled past, when it is the first message', async () => {
       await renderConversation(makeServer(), { emailId: 'a' })
 
       expect(toggle(/Bob Dupont/)).toHaveFocus()
       expect(toggle(/Bob Dupont/)).toHaveAttribute('aria-expanded', 'true')
       expect(scrollIntoView).toHaveBeenCalledWith({
-        block: 'start',
+        block: 'nearest',
         behavior: 'instant'
       })
-      expect(scrollIntoView.mock.contexts[0]).toBe(toggle(/Bob Dupont/))
+      for (const context of scrollIntoView.mock.contexts) {
+        expect(context).toBe(screen.getByTestId('conversation-subject'))
+      }
     })
 
     it('is the first unread message from a list', async () => {
@@ -429,6 +467,107 @@ describe('ConversationView', () => {
     })
   })
 
+  it('leaves out its messages in Trash, and moves the others only', async () => {
+    const server = makeServer()
+    server.updateEmail('a', { mailboxIds: { 'mailbox-trash': true } })
+    await renderConversation(server)
+    expect(screen.getAllByTestId('conversation-message-toggle')).toHaveLength(2)
+    const before = server.requests.length
+
+    await userEvent.click(
+      within(await openConversationMenu()).getByRole('menuitem', {
+        name: 'Mark as spam'
+      })
+    )
+
+    await waitFor(() => {
+      const updated = server.requests
+        .slice(before)
+        .flatMap(request => request.methodCalls)
+        .filter(([name]) => name === 'Email/set')
+        .flatMap(([, args]) => Object.keys(args.update ?? {}))
+      expect(updated.sort()).toEqual(['b', 'c'])
+    })
+    expect(server.emails.find(email => email.id === 'a')?.mailboxIds).toEqual({
+      'mailbox-trash': true
+    })
+  })
+
+  describe('a conversation mixing a team email and a personal reply', () => {
+    function makeMixedServer(): FakeJmapServer {
+      return makeFakeJmapServer({
+        mailboxes: [...makeDefaultMailboxes(), ...makeTeamMailboxes()],
+        emails: [
+          makeEmailWithBody(
+            {
+              id: 'team-mail',
+              threadId: THREAD,
+              subject: 'Team question',
+              receivedAt: '2026-10-01T08:00:00Z',
+              keywords: { $seen: true },
+              mailboxIds: { 'team-inbox': true },
+              from: [{ name: 'Bob Dupont', email: 'bob@example.com' }]
+            },
+            { text: 'Body of the team mail' }
+          ),
+          // The reply sent from the personal address, in the personal Sent
+          makeEmailWithBody(
+            {
+              id: 'personal-reply',
+              threadId: THREAD,
+              subject: 'Re: Team question',
+              receivedAt: '2026-10-02T08:00:00Z',
+              keywords: { $seen: true },
+              mailboxIds: { 'mailbox-sent': true },
+              from: [{ name: 'Me Myself', email: FAKE_USERNAME }],
+              to: [{ name: 'Bob Dupont', email: 'bob@example.com' }]
+            },
+            { text: 'Body of the personal reply' }
+          )
+        ]
+      })
+    }
+
+    it('shows only the messages of the team mailbox in its facade', async () => {
+      renderWithProviders(
+        <TeamMailboxEmbedProvider rootId="team">
+          <ConversationView
+            threadId={THREAD}
+            emailId="team-mail"
+            mailboxId="team-inbox"
+            onBack={jest.fn()}
+          />
+        </TeamMailboxEmbedProvider>,
+        { withJmapSession: true, jmapServer: makeMixedServer() }
+      )
+
+      const list = await screen.findByRole('list', {
+        name: 'Messages of the conversation'
+      })
+      expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+      expect(toggle(/Bob Dupont/)).toBeInTheDocument()
+      expect(screen.queryByText(/Me Myself/)).toBe(null)
+      expect(screen.queryByText('Body of the personal reply')).toBe(null)
+    })
+
+    it('shows the personal reply too in the webmail', async () => {
+      renderWithProviders(
+        <ConversationView
+          threadId={THREAD}
+          emailId="team-mail"
+          mailboxId="team-inbox"
+          onBack={jest.fn()}
+        />,
+        { withJmapSession: true, jmapServer: makeMixedServer() }
+      )
+
+      const list = await screen.findByRole('list', {
+        name: 'Messages of the conversation'
+      })
+      expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    })
+  })
+
   it('offers neither Archive nor Spam in a team mailbox, its Trash being the team one', async () => {
     const server = makeFakeJmapServer({
       mailboxes: [
@@ -467,17 +606,17 @@ describe('ConversationView', () => {
     const menu = await openConversationMenu()
     expect(
       within(menu).queryByRole('menuitem', {
-        name: 'Archive the conversation'
+        name: 'Archive'
       })
     ).toBe(null)
     expect(
       within(menu).queryByRole('menuitem', {
-        name: 'Mark the conversation as spam'
+        name: 'Mark as spam'
       })
     ).toBe(null)
     await userEvent.click(
       within(menu).getByRole('menuitem', {
-        name: 'Move the conversation to trash'
+        name: 'Move to trash'
       })
     )
 
@@ -485,6 +624,90 @@ describe('ConversationView', () => {
       expect(server.emails.find(email => email.id === 'c')?.mailboxIds).toEqual(
         { 'team-trash': true }
       )
+    })
+  })
+
+  describe('shown from Trash or Spam', () => {
+    function renderFrom(
+      mailboxId: string,
+      onBack: () => void = jest.fn()
+    ): FakeJmapServer {
+      const server = makeServer()
+      for (const email of server.emails) {
+        if (email.id === 'a' || email.id === 'b') {
+          email.mailboxIds = { [mailboxId]: true }
+        }
+      }
+      renderWithProviders(
+        <ConversationView
+          threadId={THREAD}
+          emailId="b"
+          mailboxId={mailboxId}
+          onBack={onBack}
+        />,
+        { withJmapSession: true, jmapServer: server }
+      )
+      return server
+    }
+
+    it('deletes it permanently from Trash, once confirmed, and goes back', async () => {
+      const onBack = jest.fn()
+      const server = renderFrom('mailbox-trash', onBack)
+      await screen.findByRole('list', { name: 'Messages of the conversation' })
+
+      const menu = await openConversationMenu()
+      expect(
+        within(menu).queryByRole('menuitem', {
+          name: 'Move to trash'
+        })
+      ).toBe(null)
+      await userEvent.click(
+        within(menu).getByRole('menuitem', {
+          name: 'Delete the conversation permanently'
+        })
+      )
+      const dialog = await screen.findByRole('dialog')
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'Delete' })
+      )
+
+      await waitFor(() => {
+        expect(server.emails.map(email => email.id).sort()).toEqual([
+          'c',
+          'own'
+        ])
+      })
+      await waitFor(() => {
+        expect(onBack).toHaveBeenCalled()
+      })
+    })
+
+    it('offers "Not spam" in Spam, not "Mark as spam"', async () => {
+      const server = renderFrom('mailbox-spam')
+      await screen.findByRole('list', { name: 'Messages of the conversation' })
+
+      const menu = await openConversationMenu()
+      expect(
+        within(menu).queryByRole('menuitem', {
+          name: 'Mark as spam'
+        })
+      ).toBe(null)
+      expect(
+        within(menu).getByRole('menuitem', {
+          name: 'Delete the conversation permanently'
+        })
+      ).toBeVisible()
+      await userEvent.click(
+        within(menu).getByRole('menuitem', {
+          name: 'Remove the conversation from spam'
+        })
+      )
+
+      await waitFor(() => {
+        expect(
+          server.emails.find(email => email.id === 'a')?.mailboxIds
+        ).toEqual({ 'mailbox-inbox': true })
+      })
     })
   })
 
@@ -591,6 +814,15 @@ describe('ConversationView', () => {
       })
     })
 
+    // Read, its sender and preview are Regular; unread, Semi Bold, as a row
+    // of the list
+    const bob = (): HTMLElement =>
+      within(toggle(/Bob Dupont/)).getByText('Bob Dupont')
+    const bobPreview = (): HTMLElement =>
+      within(toggle(/Bob Dupont/)).getByTestId('conversation-message-preview')
+    expect(bob()).toHaveStyle({ fontWeight: 400 })
+    expect(bobPreview()).toHaveStyle({ fontWeight: 400 })
+
     await userEvent.click(
       within(await openConversationMenu()).getByRole('menuitem', {
         name: 'Mark as unread'
@@ -598,6 +830,8 @@ describe('ConversationView', () => {
     )
 
     expect(toggle(/Dan/)).toHaveAttribute('aria-expanded', 'false')
+    expect(bob()).toHaveStyle({ fontWeight: 600 })
+    expect(bobPreview()).toHaveStyle({ fontWeight: 600 })
     await waitFor(() => {
       expect(
         server.emails
@@ -695,11 +929,47 @@ describe('ConversationView, an expanded message', () => {
     })
   })
 
-  it('offers the actions of the folder of the message', async () => {
+  it('reads none of its messages in Trash when the folders load after it', async () => {
     const server = makeServer()
-    const bob = server.emails.find(email => email.id === 'a')
-    if (bob) bob.mailboxIds = { 'mailbox-trash': true }
-    await renderRead(server)
+    // Both unread: Carol's in Trash, Bob's in the Inbox
+    server.updateEmail('b', { mailboxIds: { 'mailbox-trash': true } })
+    server.updateEmail('a', { keywords: {} })
+    const release = server.holdRequests('Mailbox/get')
+    renderWithProviders(
+      <ConversationView threadId={THREAD} emailId="c" onBack={jest.fn()} />,
+      { withJmapSession: true, jmapServer: server }
+    )
+    await waitFor(() => {
+      expect(server.calledMethods()).toContain('Thread/get')
+    })
+    release()
+
+    await screen.findByRole('list', { name: 'Messages of the conversation' })
+    await waitFor(() => {
+      expect(server.emails.find(email => email.id === 'a')?.keywords).toEqual({
+        $seen: true
+      })
+    })
+    expect(server.emails.find(email => email.id === 'b')?.keywords).toEqual({})
+  })
+
+  it('offers the actions of Trash to its messages in Trash, shown from Trash', async () => {
+    const server = makeServer()
+    for (const email of server.emails) {
+      if (email.id === 'a' || email.id === 'b') {
+        email.mailboxIds = { 'mailbox-trash': true }
+      }
+    }
+    renderWithProviders(
+      <ConversationView
+        threadId={THREAD}
+        emailId="b"
+        mailboxId="mailbox-trash"
+        onBack={jest.fn()}
+      />,
+      { withJmapSession: true, jmapServer: server }
+    )
+    await screen.findByRole('list', { name: 'Messages of the conversation' })
 
     await userEvent.click(toggle(/Bob Dupont/))
 
@@ -708,11 +978,55 @@ describe('ConversationView, an expanded message', () => {
         name: 'Delete permanently'
       })
     ).toBeVisible()
+    // Dan's reply, in the Inbox, stays out of it
+    expect(screen.getAllByTestId('conversation-message-toggle')).toHaveLength(2)
+  })
+
+  it('offers the actions of the Inbox to its messages in the Inbox, its message in Trash left out', async () => {
+    const server = makeServer()
+    server.updateEmail('a', { mailboxIds: { 'mailbox-trash': true } })
+    renderWithProviders(
+      <ConversationView
+        threadId={THREAD}
+        emailId="c"
+        mailboxId="mailbox-inbox"
+        onBack={jest.fn()}
+      />,
+      { withJmapSession: true, jmapServer: server }
+    )
+    await screen.findByRole('list', { name: 'Messages of the conversation' })
+
     expect(
       within(messageActions(/Dan/)).getByRole('button', {
         name: 'Move to trash'
       })
     ).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Delete permanently' })).toBe(
+      null
+    )
+    expect(
+      screen
+        .getAllByTestId('conversation-message-toggle')
+        .map(element => element.textContent)
+    ).toEqual([expect.stringMatching(/Carol/), expect.stringMatching(/Dan/)])
+  })
+
+  it('shows and reads the opened message alone when the folders cannot load', async () => {
+    const server = makeServer()
+    // Bob's and Carol's messages are unread, the opened one is read
+    server.updateEmail('a', { keywords: {} })
+    server.methodErrors.set('Mailbox/get', 'serverFail')
+    renderWithProviders(
+      <ConversationView threadId={THREAD} emailId="c" onBack={jest.fn()} />,
+      { withJmapSession: true, jmapServer: server }
+    )
+    await screen.findByRole('list', { name: 'Messages of the conversation' })
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 50))
+    })
+
+    expect(screen.getAllByTestId('conversation-message-toggle')).toHaveLength(1)
+    expect(server.callsOf('Email/set')).toEqual([])
   })
 
   it('opens the contact card of its sender', async () => {
@@ -726,7 +1040,7 @@ describe('ConversationView, an expanded message', () => {
 
     const card = await screen.findByRole('dialog', { name: /Dan/ })
     expect(
-      within(card).getByRole('button', { name: 'Copy the email address' })
+      within(card).getByRole('button', { name: 'Copy email' })
     ).toBeVisible()
     expect(
       within(card).getByRole('button', { name: 'Compose email' })
@@ -738,7 +1052,54 @@ describe('ConversationView, an expanded message', () => {
     ).toBeVisible()
   })
 
-  it('shows its own labels, the × taking one off that message only', async () => {
+  it('shows the labels of a one-message conversation once, with one ×, on the line of its subject (#668)', async () => {
+    const server = makeFakeJmapServer({
+      capabilities: FAKE_LINAGORA_CAPABILITIES,
+      emails: [
+        makeEmailWithBody(
+          {
+            id: 'solo',
+            threadId: THREAD,
+            subject: 'Quarterly report draft',
+            from: [{ name: 'Dan', email: 'dan@example.com' }],
+            keywords: { $seen: true, work: true, home: true }
+          },
+          { text: 'Body of solo' }
+        )
+      ]
+    })
+    installFakeLabels(server, [
+      { id: 'l1', displayName: 'Work', keyword: 'work', color: null },
+      { id: 'l2', displayName: 'Home', keyword: 'home', color: null }
+    ])
+    renderWithProviders(
+      <LabelActionsProvider>
+        <ConversationView threadId={THREAD} emailId="solo" onBack={jest.fn()} />
+      </LabelActionsProvider>,
+      { withJmapSession: true, jmapServer: server }
+    )
+    const header = await screen.findByTestId('conversation-header')
+    await within(header).findByRole('button', {
+      name: 'Remove the label Work'
+    })
+    await screen.findByRole('region', { name: /Dan/ })
+
+    for (const name of ['Work', 'Home']) {
+      expect(
+        screen.getAllByRole('button', { name: `Remove the label ${name}` })
+      ).toHaveLength(1)
+    }
+    expect(screen.getAllByTestId('label-chip')).toHaveLength(2)
+
+    await userEvent.click(
+      within(header).getByRole('button', { name: 'Remove the label Work' })
+    )
+    await waitFor(() => {
+      expect(server.emails[0]?.keywords).toEqual({ $seen: true, home: true })
+    })
+  })
+
+  it('shows the labels of its messages on the line of the subject only, not in an expanded message, as tmail-flutter', async () => {
     const server = makeServer(FAKE_LINAGORA_CAPABILITIES)
     installFakeLabels(server, [
       { id: 'l1', displayName: 'Work', keyword: 'work', color: null }
@@ -754,23 +1115,35 @@ describe('ConversationView, an expanded message', () => {
       </LabelActionsProvider>,
       { withJmapSession: true, jmapServer: server }
     )
+    const header = await screen.findByTestId('conversation-header')
+    await within(header).findByRole('button', {
+      name: 'Remove the label Work'
+    })
     const dan = await screen.findByRole('region', { name: /Dan/ })
 
-    await userEvent.click(
-      await within(dan).findByRole('button', {
-        name: 'Remove the label Work'
-      })
-    )
+    expect(within(dan).queryByTestId('label-chip')).toBe(null)
+    expect(
+      screen.getAllByRole('button', { name: 'Remove the label Work' })
+    ).toHaveLength(1)
+  })
 
-    await waitFor(() => {
-      expect(server.emails.find(email => email.id === 'c')?.keywords).toEqual({
-        $seen: true
-      })
+  it('keeps the "Action required" tag on its message, not on the line of the subject', async () => {
+    const server = makeServer({
+      ...FAKE_LINAGORA_CAPABILITIES,
+      [AIBOT_CAPABILITY]: {}
     })
-    expect(server.emails.find(email => email.id === 'b')?.keywords).toEqual({
-      $seen: true,
-      work: true
-    })
+    server.settings[AI_LABEL_CATEGORIZATION_KEY] = 'true'
+    for (const email of server.emails) {
+      if (email.id === 'c') {
+        email.keywords = { ...email.keywords, [NEEDS_ACTION]: true }
+      }
+    }
+    await renderConversation(server)
+
+    const dan = await screen.findByRole('region', { name: /Dan/ })
+    const tag = await within(dan).findByTestId('action-required-tag')
+    expect(screen.getAllByTestId('action-required-tag')).toEqual([tag])
+    expect(screen.getByTestId('conversation-header')).not.toContainElement(tag)
   })
 
   it('leaves once none of its messages is left in the folder', async () => {
@@ -803,14 +1176,40 @@ describe('ConversationView, an expanded message', () => {
         { 'mailbox-trash': true }
       )
     })
-    // Still in the conversation, with its new folder
-    expect(toggle(/Dan/)).toBeVisible()
+    // In Trash, it leaves the conversation, which stays open
+    await waitFor(() => {
+      expect(screen.getAllByTestId('conversation-message-toggle')).toHaveLength(
+        2
+      )
+    })
     expect(onBack).not.toHaveBeenCalled()
 
     await trash(/Carol/)
     await trash(/Bob Dupont/)
     await waitFor(() => {
       expect(onBack).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('keeps the other messages when the result it was opened from goes to Trash', async () => {
+    const server = makeServer()
+    await renderConversation(server)
+
+    await userEvent.click(
+      await within(messageActions(/Dan/)).findByRole('button', {
+        name: 'Move to trash'
+      })
+    )
+
+    await waitFor(() => {
+      expect(
+        screen
+          .getAllByTestId('conversation-message-toggle')
+          .map(element => element.textContent)
+      ).toEqual([
+        expect.stringMatching(/Bob Dupont/),
+        expect.stringMatching(/Carol/)
+      ])
     })
   })
 
@@ -823,6 +1222,138 @@ describe('ConversationView, an expanded message', () => {
     expect(toggle(/Dan/)).toBeVisible()
     expect(screen.getAllByTestId('conversation-message-toggle')).toHaveLength(1)
     expect(screen.queryByTestId('email-not-found')).toBe(null)
+  })
+
+  describe('a message the server cannot give (tf#3487, #654)', () => {
+    it('says that its content could not be loaded, rather than an empty message, and loads it on Retry', async () => {
+      const server = makeServer()
+      let isFailing = true
+      // The email of the message, not the list of the conversation
+      server.handlers.set('Email/get', args =>
+        isFailing &&
+        args.fetchHTMLBodyValues === true &&
+        Array.isArray(args.ids) &&
+        args.ids.includes('c')
+          ? { error: 'serverFail' }
+          : undefined
+      )
+      await renderConversation(server, { emailId: 'c' })
+
+      const message = messageOf(/Dan/)
+      const alert = await within(message).findByTestId('email-body-error')
+      expect(alert).toHaveAttribute('role', 'alert')
+      expect(alert).toHaveTextContent(
+        'The content of this message could not be loaded.'
+      )
+      expect(within(message).queryByTestId('email-view-body')).toBe(null)
+      isFailing = false
+      await userEvent.click(
+        within(alert).getByRole('button', { name: 'Retry' })
+      )
+
+      expect(
+        await within(message).findByTestId('email-view-body')
+      ).toBeVisible()
+      expect(screen.queryByTestId('email-body-error')).toBe(null)
+      // The banner holding the focus went: the header of the message takes
+      // it, never the page body (#666)
+      await waitFor(() => {
+        expect(toggle(/Dan/)).toHaveFocus()
+      })
+    })
+
+    it('keeps the banner and the focus on Retry while the message still cannot be given (#666)', async () => {
+      const server = makeServer()
+      server.handlers.set('Email/get', args =>
+        args.fetchHTMLBodyValues === true &&
+        Array.isArray(args.ids) &&
+        args.ids.includes('c')
+          ? { error: 'serverFail' }
+          : undefined
+      )
+      await renderConversation(server, { emailId: 'c' })
+      const message = messageOf(/Dan/)
+      const alert = await within(message).findByTestId('email-body-error')
+      const calls = server.callsOf('Email/get').length
+      const release = server.holdRequests('Email/get')
+
+      await userEvent.click(
+        within(alert).getByRole('button', { name: 'Retry' })
+      )
+
+      // While the server answers: the banner stays, not a placeholder
+      await waitFor(() => {
+        expect(server.callsOf('Email/get').length).toBeGreaterThan(calls)
+      })
+      expect(within(message).getByTestId('email-body-error')).toBe(alert)
+      expect(within(alert).getByRole('button', { name: 'Retry' })).toHaveFocus()
+      release()
+      await new Promise(resolve => setTimeout(resolve, 10))
+      // It failed again: still the same banner, the focus still on Retry
+      expect(within(message).getByTestId('email-body-error')).toBe(alert)
+      expect(within(alert).getByRole('button', { name: 'Retry' })).toHaveFocus()
+    })
+
+    it('gives the focus to the header of the message once its retried body shows (#666)', async () => {
+      const server = makeServer()
+      const email = server.emails.find(candidate => candidate.id === 'c')
+      if (email === undefined) throw new Error('no email c')
+      const { bodyValues } = email
+      email.bodyValues = {}
+      await renderConversation(server, { emailId: 'c' })
+      const message = messageOf(/Dan/)
+      const alert = await within(message).findByTestId('email-body-error')
+      email.bodyValues = bodyValues
+
+      within(alert).getByRole('button', { name: 'Retry' }).focus()
+      await userEvent.keyboard('{Enter}')
+
+      expect(
+        await within(message).findByTestId('email-view-body')
+      ).toBeVisible()
+      await waitFor(() => {
+        expect(toggle(/Dan/)).toHaveFocus()
+      })
+    })
+
+    it('says so when its body comes without value', async () => {
+      const server = makeServer()
+      const email = server.emails.find(candidate => candidate.id === 'c')
+      if (email === undefined) throw new Error('no email c')
+      email.bodyValues = {}
+      await renderConversation(server, { emailId: 'c' })
+
+      const message = messageOf(/Dan/)
+      expect(
+        await within(message).findByTestId('email-body-error')
+      ).toHaveTextContent('The content of this message could not be loaded.')
+      expect(within(message).queryByTestId('email-view-body')).toBe(null)
+      // The other messages show their body
+      expect(screen.getAllByTestId('email-body-error')).toHaveLength(1)
+    })
+  })
+
+  it('names the page and keeps the way back when the conversation fails to load', async () => {
+    const server = makeServer()
+    server.methodErrors.set('Email/get', 'serverFail')
+    const onBack = jest.fn()
+    renderWithProviders(
+      <ConversationView threadId={THREAD} emailId="c" onBack={onBack} />,
+      { withJmapSession: true, jmapServer: server }
+    )
+
+    const error = await screen.findByTestId('email-view-error')
+    expect(
+      within(error).getByRole('heading', {
+        level: 1,
+        name: 'Error! An error occurred. Please try again later.'
+      })
+    ).toBeInTheDocument()
+    expect(document.title).toBe('Error - Twake Mail')
+    expect(within(error).getByRole('button', { name: 'Retry' })).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+
+    expect(onBack).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the way back when the conversation no longer exists', async () => {
@@ -838,6 +1369,15 @@ describe('ConversationView, an expanded message', () => {
     )
 
     await screen.findByTestId('email-not-found')
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'This conversation no longer exists'
+      })
+    ).toBeInTheDocument()
+    expect(document.title).toBe(
+      'This conversation no longer exists - Twake Mail'
+    )
     await userEvent.click(screen.getByRole('button', { name: 'Back' }))
 
     expect(onBack).toHaveBeenCalledTimes(1)
@@ -886,7 +1426,9 @@ describe('ConversationView, an expanded message', () => {
         name: 'Draft actions'
       })
       expect(
-        screen.queryByRole('group', { name: /^Actions on the message from Me/ })
+        screen.queryByRole('group', {
+          name: /^Actions on the message from Me/
+        })
       ).toBe(null)
 
       await userEvent.click(
@@ -902,6 +1444,69 @@ describe('ConversationView, an expanded message', () => {
         await within(composer).findByRole('textbox', { name: 'Message body' })
       ).toHaveTextContent('Not sent yet')
     })
+
+    it.each([
+      ['from a folder', 'mailbox-inbox'],
+      ['from a search', undefined]
+    ])(
+      'stays in Drafts, as the reply sent stays in Sent, when the conversation is archived %s',
+      async (_from, mailboxId) => {
+        const server = makeServerWithDraft()
+        server.mailboxes.push(
+          makeMailbox({
+            id: 'mailbox-archive',
+            name: 'Archive',
+            role: 'archive'
+          })
+        )
+        server.addEmail(
+          makeEmailWithBody(
+            {
+              id: 'reply',
+              threadId: THREAD,
+              subject: 'Re: Project kick-off',
+              receivedAt: '2026-10-04T09:00:00Z',
+              mailboxIds: { 'mailbox-sent': true },
+              keywords: { $seen: true },
+              from: [{ name: null, email: FAKE_USERNAME }],
+              to: [{ name: 'Bob Dupont', email: 'bob@example.com' }]
+            },
+            { text: 'My reply' }
+          )
+        )
+        renderWithProviders(
+          <ComposerProvider>
+            <ConversationView
+              threadId={THREAD}
+              emailId="c"
+              mailboxId={mailboxId}
+              onBack={jest.fn()}
+            />
+          </ComposerProvider>,
+          { withJmapSession: true, jmapServer: server }
+        )
+        await screen.findByRole('list', {
+          name: 'Messages of the conversation'
+        })
+
+        await userEvent.click(
+          within(await openConversationMenu()).getByRole('menuitem', {
+            name: 'Archive'
+          })
+        )
+
+        await waitFor(() => {
+          expect(
+            server.emails.find(email => email.id === 'c')?.mailboxIds
+          ).toEqual({ 'mailbox-archive': true })
+        })
+        const mailboxesOf = (id: string): Record<string, true> | undefined =>
+          server.emails.find(email => email.id === id)?.mailboxIds
+        expect(mailboxesOf('b')).toEqual({ 'mailbox-archive': true })
+        expect(mailboxesOf('reply')).toEqual({ 'mailbox-sent': true })
+        expect(mailboxesOf('draft')).toEqual({ 'mailbox-drafts': true })
+      }
+    )
 
     it('is deleted forever once confirmed', async () => {
       const server = makeServerWithDraft()
@@ -925,5 +1530,67 @@ describe('ConversationView, an expanded message', () => {
         expect(server.emails.some(email => email.id === 'draft')).toBe(false)
       })
     })
+  })
+})
+
+describe('ConversationView, a conversation of one message', () => {
+  async function renderSolo(): Promise<void> {
+    const server = makeFakeJmapServer({
+      emails: [
+        makeEmailWithBody(
+          {
+            id: 'solo',
+            threadId: THREAD,
+            subject: 'Lunch on Friday',
+            from: [{ name: 'Alice Martin', email: 'alice@example.com' }],
+            keywords: { $seen: true }
+          },
+          { text: 'Are you free on Friday?' }
+        )
+      ]
+    })
+    renderWithProviders(
+      <ConversationView threadId={THREAD} emailId="solo" onBack={jest.fn()} />,
+      { withJmapSession: true, jmapServer: server }
+    )
+    await screen.findByRole('list', { name: 'Messages of the conversation' })
+    // Loaded: its actions no longer change under the pointer
+    await screen.findByTestId('email-view-body')
+  }
+
+  it('keeps its message expanded when its header is clicked, the header saying it cannot collapse', async () => {
+    await renderSolo()
+
+    expect(toggle(/Alice Martin/)).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle(/Alice Martin/)).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(toggle(/Alice Martin/))
+
+    expect(toggle(/Alice Martin/)).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('keeps its message expanded once marked unread, from the message or the conversation', async () => {
+    await renderSolo()
+
+    await userEvent.click(
+      within(messageActions(/Alice Martin/)).getByRole('button', {
+        name: 'More'
+      })
+    )
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Mark as unread' })
+    )
+    expect(toggle(/Alice Martin/)).toHaveAttribute('aria-expanded', 'true')
+
+    await userEvent.click(
+      within(await openConversationMenu()).getByRole('menuitem', {
+        name: 'Mark as read'
+      })
+    )
+    await userEvent.click(
+      within(await openConversationMenu()).getByRole('menuitem', {
+        name: 'Mark as unread'
+      })
+    )
+    expect(toggle(/Alice Martin/)).toHaveAttribute('aria-expanded', 'true')
   })
 })

@@ -386,19 +386,21 @@ test.describe('THR thread detail', () => {
       .toBe(true)
     await expect(mailbox.emailRow(subject)).not.toHaveAttribute('data-unread')
 
-    // The menu of the row archives them all (tmail-flutter ADR 0068)
+    // The menu of the row archives the messages of the Inbox (tmail-flutter
+    // ADR 0068); the copy in Sent stays there (#627)
     const menu = await mailbox.openEmailMenu(subject, { rightClick: true })
     await expectNoA11yViolations(page)
     await menu.getByTestId('email-action-archive').click()
     await expect(mailbox.emailRow(subject)).toBeHidden()
     const archive = await jmap.findMailboxByRole('archive')
+    const sent = await jmap.findMailboxByRole('sent')
     await expect
       .poll(async () =>
-        (await threadEmails()).every(
-          email => Object.keys(email.mailboxIds).join() === archive.id
-        )
+        (await threadEmails())
+          .map(email => Object.keys(email.mailboxIds).join())
+          .sort()
       )
-      .toBe(true)
+      .toEqual([archive.id, archive.id, sent.id].sort())
   })
 
   test('THR-06 an email sent to oneself counts once; the menu of a conversation answers its newest email', async ({
@@ -510,8 +512,8 @@ test.describe('THR thread detail', () => {
         .toBe(undefined)
       expect((await jmap.getEmail(original.id)).keywords.$seen).toBe(true)
 
-      // Moved to the Trash, the first message stays in the conversation,
-      // the conversation stays open: the reply is still in the Inbox
+      // Moved to the Trash, the first message leaves the conversation, which
+      // stays open: the reply is still in the Inbox
       await conversation.toggle(first).click()
       await (
         await conversation.openMore(first)
@@ -524,7 +526,7 @@ test.describe('THR thread detail', () => {
           Object.keys((await jmap.getEmail(original.id)).mailboxIds)
         )
         .toEqual([trash.id])
-      await expect(conversation.messages).toHaveCount(2)
+      await expect(conversation.messages).toHaveCount(1)
       await expect(conversation.subject).toBeVisible()
     }
   )
@@ -692,4 +694,48 @@ test.describe('THR thread detail', () => {
         .toBe(2)
     }
   )
+
+  test('THR-22 the reply button of a collapsed message is the size of the one of an expanded message (issue #1171)', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    const original = await importOriginal(jmap)
+    await addReply(jmap, original, {
+      from: 'emma@example.com',
+      to: user.email,
+      text: 'second message, unread',
+      mailbox: 'inbox',
+      seen: false,
+      receivedAt: '2024-12-18T10:00:00Z'
+    })
+
+    const mailbox = await new LoginPage(page).loginAs(user)
+    await mailbox.emailRow(`Re: ${SUBJECT}`).click()
+    const conversation = await new ConversationPage(page).expectLoaded(
+      `Re: ${SUBJECT}`
+    )
+    const [collapsed, expanded] = [
+      conversation.messages.nth(0),
+      conversation.messages.nth(1)
+    ]
+    await expect(conversation.toggle(collapsed)).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    )
+    await expect(expanded.getByTestId('email-view-actions')).toBeVisible()
+
+    const sizeOf = async (
+      message: typeof collapsed
+    ): Promise<{ button: string; icon: string }> => {
+      const button = message.getByTestId('email-view-action-reply')
+      const box = await button.boundingBox()
+      const icon = await button.locator('svg').boundingBox()
+      return {
+        button: `${box?.width} x ${box?.height}`,
+        icon: `${icon?.width} x ${icon?.height}`
+      }
+    }
+    expect(await sizeOf(collapsed)).toEqual(await sizeOf(expanded))
+  })
 })

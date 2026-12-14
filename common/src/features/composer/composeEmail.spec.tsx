@@ -6,7 +6,7 @@ import {
   type EmailCreate,
   type FetchFunction,
   type JmapClient
-} from 'jmap-client-ts'
+} from '@linagora/jmap-client-ts'
 import { METHOD_CAPABILITIES } from '@common/jmap/methodCapabilities'
 
 import {
@@ -22,8 +22,10 @@ import {
 import {
   buildEmail,
   ensureTemplatesMailbox,
+  IDENTITY_HEADER,
   identityReplyTo,
   isRequestTooLarge,
+  mailUserAgent,
   readFailure,
   saveDraft,
   sendEmail,
@@ -278,6 +280,44 @@ describe('sendEmail', () => {
     expect(result.ok).toBe(true)
     expect(subjectsOf(server)).toEqual([])
   })
+
+  it('moves the sent message from Drafts to Sent', async () => {
+    const server = makeFakeJmapServer()
+    const client = makeClient(server)
+
+    const result = await sendEmail(
+      client,
+      FAKE_ACCOUNT_ID,
+      'identity-alice',
+      draft('Sent'),
+      MAILBOX_IDS,
+      []
+    )
+
+    expect(result.ok).toBe(true)
+    const sent = server.emails.find(email => email.subject === 'Sent')
+    expect(sent?.mailboxIds).toEqual({ [MAILBOX_IDS.sent]: true })
+    expect(sent?.keywords).toEqual({ $seen: true })
+  })
+
+  it('leaves the sent message in Drafts when there is no Sent folder', async () => {
+    const server = makeFakeJmapServer()
+    const client = makeClient(server)
+
+    const result = await sendEmail(
+      client,
+      FAKE_ACCOUNT_ID,
+      'identity-alice',
+      draft('No Sent folder'),
+      { drafts: MAILBOX_IDS.drafts, sent: null },
+      []
+    )
+
+    expect(result.ok).toBe(true)
+    const sent = server.emails.find(email => email.subject === 'No Sent folder')
+    expect(sent?.mailboxIds).toEqual({ [MAILBOX_IDS.drafts]: true })
+    expect(sent?.keywords).toEqual({ $seen: true })
+  })
 })
 
 describe('readFailure', () => {
@@ -304,6 +344,16 @@ describe('readFailure', () => {
       reason: 'invalidRecipients',
       invalidRecipients: [address]
     })
+  })
+
+  it('reads a sending blocked until the domain is activated', () => {
+    expect(
+      readFailure({
+        type: 'forbiddenToSend',
+        description:
+          'Domain activation is pending: mail DNS configuration is not validated'
+      })
+    ).toEqual({ reason: 'forbiddenToSend', invalidRecipients: [] })
   })
 
   it('keeps an invalidArguments that names no address generic', () => {
@@ -348,17 +398,50 @@ describe('buildEmail', () => {
 
     expect(email).toMatchObject({
       'header:Disposition-Notification-To:asText': 'alice@example.com',
-      'header:Return-Path:asText': 'alice@example.com',
       'header:X-Priority:asText': '1',
       'header:Importance:asText': 'high',
       'header:Priority:asText': 'urgent'
     })
+    // The delivering server writes Return-Path
+    expect(
+      Object.keys(email).filter(key => key.startsWith('header:Return-Path'))
+    ).toEqual([])
     const plain = await build(
       { ...message, readReceiptTo: null, isImportant: false },
       'send'
     )
     expect(Object.keys(plain).filter(key => key.startsWith('header:'))).toEqual(
-      ['header:X-JMAP-Identity:asText']
+      []
+    )
+  })
+
+  it('keeps the identity in the drafts and templates, not in the message sent', async () => {
+    expect((await build(message, 'draft'))[IDENTITY_HEADER]).toBe(
+      'identity-alice'
+    )
+    expect((await build(message, 'template'))[IDENTITY_HEADER]).toBe(
+      'identity-alice'
+    )
+    expect(IDENTITY_HEADER in (await build(message, 'send'))).toBe(false)
+  })
+
+  it('names the user in Sender in the drafts and the message sent, never in templates', async () => {
+    const team = {
+      ...message,
+      from: { name: 'Support', email: 'support@example.com' },
+      sender: { name: 'Alice', email: 'alice@example.com' }
+    }
+
+    expect((await build(team, 'send')).sender).toEqual([
+      { name: 'Alice', email: 'alice@example.com' }
+    ])
+    expect((await build(team, 'draft')).sender).toEqual([
+      { name: 'Alice', email: 'alice@example.com' }
+    ])
+    expect('sender' in (await build(team, 'template'))).toBe(false)
+    // Sent anonymously: only the team mailbox shows
+    expect('sender' in (await build({ ...team, sender: null }, 'send'))).toBe(
+      false
     )
   })
 
@@ -372,9 +455,95 @@ describe('buildEmail', () => {
       (await build({ ...message, replyTo: typed }, 'send')).replyTo
     ).toEqual(typed)
   })
+
+  it('sends the charset of a text file with its part, none for other files', async () => {
+    const email = await build(
+      {
+        ...message,
+        attachments: [
+          {
+            blobId: 'blob-notes',
+            type: 'text/plain',
+            name: 'notes.txt',
+            size: 5,
+            charset: 'ISO-8859-1'
+          },
+          {
+            blobId: 'blob-report',
+            type: 'application/pdf',
+            name: 'report.pdf',
+            size: 6,
+            charset: null
+          }
+        ]
+      },
+      'send'
+    )
+
+    expect(email.attachments).toEqual([
+      {
+        blobId: 'blob-notes',
+        type: 'text/plain',
+        name: 'notes.txt',
+        disposition: 'attachment',
+        charset: 'ISO-8859-1'
+      },
+      {
+        blobId: 'blob-report',
+        type: 'application/pdf',
+        name: 'report.pdf',
+        disposition: 'attachment'
+      }
+    ])
+  })
+
+  it('names the client and the language of the UI on every email created', async () => {
+    const described = {
+      ...message,
+      userAgent: 'Twake-Mail/1.2.3 Mozilla/5.0',
+      language: 'fr'
+    }
+    const purposes: BuildPurpose[] = ['draft', 'template', 'send']
+    for (const purpose of purposes) {
+      const email = await build(described, purpose)
+      expect(email).toMatchObject({
+        'header:User-Agent:asText': 'Twake-Mail/1.2.3 Mozilla/5.0',
+        'header:Accept-Language:asText': 'fr',
+        htmlBody: [{ 'header:Content-Language:asText': 'fr' }],
+        textBody: [{ 'header:Content-Language:asText': 'fr' }]
+      })
+      // RFC 8621: no Content-* header on the Email object, James refuses it
+      expect(email).not.toHaveProperty(['header:Content-Language:asText'])
+    }
+  })
+})
+
+describe('mailUserAgent', () => {
+  it('names Twake Mail and its version, then the browser', () => {
+    expect(mailUserAgent('1.2.3', 'Mozilla/5.0 (X11; Linux x86_64)')).toBe(
+      'Twake-Mail/1.2.3 Mozilla/5.0 (X11; Linux x86_64)'
+    )
+  })
+
+  it('keeps the header on one line, and a version when none is known', () => {
+    expect(mailUserAgent('', 'Mozilla/5.0\r\n  Gecko ')).toBe(
+      'Twake-Mail/dev Mozilla/5.0 Gecko'
+    )
+    expect(mailUserAgent('1.2.3', '')).toBe('Twake-Mail/1.2.3')
+  })
 })
 
 describe('identityReplyTo', () => {
+  it('answers to the bare address of an identity named after it', () => {
+    expect(
+      identityReplyTo({
+        name: 'alice@example.com',
+        email: 'alice@example.com',
+        replyTo: null
+      })
+    ).toEqual([{ name: null, email: 'alice@example.com' }])
+  })
+
   it('names the Reply-To of the identity after it, else answers to the identity', () => {
     const identity = {
       name: 'Support',

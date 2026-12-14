@@ -1,10 +1,17 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route } from 'react-router'
 
 import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
 import type { AuthService } from '@common/features/auth/types'
-import { makeFakeJmapServer } from '@common/testing/fakeJmapServer'
+import {
+  makeFakeJmapServer,
+  makeIdentity
+} from '@common/testing/fakeJmapServer'
+import {
+  FAKE_LINAGORA_CAPABILITIES,
+  installFakeLabels
+} from '@common/testing/fakeLinagora'
 import { makeFakeBasicAuthService } from '@common/testing/makeFakeAuthService'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
 
@@ -43,7 +50,32 @@ describe('AppLayout', () => {
     ).toBeVisible()
   })
 
-  it('puts the logotype, the search and the account menu in the platform bar, as tmail-flutter', async () => {
+  it('gives the place of the folders and the labels to the folder search, until back', async () => {
+    const server = makeFakeJmapServer({
+      capabilities: FAKE_LINAGORA_CAPABILITIES
+    })
+    installFakeLabels(server, [
+      { id: 'work', displayName: 'Work', keyword: 'work', color: null }
+    ])
+    renderWithProviders(<AppLayout />, {
+      path: '/',
+      jmapServer: server,
+      withJmapSession: true,
+      childRoutes: <Route index element={<p>Routed content</p>} />
+    })
+    expect(await screen.findByTestId('labels-section')).toBeVisible()
+
+    await userEvent.click(screen.getByTestId('mailbox-search-button'))
+    expect(
+      screen.getByRole('search', { name: 'Search for folders' })
+    ).toBeVisible()
+    expect(screen.queryByTestId('labels-section')).toBe(null)
+
+    await userEvent.click(screen.getByTestId('mailbox-search-back-button'))
+    expect(screen.getByTestId('labels-section')).toBeVisible()
+  })
+
+  it('puts the logotype and the account menu in the platform bar, and the search in the page', async () => {
     mockViewport({ width: 1440 })
     renderLayout()
 
@@ -51,7 +83,8 @@ describe('AppLayout', () => {
     const bar = screen.getByTestId('twake-bar')
 
     expect(screen.queryByTestId('top-bar')).toBe(null)
-    expect(bar).toContainElement(row)
+    expect(bar).not.toContainElement(row)
+    expect(screen.getByRole('main')).toContainElement(row)
     expect(within(row).getByTestId('search-input')).toBeVisible()
     expect(within(bar).getByRole('img', { name: 'Twake Mail' })).toBeVisible()
     // As tmail-flutter: the settings behind the initial of the user
@@ -59,6 +92,51 @@ describe('AppLayout', () => {
     expect(
       screen.getByRole('menuitem', { name: 'Manage account' })
     ).toBeVisible()
+  })
+
+  describe('account menu', () => {
+    function renderWithIdentities(
+      identities: ReturnType<typeof makeIdentity>[]
+    ): ReturnType<typeof renderWithProviders> {
+      return renderWithProviders(<AppLayout />, {
+        path: '/',
+        withJmapSession: true,
+        jmapServer: makeFakeJmapServer({ identities }),
+        childRoutes: <Route index element={<p>Routed content</p>} />
+      })
+    }
+
+    it('shows the name of the identity of the own address above it', async () => {
+      renderWithIdentities([
+        makeIdentity({
+          id: 'support',
+          name: 'Support',
+          email: 'support@example.com'
+        }),
+        makeIdentity({ id: 'own', name: 'Zoé Martin' })
+      ])
+
+      const button = await screen.findByTestId('account-menu-button')
+      await waitFor(() => {
+        expect(button).toHaveTextContent('Z')
+      })
+      await userEvent.click(button)
+
+      expect(screen.getByText('Zoé Martin')).toBeVisible()
+      expect(screen.getByText('alice@example.com')).toBeVisible()
+      expect(screen.queryByText('Support')).toBe(null)
+    })
+
+    it('shows the address alone when the own identity has no name', async () => {
+      renderWithIdentities([makeIdentity({ id: 'own', name: '' })])
+
+      const button = await screen.findByTestId('account-menu-button')
+      await userEvent.click(button)
+
+      expect(button).toHaveTextContent('A')
+      expect(screen.getByText('alice@example.com')).toBeVisible()
+      expect(screen.queryByText('Alice Martin')).toBe(null)
+    })
   })
 
   it('keeps the search in the top bar below the desktop size', async () => {
@@ -237,6 +315,22 @@ describe('AppLayout on a phone', () => {
     )
   })
 
+  it('folds the floating button while the user scrolls the main content, not the page', async () => {
+    renderPhoneLayout()
+    const content = await screen.findByText('Folder content')
+    const label = within(screen.getByTestId('compose-email-button')).getByText(
+      'Compose'
+    ).parentElement
+
+    fireEvent.wheel(document)
+    fireEvent.scroll(document)
+    expect(label).toHaveStyle({ gridTemplateColumns: '1fr' })
+
+    fireEvent.wheel(content)
+    fireEvent.scroll(content)
+    expect(label).toHaveStyle({ gridTemplateColumns: '0fr' })
+  })
+
   it('shows the search under the bar, as tmail-flutter, focused with the / key', async () => {
     renderPhoneLayout()
 
@@ -276,5 +370,56 @@ describe('AppLayout on a phone', () => {
       expect(screen.queryByRole('dialog')).toBe(null)
     })
     expect(screen.getByTestId('top-bar-folder-name')).toHaveTextContent('Sent')
+  })
+
+  it.each(['/starred', '/starred/email/email-1'])(
+    'names the starred emails in the top bar at %s',
+    async route => {
+      renderWithProviders(<AppLayout />, {
+        route,
+        path: '*',
+        withJmapSession: true,
+        childRoutes: <Route path="starred/*" element={<p>Starred content</p>} />
+      })
+
+      expect(
+        await screen.findByTestId('top-bar-folder-name')
+      ).toHaveTextContent('Starred')
+    }
+  )
+
+  it('shows the labels again in a drawer closed during the folder search', async () => {
+    const server = makeFakeJmapServer({
+      capabilities: FAKE_LINAGORA_CAPABILITIES
+    })
+    installFakeLabels(server, [
+      { id: 'work', displayName: 'Work', keyword: 'work', color: null }
+    ])
+    renderWithProviders(<AppLayout />, {
+      route: '/mailbox/mailbox-inbox',
+      path: '*',
+      jmapServer: server,
+      withJmapSession: true,
+      childRoutes: (
+        <Route path="mailbox/:mailboxId" element={<p>Folder content</p>} />
+      )
+    })
+    const menuButton = await screen.findByRole('button', {
+      name: 'Show folders'
+    })
+    await userEvent.click(menuButton)
+    await screen.findByTestId('labels-section')
+    await userEvent.click(screen.getByTestId('mailbox-search-button'))
+    await userEvent.type(screen.getByTestId('mailbox-search-input'), 'Sent')
+    await userEvent.click(
+      within(screen.getByTestId('mailbox-search-results')).getByText('Sent')
+    )
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBe(null)
+    })
+
+    await userEvent.click(menuButton)
+
+    expect(await screen.findByTestId('labels-section')).toBeVisible()
   })
 })

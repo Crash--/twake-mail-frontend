@@ -1,6 +1,12 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  type RenderResult
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createClient } from 'jmap-client-ts'
+import { createClient } from '@linagora/jmap-client-ts'
 
 import { sentryLifecycle } from '@common/app/sentry'
 import { AppProviders } from '@common/app/AppProviders'
@@ -18,8 +24,10 @@ import { listEmailsOneByOne } from '@common/testing/emailsOneByOne'
 import {
   FAKE_SESSION_URL,
   makeDefaultMailboxes,
+  makeEmail,
   makeFakeJmapServer,
   makeTeamMailboxes,
+  type FakeEmail,
   type FakeJmapServer
 } from '@common/testing/fakeJmapServer'
 import {
@@ -32,26 +40,31 @@ import { TeamMailboxEmbedApp } from './TeamMailboxEmbedApp'
 const BASE = '/embed/team-mailboxes/team'
 const ANONYMOUS = { status: 'anonymous' } as const
 
-function makeServer(): FakeJmapServer {
+function makeServer(emails: FakeEmail[] = []): FakeJmapServer {
   return makeFakeJmapServer({
     mailboxes: [
       ...makeDefaultMailboxes(),
       ...makeTeamMailboxes({ id: 'team', address: 'team@example.com' }),
       ...makeTeamMailboxes({ id: 'sales', address: 'sales@example.com' })
-    ]
+    ],
+    emails
   })
 }
+
+const TEAM_EMAIL = makeEmail({ id: 'e1', mailboxIds: { 'team-inbox': true } })
 
 function makeSpaceBridge(): SpaceBridge & {
   syncHistory: jest.Mock<() => void, [SpaceNavigation]>
   notifyLoginRequired: jest.Mock
   reportBadges: jest.Mock
+  watchScroll: jest.Mock<() => void, [Element]>
 } {
   return {
     syncHistory: jest.fn((_apply: SpaceNavigation) => () => undefined),
     notifyLoginRequired: jest.fn(),
     reportBadges: jest.fn(),
-    notify: jest.fn()
+    notify: jest.fn(),
+    watchScroll: jest.fn((_scroller: Element) => () => undefined)
   }
 }
 
@@ -71,7 +84,7 @@ function renderEmbed(
     callbackUrl,
     spaceBridge = null
   }: RenderEmbedOptions = {}
-): void {
+): RenderResult {
   window.history.replaceState(null, '', callbackUrl ?? path)
   const target = parseTeamMailboxEmbedPath(path)
   if (target === null) throw new Error(`Not a path of the facade: ${path}`)
@@ -81,7 +94,7 @@ function renderEmbed(
     queries: { ...queryClient.getDefaultOptions().queries, retry: false }
   })
 
-  render(
+  return render(
     <AppProviders lang="en" queryClient={queryClient}>
       <AuthProvider service={authService}>
         <JmapClientProvider
@@ -130,11 +143,15 @@ describe('TeamMailboxEmbedApp', () => {
 
   it('comes back to the facade after the SSO', () => {
     const authService = makeFakeOidcAuthService(ANONYMOUS)
+    const leftFrom: string[] = []
+    // twake-oidc comes back to the address the login leaves from
+    authService.startLogin = jest.fn(() => {
+      leftFrom.push(`${window.location.pathname}${window.location.search}`)
+      return Promise.resolve({ ok: true as const })
+    })
     renderEmbed(`${BASE}/mailbox/team-sent?page=2`, { authService })
 
-    expect(authService.startLogin).toHaveBeenCalledWith(
-      `${BASE}/mailbox/team-sent?page=2`
-    )
+    expect(leftFrom).toEqual([`${BASE}/mailbox/team-sent?page=2`])
   })
 
   it('shows the rows of a list, not a spinner, while the user signs in', async () => {
@@ -199,6 +216,47 @@ describe('TeamMailboxEmbedApp', () => {
     })
   })
 
+  it('tells TwakeSpace how far its email list scrolled, until the list goes', async () => {
+    const stopWatching = jest.fn()
+    const spaceBridge = makeSpaceBridge()
+    spaceBridge.watchScroll.mockReturnValue(stopWatching)
+    const { unmount } = renderEmbed(`${BASE}/mailbox/team-inbox`, {
+      jmapServer: makeServer([TEAM_EMAIL]),
+      spaceBridge
+    })
+
+    await waitFor(() => {
+      expect(
+        spaceBridge.watchScroll.mock.calls.some(
+          ([scroller]) =>
+            scroller.getAttribute('data-virtuoso-scroller') === 'true'
+        )
+      ).toBe(true)
+    })
+    expect(stopWatching).not.toHaveBeenCalled()
+
+    unmount()
+
+    expect(stopWatching).toHaveBeenCalled()
+  })
+
+  it('tells TwakeSpace how far an open email scrolled', async () => {
+    const spaceBridge = makeSpaceBridge()
+    renderEmbed(`${BASE}/mailbox/team-inbox/email/e1`, {
+      jmapServer: makeServer([TEAM_EMAIL]),
+      spaceBridge
+    })
+
+    const view = await screen.findByTestId(/^(email|conversation)-view$/)
+    await waitFor(() => {
+      expect(
+        spaceBridge.watchScroll.mock.calls.some(([scroller]) =>
+          view.contains(scroller)
+        )
+      ).toBe(true)
+    })
+  })
+
   it('shows the mailbox TwakeSpace loads in the same document, its badges kept', async () => {
     const spaceBridge = makeSpaceBridge()
     renderEmbed(`${BASE}/mailbox/team-inbox`, { spaceBridge })
@@ -249,6 +307,11 @@ describe('TeamMailboxEmbedApp', () => {
     const expired = await screen.findByTestId('team-mailbox-session-expired')
     // On the pane of the facade, not on the background of the page
     expect(expired.closest('.u-pt-1')).not.toBe(null)
+    // The pane is the main landmark: the error has none of its own
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.getByRole('main')).toContainElement(
+      screen.getByRole('heading', { level: 1 })
+    )
     expect(spaceBridge.notifyLoginRequired).toHaveBeenCalledTimes(1)
     expect(window.location.pathname).toBe(`${BASE}/mailbox/team-sent`)
     // No silent login again until asked: it would fail the same way
@@ -258,8 +321,7 @@ describe('TeamMailboxEmbedApp', () => {
       screen.getByTestId('team-mailbox-session-expired-action')
     )
 
-    expect(authService.startLogin).toHaveBeenCalledWith(
-      `${BASE}/mailbox/team-sent`
-    )
+    expect(authService.startLogin).toHaveBeenCalledTimes(1)
+    expect(window.location.pathname).toBe(`${BASE}/mailbox/team-sent`)
   })
 })

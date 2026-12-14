@@ -1,13 +1,17 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { Rule } from 'jmap-client-ts/linagora'
+import type { Rule } from '@linagora/jmap-client-ts/linagora'
 
+import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
+import { MailboxPickerProvider } from '@common/features/mailbox/MailboxPickerProvider'
 import {
   SETTINGS_SECTIONS,
   type SettingsSection
 } from '@common/features/settings/sections'
 import {
+  makeDefaultMailboxes,
   makeFakeJmapServer,
+  makeMailbox,
   type FakeJmapServer
 } from '@common/testing/fakeJmapServer'
 import {
@@ -39,12 +43,41 @@ const NEWSLETTERS: Rule = {
   }
 }
 
+const LISTS: Rule = {
+  name: 'Lists',
+  conditionGroup: {
+    conditionCombiner: 'AND',
+    conditions: [
+      {
+        field: 'header:List-Id',
+        comparator: 'contains',
+        value: 'team.example.com'
+      }
+    ]
+  },
+  action: {
+    appendIn: { mailboxIds: [] },
+    markAsSeen: true,
+    markAsImportant: false,
+    reject: false,
+    withKeywords: []
+  }
+}
+
+function ruleNames(): string[] {
+  return screen.getAllByTestId('email-rule-name').map(name => name.textContent)
+}
+
 function setup(
   rules: Rule[] = [],
   state: unknown = null
 ): { server: FakeJmapServer; filter: ReturnType<typeof installFakeFilter> } {
   const server = makeFakeJmapServer({
-    capabilities: FAKE_LINAGORA_CAPABILITIES
+    capabilities: FAKE_LINAGORA_CAPABILITIES,
+    mailboxes: [
+      ...makeDefaultMailboxes(),
+      makeMailbox({ id: 'mailbox-archive', name: 'Archive', role: 'archive' })
+    ]
   })
   const filter = installFakeFilter(server, rules)
   renderWithProviders(<EmailRulesSettings section={rulesSection()} />, {
@@ -56,25 +89,41 @@ function setup(
 }
 
 describe('EmailRulesSettings', () => {
+  afterEach(resetViewport)
+
   it('invites to create a first rule', async () => {
     setup()
 
     const empty = await screen.findByTestId('email-rules-empty')
     expect(empty).toHaveTextContent('No Rules Configured')
+    expect(screen.queryByText('Name of Rules')).toBe(null)
+    // One button creates the first rule, in the empty state
+    expect(screen.queryByTestId('add-rule-button')).toBe(null)
     await userEvent.click(
-      within(empty).getByRole('button', { name: 'Create My First Rule' })
+      within(empty).getByRole('button', { name: 'Create your first rule' })
     )
     expect(
       screen.getByRole('dialog', { name: 'Create a New Rule' })
     ).toBeVisible()
   })
 
-  it('lists the rules with their first condition', async () => {
+  it('lists the rules with their first condition, and counts them', async () => {
     setup([NEWSLETTERS])
 
     const item = await screen.findByTestId('email-rule-item')
     expect(item).toHaveTextContent('Newsletters')
     expect(item).toHaveTextContent('From, contains: news@')
+    expect(screen.getByText('Name of Rules')).toBeVisible()
+    expect(screen.getByText('1 rule')).toBeVisible()
+  })
+
+  it('keeps only the name of a rule on a phone, without its condition', async () => {
+    mockViewport({ width: 390, touch: true })
+    setup([NEWSLETTERS])
+
+    const item = await screen.findByTestId('email-rule-item')
+    expect(item).toHaveTextContent('Newsletters')
+    expect(item).not.toHaveTextContent('From, contains')
   })
 
   it('creates a rejecting rule from an address, once confirmed, at the top', async () => {
@@ -161,7 +210,11 @@ describe('EmailRulesSettings', () => {
     )
     await userEvent.click(within(dialog).getByTestId('create-rule-button'))
 
-    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+    expect(within(dialog).getByTestId('rule-form-error')).toHaveAttribute(
+      'role',
+      'alert'
+    )
+    expect(within(dialog).getByTestId('rule-form-error')).toHaveTextContent(
       'You have not added a action to the rule.'
     )
     expect(server.callsOf('Filter/set')).toEqual([])
@@ -246,6 +299,194 @@ describe('EmailRulesSettings', () => {
     ])
   })
 
+  it('does not offer to file into the Outbox, Drafts or Templates', async () => {
+    const server = makeFakeJmapServer({
+      capabilities: FAKE_LINAGORA_CAPABILITIES,
+      mailboxes: [
+        ...makeDefaultMailboxes(),
+        makeMailbox({ id: 'mailbox-outbox', name: 'Outbox', role: 'outbox' }),
+        makeMailbox({ id: 'mailbox-templates', name: 'Templates' }),
+        makeMailbox({ id: 'mailbox-work', name: 'Work' })
+      ]
+    })
+    installFakeFilter(server, [NEWSLETTERS])
+    renderWithProviders(
+      <MailboxPickerProvider>
+        <EmailRulesSettings section={rulesSection()} />
+      </MailboxPickerProvider>,
+      {
+        jmapServer: server,
+        withJmapSession: true,
+        route: { pathname: '/settings/email-rules' }
+      }
+    )
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Edit Newsletters' })
+    )
+    await userEvent.click(screen.getByTestId('rule-action-folder-button'))
+
+    const picker = await screen.findByRole('dialog', {
+      name: 'Choose a folder'
+    })
+    expect(within(picker).getByRole('option', { name: /Inbox/ })).toBeVisible()
+    expect(within(picker).getByRole('option', { name: /Work/ })).toBeVisible()
+    expect(within(picker).queryByRole('option', { name: /Outbox/ })).toBe(null)
+    expect(within(picker).queryByRole('option', { name: /Drafts/ })).toBe(null)
+    expect(within(picker).queryByRole('option', { name: /Templates/ })).toBe(
+      null
+    )
+  })
+
+  it('files into a folder created from the folder picker', async () => {
+    const server = makeFakeJmapServer({
+      capabilities: FAKE_LINAGORA_CAPABILITIES
+    })
+    installFakeFilter(server, [NEWSLETTERS])
+    renderWithProviders(
+      <MailboxPickerProvider>
+        <EmailRulesSettings section={rulesSection()} />
+      </MailboxPickerProvider>,
+      {
+        jmapServer: server,
+        withJmapSession: true,
+        route: { pathname: '/settings/email-rules' }
+      }
+    )
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Edit Newsletters' })
+    )
+    await userEvent.click(screen.getByTestId('rule-action-folder-button'))
+    const picker = await screen.findByRole('dialog', {
+      name: 'Choose a folder'
+    })
+    await userEvent.click(
+      within(picker).getByRole('button', { name: 'New folder' })
+    )
+    const folderDialog = screen.getByRole('dialog', {
+      name: 'Create a New Folder'
+    })
+    await userEvent.type(
+      within(folderDialog).getByRole('textbox', { name: 'Folder Name' }),
+      'Receipts'
+    )
+    await userEvent.click(
+      within(folderDialog).getByRole('button', { name: 'Create folder' })
+    )
+
+    expect(
+      await screen.findByRole('combobox', { name: /Receipts/ })
+    ).toHaveAttribute('data-testid', 'rule-action-folder-button')
+  })
+
+  describe('a rule moving to a folder deleted since (tmail-flutter#2668)', () => {
+    const GONE: Rule = {
+      ...NEWSLETTERS,
+      name: 'Gone',
+      action: {
+        ...NEWSLETTERS.action,
+        appendIn: { mailboxIds: ['mailbox-gone'] }
+      }
+    }
+
+    function setupGone(): {
+      server: FakeJmapServer
+      filter: ReturnType<typeof installFakeFilter>
+    } {
+      const server = makeFakeJmapServer({
+        capabilities: FAKE_LINAGORA_CAPABILITIES,
+        mailboxes: [
+          ...makeDefaultMailboxes(),
+          makeMailbox({ id: 'mailbox-work', name: 'Work' })
+        ]
+      })
+      const filter = installFakeFilter(server, [GONE])
+      renderWithProviders(
+        <MailboxPickerProvider>
+          <EmailRulesSettings section={rulesSection()} />
+        </MailboxPickerProvider>,
+        {
+          jmapServer: server,
+          withJmapSession: true,
+          route: { pathname: '/settings/email-rules' }
+        }
+      )
+      return { server, filter }
+    }
+
+    it('lists it with its first condition only, no empty folder name', async () => {
+      setupGone()
+
+      const item = await screen.findByTestId('email-rule-item')
+      expect(item).toHaveTextContent('From, contains: news@')
+      expect(item).not.toHaveTextContent('""')
+    })
+
+    it('shows no folder and no empty quotes in the preview', async () => {
+      setupGone()
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Edit Gone' })
+      )
+      const dialog = screen.getByRole('dialog', { name: 'Edit Rule' })
+      expect(
+        within(dialog).getByTestId('rule-action-folder-button')
+      ).toHaveAccessibleName('Choose a folder')
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'Preview' })
+      )
+      expect(
+        within(dialog).getByTestId('rule-actions-preview')
+      ).toHaveTextContent(/^Preview: Actions: Move message, Mark as seen$/)
+    })
+
+    it('refuses to save it until a folder is chosen, the error under the field', async () => {
+      const { server, filter } = setupGone()
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Edit Gone' })
+      )
+      const dialog = screen.getByRole('dialog', { name: 'Edit Rule' })
+      await userEvent.click(within(dialog).getByTestId('create-rule-button'))
+
+      const folder = within(dialog).getByTestId('rule-action-folder-button')
+      expect(folder).toHaveFocus()
+      expect(folder).toHaveAttribute('aria-invalid', 'true')
+      expect(folder).toHaveAccessibleDescription(
+        'Please select a mailbox to move the message'
+      )
+      expect(within(dialog).queryByTestId('rule-form-error')).toBe(null)
+      expect(server.callsOf('Filter/set')).toEqual([])
+
+      await userEvent.click(folder)
+      const picker = await screen.findByRole('dialog', {
+        name: 'Choose a folder'
+      })
+      await userEvent.click(
+        within(picker).getByRole('option', { name: /Work/ })
+      )
+      const chosen = await within(dialog).findByRole('combobox', {
+        name: 'Choose a folder: Work'
+      })
+      expect(chosen).not.toHaveAttribute('aria-invalid')
+      await userEvent.click(within(dialog).getByTestId('create-rule-button'))
+
+      expect(await screen.findByTestId('toast')).toHaveTextContent(
+        'Your filter has been updated'
+      )
+      expect(filter.rules()).toEqual([
+        expect.objectContaining({
+          name: 'Gone',
+          action: expect.objectContaining({
+            appendIn: { mailboxIds: ['mailbox-work'] },
+            markAsSeen: true
+          })
+        })
+      ])
+    })
+  })
+
   it('creates a rule forwarding to valid addresses', async () => {
     const { filter } = setup([], { newRuleFrom: 'boss@example.com' })
 
@@ -266,7 +507,11 @@ describe('EmailRulesSettings', () => {
     await userEvent.type(recipients, 'alice@example.com, bob')
     await userEvent.click(within(dialog).getByTestId('create-rule-button'))
 
-    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+    expect(within(dialog).getByTestId('rule-form-error')).toHaveAttribute(
+      'role',
+      'alert'
+    )
+    expect(within(dialog).getByTestId('rule-form-error')).toHaveTextContent(
       'Incorrect email format'
     )
     expect(recipients).toHaveAttribute('aria-invalid', 'true')
@@ -322,5 +567,136 @@ describe('EmailRulesSettings', () => {
     )
     expect(filter.rules()).toEqual([])
     expect(await screen.findByTestId('email-rules-empty')).toBeVisible()
+  })
+
+  it('creates a rule on another header, named beside the field', async () => {
+    const { filter } = setup()
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Create your first rule' })
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Create a New Rule' })
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: 'Rule Name' }),
+      'Lists'
+    )
+    await userEvent.selectOptions(
+      within(dialog).getByRole('combobox', { name: 'Field' }),
+      'Header'
+    )
+    const headerName = within(dialog).getByRole('textbox', {
+      name: 'Header name'
+    })
+    await userEvent.type(headerName, 'List Id')
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: 'Value' }),
+      'team.example.com'
+    )
+    await userEvent.selectOptions(
+      within(dialog).getByRole('combobox', { name: 'Action 1' }),
+      'Mark as seen'
+    )
+    await userEvent.click(within(dialog).getByTestId('create-rule-button'))
+
+    expect(
+      within(dialog).getByText('A header name has no space and no colon')
+    ).toBeVisible()
+    expect(filter.rules()).toEqual([])
+    await userEvent.clear(headerName)
+    await userEvent.type(headerName, 'List-Id')
+    await userEvent.click(within(dialog).getByTestId('create-rule-button'))
+
+    expect(await screen.findByTestId('toast')).toHaveTextContent(
+      'New filter was created'
+    )
+    expect(filter.rules()).toEqual([
+      {
+        ...LISTS,
+        action: {
+          appendIn: { mailboxIds: [] },
+          markAsSeen: true,
+          markAsImportant: false,
+          reject: false,
+          forwardTo: null
+        }
+      }
+    ])
+    expect(await screen.findByTestId('email-rule-item')).toHaveTextContent(
+      'Header List-Id, contains: team.example.com'
+    )
+    // The button of the empty state that opened the dialog is gone
+    await waitFor(() => {
+      expect(screen.getByTestId('add-rule-button')).toHaveFocus()
+    })
+  })
+
+  it('edits a header condition set by another client', async () => {
+    setup([LISTS])
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Edit Lists' })
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Edit Rule' })
+    expect(
+      within(dialog).getByRole('combobox', { name: 'Field' })
+    ).toHaveDisplayValue('Header')
+    expect(
+      within(dialog).getByRole('textbox', { name: 'Header name' })
+    ).toHaveValue('List-Id')
+    await userEvent.selectOptions(
+      within(dialog).getByRole('combobox', { name: 'Field' }),
+      'Subject'
+    )
+    expect(within(dialog).queryByRole('textbox', { name: 'Header name' })).toBe(
+      null
+    )
+  })
+
+  it('moves a rule up with the keyboard and tells its new place', async () => {
+    const { filter } = setup([NEWSLETTERS, LISTS])
+
+    const moveUp = await screen.findByRole('button', { name: 'Move Lists up' })
+    expect(
+      screen.getByRole('button', { name: 'Move Newsletters up' })
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Move Lists down' })
+    ).toBeDisabled()
+    act(() => {
+      moveUp.focus()
+    })
+    await userEvent.keyboard('{Enter}')
+
+    expect(ruleNames()).toEqual(['Lists', 'Newsletters'])
+    expect(await screen.findByTestId('toast')).toHaveTextContent(
+      'Rule "Lists" moved to position 1 of 2'
+    )
+    expect(filter.rules()).toEqual([LISTS, NEWSLETTERS])
+    // Now first, it can only go down: the focus follows it there
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Move Lists down' })
+      ).toHaveFocus()
+    })
+  })
+
+  it('moves a rule down from its sheet on a phone', async () => {
+    mockViewport({ width: 390, touch: true })
+    const { filter } = setup([NEWSLETTERS, LISTS])
+
+    const [first] = await screen.findAllByTestId('email-rule-item')
+    if (!first) throw new Error('No rule')
+    await userEvent.click(
+      within(first).getByRole('button', { name: 'Actions on Newsletters' })
+    )
+    const sheet = screen.getByTestId('email-rule-menu')
+    expect(within(sheet).queryByText('Move up')).toBe(null)
+    await userEvent.click(within(sheet).getByText('Move down'))
+
+    expect(await screen.findByTestId('toast')).toHaveTextContent(
+      'Rule "Newsletters" moved to position 2 of 2'
+    )
+    expect(filter.rules()).toEqual([LISTS, NEWSLETTERS])
+    expect(ruleNames()).toEqual(['Lists', 'Newsletters'])
   })
 })

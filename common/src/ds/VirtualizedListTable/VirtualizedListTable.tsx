@@ -26,17 +26,19 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ComponentProps,
+  type ComponentRef,
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
-  type ReactElement
+  type ReactElement,
+  type ReactNode,
+  type RefObject
 } from 'react'
-
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
 
 /** `data-*` and `aria-*` attributes put on a row */
 export type RowAttributes = Partial<
@@ -47,6 +49,15 @@ export type RowAttributes = Partial<
 export type ListTableRange = Parameters<
   NonNullable<VirtualizedTableProps['rangeChanged']>
 >[0]
+
+/**
+ * Where the table was scrolled when it left (`onLeave`), to show it there
+ * again (`savedScroll`): the measured rows and the scroll, the rows in view
+ */
+export interface ListTableScroll {
+  snapshot: NonNullable<VirtualizedTableProps['restoreStateFrom']>
+  range: ListTableRange
+}
 
 type TableComponents = NonNullable<VirtualizedTableProps['components']>
 type ScrollerProps = ComponentProps<NonNullable<TableComponents['Scroller']>>
@@ -71,28 +82,49 @@ export interface RowLayout {
   paddingTop: number
   paddingBottom: number
   gap: number
-  /** The divider under the row starts after its first cell */
-  insetDivider?: boolean
-  /**
-   * The divider under the row keeps this margin on both sides instead
-   * (tmail-flutter's compact rows), in px
-   */
+  /** The divider under the row keeps this margin on both sides, in px */
   dividerMarginX?: number
   /** With `dividerMarginX`: the room of the divider stays, blank */
   hideDivider?: boolean
 }
 
-/** The divider between the rows, as tmail-flutter's */
-const ROW_DIVIDER_COLOR = TMAIL.divider
-/** The background of a hovered row, as tmail-flutter's */
-const ROW_HOVER_COLOR = TMAIL.fillF4F5
-/** The background of a selected row, as tmail-flutter's (`blue100`) */
-const ROW_SELECTED_COLOR = TMAIL.blueSelected
+/** The divider between the rows: the `divider` role, for gradients and borders */
+const ROW_DIVIDER_COLOR = 'var(--twake-palette-divider)'
+/**
+ * A selected row: the primary colour at the theme's `selectedOpacity`, as
+ * MUI tints a selected `TableRow`, painted on the cells (the row draws the
+ * divider)
+ */
+const ROW_SELECTED_COLOR =
+  'color-mix(in srgb, var(--twake-palette-primary-main) calc(var(--twake-palette-action-selectedOpacity) * 100%), transparent)'
+
+const ROW_SX = {
+  // Containing block of the `RowLink` overlay, under the row controls.
+  // Safari 18 ignores `position: relative` on a `tr`: a transform makes the
+  // row the containing block there, and the clip keeps the overlay, which
+  // it lets run to the bottom of the list, inside the row
+  transform: 'translate(0)',
+  clipPath: 'inset(0)',
+  '& .MuiButtonBase-root': { position: 'relative', zIndex: 1 },
+  // The theme greys body cells with text.secondary, 3.6:1 on white: below
+  // the 4.5:1 of RGAA 3.2 (docs/twake-mui-gaps.md)
+  '& .MuiTableCell-body': { color: 'text.primary' },
+  // The unticked box in the hint grey of the design, the text colour at 38 %.
+  // TODO: text.hint and a discreet Checkbox in twake-mui (Crash--/twake-ui#32)
+  '& .MuiCheckbox-root:not(.Mui-checked):not(.MuiCheckbox-indeterminate)': {
+    color: 'rgb(var(--twake-palette-text-primaryChannel) / 0.38)'
+  }
+} as const
+
+/** The style of every row, built once per table rather than once per row */
+type RowSx =
+  typeof ROW_SX | (typeof ROW_SX & ReturnType<typeof makeRowLayoutSx>)
 
 interface ListTableSettings {
   label: string
-  rowLayout: RowLayout | null
+  rowSx: RowSx
   rowCount: number | null
+  isBusy: boolean
   columns: readonly VirtualizedTableColumn[]
   getRowProps: ((row: VirtualizedTableRow) => RowAttributes) | null
   onRowMenu: ((row: VirtualizedTableRow, anchor: RowMenuAnchor) => void) | null
@@ -104,8 +136,9 @@ interface ListTableSettings {
 
 const ListTableContext = createContext<ListTableSettings>({
   label: '',
-  rowLayout: null,
+  rowSx: ROW_SX,
   rowCount: null,
+  isBusy: false,
   columns: [],
   getRowProps: null,
   onRowMenu: null,
@@ -119,27 +152,11 @@ export const COMPACT_BELOW = 600
 /** Marks the focusable element of a row that the arrow keys move between */
 export const ROW_FOCUS_ATTRIBUTE = 'data-row-focus'
 
-const ROW_SX = {
-  // Containing block of the `RowLink` overlay, under the row controls
-  position: 'relative',
-  '& .MuiButtonBase-root': { position: 'relative', zIndex: 1 },
-  // The theme greys body cells with text.secondary, 3.6:1 on white: below
-  // the 4.5:1 of RGAA 3.2 (docs/twake-mui-gaps.md)
-  '& .MuiTableCell-body': { color: 'text.primary' },
-  // The mock selects a row with the primary colour at 8 %; the theme's
-  // `selectedOpacity` (18 %) is heavier (docs/twake-mui-gaps.md)
-  '&.Mui-selected, &.Mui-selected:hover': {
-    backgroundColor:
-      'color-mix(in srgb, var(--mui-palette-primary-main) 8%, transparent)'
-  }
-} as const
-
 export function makeRowLayoutSx({
   paddingX,
   paddingTop,
   paddingBottom,
   gap,
-  insetDivider = false,
   dividerMarginX,
   hideDivider = false
 }: RowLayout): Record<string, Record<string, string> | string> {
@@ -165,38 +182,46 @@ export function makeRowLayoutSx({
       borderBottomColor: ROW_DIVIDER_COLOR
     },
     '& .MuiTableCell-root:first-of-type': {
-      paddingLeft: `${paddingX}px`,
-      ...(insetDivider ? { borderBottomColor: 'transparent' } : {})
+      paddingLeft: `${paddingX}px`
     },
-    // tmail-flutter's selected row: light blue, rounded by 8 px
     '&.Mui-selected, &.Mui-selected:hover': { backgroundColor: 'transparent' },
     '&.Mui-selected .MuiTableCell-root, &.Mui-selected:hover .MuiTableCell-root':
       { backgroundColor: ROW_SELECTED_COLOR },
-    '&.Mui-selected .MuiTableCell-root:first-of-type': {
-      borderRadius: '8px 0 0 8px'
-    },
-    '&.Mui-selected .MuiTableCell-root:last-of-type': {
-      borderRadius: '0 8px 8px 0'
-    },
-    // tmail-flutter's hovered row: light grey, rounded by 14 px; a selected
-    // one stays light blue under the pointer
+    // A selected row stays primary under the pointer
     '&.MuiTableRow-hover:hover': { backgroundColor: 'transparent' },
     '&.MuiTableRow-hover:not(.Mui-selected):hover .MuiTableCell-root': {
-      backgroundColor: ROW_HOVER_COLOR
+      backgroundColor: 'action.hover'
     },
-    '&.MuiTableRow-hover:not(.Mui-selected):hover .MuiTableCell-root:first-of-type':
-      { borderRadius: '14px 0 0 14px' },
-    '&.MuiTableRow-hover:not(.Mui-selected):hover .MuiTableCell-root:last-of-type':
-      { borderRadius: '0 14px 14px 0' },
     '& .MuiTableCell-root:last-of-type': { paddingRight: `${paddingX}px` }
   }
+}
+
+function makeRowSx(layout: RowLayout | undefined): RowSx {
+  return layout === undefined
+    ? ROW_SX
+    : { ...ROW_SX, ...makeRowLayoutSx(layout) }
+}
+
+/**
+ * The first row whose top is in view in `table`, else the first one
+ * rendered. Virtuoso renders rows above the viewport too: focusing one of
+ * them would scroll the list up (after a selection is deleted, say).
+ */
+function firstRowInView(table: Element): Element | null {
+  const rows = [...table.querySelectorAll(`tr [${ROW_FOCUS_ATTRIBUTE}]`)]
+    .map(control => control.closest('tr'))
+    .filter(row => row !== null)
+  const top = table.getBoundingClientRect().top
+  return (
+    rows.find(row => row.getBoundingClientRect().top >= top) ?? rows[0] ?? null
+  )
 }
 
 /**
  * Moves the focus to the `ROW_FOCUS_ATTRIBUTE` control of the row after
  * (`1`) or before (`-1`) the row holding `from`; from outside the rows, to
- * the first row. Virtuoso renders rows beyond the viewport, and focusing
- * one scrolls it into view. Returns whether the focus moved.
+ * the first row in view. Virtuoso renders rows beyond the viewport, and
+ * focusing one scrolls it into view. Returns whether the focus moved.
  */
 export function moveRowFocus(
   table: Element,
@@ -206,7 +231,7 @@ export function moveRowFocus(
   const row = from?.closest('tr') ?? null
   const sibling =
     row === null || !table.contains(row)
-      ? table.querySelector(`tr [${ROW_FOCUS_ATTRIBUTE}]`)?.closest('tr')
+      ? firstRowInView(table)
       : direction === 1
         ? row.nextElementSibling
         : row.previousElementSibling
@@ -272,6 +297,10 @@ const Scroller = forwardRef<HTMLDivElement, ScrollerProps>(function Scroller(
   return (
     <TableContainer
       {...props}
+      // Virtuoso makes its scroller a tab stop, with no role nor name: Tab
+      // goes from the toolbar straight to the first row, whose controls
+      // scroll the list as they take the focus
+      tabIndex={-1}
       ref={handleRef}
       component={Paper}
       elevation={0}
@@ -290,13 +319,14 @@ function ListTable({
   children,
   ...props
 }: TableProps): ReactElement {
-  const { label, rowCount, columns } = useContext(ListTableContext)
+  const { label, rowCount, isBusy, columns } = useContext(ListTableContext)
   return (
     <Table
       {...props}
       aria-label={label}
       // + 1: the header row
       aria-rowcount={rowCount === null ? -1 : rowCount + 1}
+      aria-busy={isBusy ? true : undefined}
       onKeyDown={handleArrowKeys}
       sx={{ tableLayout: 'fixed' }}
     >
@@ -333,7 +363,7 @@ function ListTableRow({
   context,
   ...props
 }: TableRowProps): ReactElement {
-  const { getRowProps, onRowMenu, onRowDragStart, rowLayout } =
+  const { getRowProps, onRowMenu, onRowDragStart, rowSx } =
     useContext(ListTableContext)
   // The menu key may also send a contextmenu event: open the menu once
   const openedByKey = useRef(false)
@@ -375,11 +405,7 @@ function ListTableRow({
       aria-rowindex={props['data-index'] + 2}
       selected={context.isSelectedItem(item)}
       hover
-      sx={
-        rowLayout === null
-          ? ROW_SX
-          : { ...ROW_SX, ...makeRowLayoutSx(rowLayout) }
-      }
+      sx={rowSx}
       {...(onRowMenu === null
         ? {}
         : { onContextMenu: handleContextMenu, onKeyDown: handleKeyDown })}
@@ -391,23 +417,40 @@ function ListTableRow({
 }
 
 /**
- * Room after the last row, scrolled with the rows: virtuoso makes its footer
- * sticky, this one drops that style. Hidden to screen readers
+ * What follows the last row (`footer`, `bottomInset`), scrolled with the
+ * rows: virtuoso makes its footer sticky, this one drops that style
  */
-const SpacerTableFoot = forwardRef<HTMLTableSectionElement, TableFootProps>(
-  function SpacerTableFoot(
-    { context: _context, style: _style, ...props },
-    ref
-  ) {
-    return <tfoot {...props} ref={ref} aria-hidden="true" />
+const ListTableFoot = forwardRef<HTMLTableSectionElement, TableFootProps>(
+  function ListTableFoot({ context: _context, style: _style, ...props }, ref) {
+    return <tfoot {...props} ref={ref} />
   }
 )
 
+/** Room after the last row, hidden to screen readers */
 function renderSpacer(height: number, columnCount: number): ReactElement {
   return (
-    <tr>
+    <tr aria-hidden="true">
       <Box component="td" colSpan={columnCount} sx={{ height, padding: 0 }} />
     </tr>
+  )
+}
+
+function renderFooter(
+  footer: ReactNode,
+  bottomInset: number,
+  columnCount: number
+): ReactElement {
+  return (
+    <>
+      {footer === null ? null : (
+        <tr>
+          <Box component="td" colSpan={columnCount} sx={{ padding: 0 }}>
+            {footer}
+          </Box>
+        </tr>
+      )}
+      {bottomInset > 0 ? renderSpacer(bottomInset, columnCount) : null}
+    </>
   )
 }
 
@@ -417,7 +460,7 @@ const COMPONENTS: TableComponents = {
   TableHead: HiddenTableHead,
   TableBody: ListTableBody,
   TableRow: ListTableRow,
-  TableFoot: SpacerTableFoot
+  TableFoot: ListTableFoot
 }
 
 export interface VirtualizedListTableProps extends Omit<
@@ -443,8 +486,16 @@ export interface VirtualizedListTableProps extends Omit<
   compactRowLayout?: RowLayout
   /** Free room after the last row, e.g. for a floating button, in pixels */
   bottomInset?: number
+  /**
+   * After the last row, scrolled with the rows, e.g. the progress of the
+   * next page. Inside the scroller, it never changes the height of the
+   * table, as a sibling would, moving the rows in view
+   */
+  footer?: ReactNode
   /** Number of rows of the whole list, loaded or not; null when unknown */
   rowCount?: number | null
+  /** The rows are being replaced (`aria-busy`), e.g. by the next results */
+  isBusy?: boolean
   /** Attributes of the `tr` of a row: `data-*` ids and states, `aria-*` */
   getRowProps?: (row: VirtualizedTableRow) => RowAttributes
   /**
@@ -462,7 +513,78 @@ export interface VirtualizedListTableProps extends Omit<
    * comes back from: its `RowLink` gets the focus, its position the scroll
    */
   focusedRowIndex?: number | null
+  /**
+   * Shows the table where it was when it left (`onLeave`) instead of
+   * around `focusedRowIndex`, when that row was in view and the rows in view
+   * are still there
+   */
+  savedScroll?: ListTableScroll | null
+  /** Called when the table unmounts, with where it was scrolled */
+  onLeave?: (scroll: ListTableScroll) => void
   'data-testid'?: string
+}
+
+function canRestore(
+  scroll: ListTableScroll | null,
+  rowCount: number,
+  focusedRowIndex: number | null
+): scroll is ListTableScroll {
+  if (scroll === null || scroll.range.endIndex >= rowCount) return false
+  return (
+    focusedRowIndex === null ||
+    (focusedRowIndex >= scroll.range.startIndex &&
+      focusedRowIndex <= scroll.range.endIndex)
+  )
+}
+
+/**
+ * Where the table starts: where it was, else around the row to focus. Not
+ * even undefined at the top: virtuoso would render no row
+ */
+function startAt(
+  restored: ListTableScroll | null,
+  focusedRowIndex: number | null
+): Pick<VirtualizedTableProps, 'restoreStateFrom' | 'initialTopMostItemIndex'> {
+  if (restored !== null) {
+    return restored.snapshot.scrollTop > 0
+      ? { restoreStateFrom: restored.snapshot }
+      : {}
+  }
+  return focusedRowIndex === null || focusedRowIndex === 0
+    ? {}
+    : { initialTopMostItemIndex: { index: focusedRowIndex, align: 'center' } }
+}
+
+/** Calls `onLeave` with where the table is scrolled when it unmounts */
+function useSaveScrollOnLeave(
+  onLeave: ((scroll: ListTableScroll) => void) | null
+): {
+  tableRef: RefObject<ComponentRef<typeof VirtualizedTable> | null>
+  trackRange: (range: ListTableRange) => void
+} {
+  const tableRef = useRef<ComponentRef<typeof VirtualizedTable>>(null)
+  const rangeRef = useRef<ListTableRange | null>(null)
+  const onLeaveRef = useRef(onLeave)
+  useEffect(() => {
+    onLeaveRef.current = onLeave
+  }, [onLeave])
+  // A layout cleanup: the table below still holds its state, which it drops
+  // in its own cleanup, run after this one
+  useLayoutEffect(() => {
+    const table = tableRef.current
+    return () => {
+      const range = rangeRef.current
+      const leave = onLeaveRef.current
+      if (table === null || range === null || leave === null) return
+      table.getState(snapshot => {
+        leave({ snapshot, range })
+      })
+    }
+  }, [])
+  const trackRange = useCallback((range: ListTableRange): void => {
+    rangeRef.current = range
+  }, [])
+  return { tableRef, trackRange }
 }
 
 /** Frames to wait for the row to focus to be rendered */
@@ -522,6 +644,7 @@ function useFocusRowOnMount(tableId: string, index: number | null): void {
 export function VirtualizedListTable({
   label,
   rowCount = null,
+  isBusy = false,
   getRowProps,
   onRowMenu,
   onRowDragStart,
@@ -529,13 +652,31 @@ export function VirtualizedListTable({
   compactColumns,
   compact = false,
   bottomInset = 0,
+  footer = null,
   rowLayout,
   compactRowLayout,
   focusedRowIndex = null,
+  savedScroll = null,
+  onLeave,
+  rangeChanged,
   ...props
 }: VirtualizedListTableProps): ReactElement {
   const tableId = useId()
   useFocusRowOnMount(tableId, focusedRowIndex)
+  // Read on mount only, as the table does
+  const [restored] = useState(() =>
+    canRestore(savedScroll, props.rows.length, focusedRowIndex)
+      ? savedScroll
+      : null
+  )
+  const { tableRef, trackRange } = useSaveScrollOnLeave(onLeave ?? null)
+  const handleRangeChanged = useCallback(
+    (range: ListTableRange): void => {
+      trackRange(range)
+      rangeChanged?.(range)
+    },
+    [trackRange, rangeChanged]
+  )
   const [isNarrow, setIsNarrow] = useState(false)
   const handleWidthChange = useCallback((width: number): void => {
     // A hidden table measures 0: keep its columns until it shows again
@@ -547,7 +688,8 @@ export function VirtualizedListTable({
     () => ({
       label,
       rowCount,
-      rowLayout: isCompact ? (compactRowLayout ?? null) : (rowLayout ?? null),
+      isBusy,
+      rowSx: makeRowSx(isCompact ? compactRowLayout : rowLayout),
       columns,
       getRowProps: getRowProps ?? null,
       onRowMenu: onRowMenu ?? null,
@@ -557,6 +699,7 @@ export function VirtualizedListTable({
     [
       label,
       rowCount,
+      isBusy,
       isCompact,
       rowLayout,
       compactRowLayout,
@@ -572,25 +715,18 @@ export function VirtualizedListTable({
     <ListTableContext.Provider value={settings}>
       <VirtualizedTable
         {...props}
+        ref={tableRef}
         id={tableId}
-        // Not even undefined otherwise: virtuoso would render no row. The
-        // first rows are in view anyway
-        {...(focusedRowIndex === null || focusedRowIndex === 0
-          ? {}
-          : {
-              initialTopMostItemIndex: {
-                index: focusedRowIndex,
-                align: 'center' as const
-              }
-            })}
+        rangeChanged={handleRangeChanged}
+        {...startAt(restored, focusedRowIndex)}
         columns={columns}
         components={COMPONENTS}
-        {...(bottomInset > 0
-          ? {
-              fixedFooterContent: () =>
-                renderSpacer(bottomInset, columns.length)
-            }
-          : {})}
+        // Always given: virtuoso keeps the last footer of a prop left out
+        fixedFooterContent={
+          bottomInset > 0 || footer !== null
+            ? () => renderFooter(footer, bottomInset, columns.length)
+            : undefined
+        }
       />
     </ListTableContext.Provider>
   )

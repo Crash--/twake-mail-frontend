@@ -1,9 +1,9 @@
+import { Refresh, RestoreStraight } from '@linagora/twake-icons'
 import { Box, CircularProgress } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
 
-import { RestoreStraight, SelectAll } from '@/ds/FlutterIcons/FlutterIcons'
-import { CheckboxBlankIcon, RefreshIcon } from '@/ds/ListIcons/ListIcons'
 import { IconAction } from '@/ds/IconAction/IconAction'
+import { CheckboxBlankIcon } from '@/ds/ListIcons/ListIcons'
 import { ListToolbar } from '@/ds/ListToolbar/ListToolbar'
 import { ToolbarButton } from '@/ds/ToolbarButton/ToolbarButton'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
@@ -65,6 +65,7 @@ export function EmailListDefaultToolbar({
   const action = useListToolbarAction()
   const refreshLabel = t('common.refresh')
   const selectAllLabel = t('thread.toolbar.selectPage')
+  const selectAllName = t('thread.toolbar.selectPageTooltip')
   const recoverLabel = t('recovery.title')
   const canRecover =
     mailbox !== null &&
@@ -91,19 +92,16 @@ export function EmailListDefaultToolbar({
       ) : (
         <IconAction
           label={refreshLabel}
-          icon={RefreshIcon}
+          icon={Refresh}
           iconSize={16}
-          // As tmail-flutter: its 26 x 24 drawing, 16 px high
-          iconWidth={(16 * 26) / 24}
-          tone="filled"
           onClick={onRefresh}
           data-testid="list-refresh-button"
         />
       )}
       {loadedCount === 0 && !isLoading ? null : isPhone ? (
         <IconAction
-          label={selectAllLabel}
-          icon={SelectAll}
+          label={selectAllName}
+          icon={CheckboxBlankIcon}
           disabled={loadedCount === 0}
           onClick={selection.selectLoaded}
           data-testid="list-select-all-button"
@@ -111,9 +109,8 @@ export function EmailListDefaultToolbar({
       ) : (
         <ToolbarButton
           label={selectAllLabel}
-          tooltip={selectAllLabel}
+          tooltip={selectAllName}
           icon={CheckboxBlankIcon}
-          isAtMaxWidth
           disabled={loadedCount === 0}
           onClick={selection.selectLoaded}
           data-testid="list-select-all-button"

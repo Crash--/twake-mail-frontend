@@ -1,19 +1,27 @@
-// Upstream to twake-ui: no, the fields of tmail-flutter's settings: an
-// outlined field 48 px high (40 in a form row) with a radius of 10, a light
-// grey border, the text in Regular 14 black and the hint in steel grey; a
-// label in Semi Bold 14 dark grey with a grey pill after it ("Forward to
-// [2 recipients]"); a form row with its label on the left in Regular 14
-// grey, in a column of fixed width.
-import { Box, MenuItem, TextField, Typography } from '@linagora/twake-mui'
+// Upstream to twake-ui: no. The fields of the settings: twake-mui's outlined
+// `TextField`, 48 px high (40 in a form row); a label with a pill after it
+// ("Forward to [2 recipients]"); a form row with its label on the left, in a
+// column of fixed width.
+import { CalendarToday, ClockOutline, Icon } from '@linagora/twake-icons'
+import {
+  Box,
+  IconButton,
+  InputAdornment,
+  MenuItem,
+  TextField,
+  Tooltip,
+  Typography
+} from '@linagora/twake-mui'
 import {
   useId,
+  useRef,
   type ChangeEvent,
   type ReactElement,
   type ReactNode,
   type Ref
 } from 'react'
 
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
+import { TOUCH_MEDIA } from '@/ds/TouchTargets/TouchTargets'
 import { SCREEN_QUERIES, useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 
 function fieldSx(
@@ -23,25 +31,51 @@ function fieldSx(
   return {
     width,
     maxWidth: '100%',
-    '& .MuiOutlinedInput-root': {
-      height,
-      borderRadius: '10px',
-      bgcolor: TMAIL.surface,
-      fontSize: 14,
-      lineHeight: '20px',
-      color: TMAIL.textBlack,
-      '& fieldset': { borderColor: TMAIL.outlineField },
-      '&:hover fieldset': { borderColor: TMAIL.outlineHover },
-      '&.Mui-focused fieldset': { borderColor: 'primary.main', borderWidth: 1 },
-      '&.Mui-error fieldset': { borderColor: 'error.main' },
-      '&.Mui-disabled': { bgcolor: TMAIL.surface, opacity: 0.6 }
-    },
-    '& .MuiOutlinedInput-input': {
-      px: '12px',
-      '&::placeholder': { color: TMAIL.grey, opacity: 1 }
-    },
+    '& .MuiOutlinedInput-root': { height },
+    '& .MuiOutlinedInput-input': { px: '12px' },
     '& .MuiFormHelperText-root': { mx: 0 }
   }
+}
+
+// TODO: drop once twake-mui has a date and time field
+// (https://github.com/Crash--/twake-ui/issues/22): the browser draws the
+// picker button of a date or time input in black, its own glyph, so it is
+// hidden and a twake-icons button opens the picker instead
+const PICKER_FIELD_SX: Record<string, unknown> = {
+  '& input::-webkit-calendar-picker-indicator': { display: 'none' },
+  // The 44 px touch target overflows the 32 px button, so that the field
+  // keeps its height and its spacing is twake-mui's, as with a mouse
+  [TOUCH_MEDIA]: {
+    '& .MuiInputAdornment-root .MuiIconButton-root': { m: '-6px' }
+  }
+}
+
+/**
+ * The browser draws no picker button, or lets it be hidden: Chromium hides
+ * it, WebKit draws none. Gecko (Firefox, told by a pseudo-element of its
+ * own) draws one that no CSS hides, and keeps it
+ */
+function canHideNativePicker(): boolean {
+  return !(
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('selector(::-moz-range-thumb)')
+  )
+}
+
+function openPicker(input: HTMLInputElement | null): void {
+  if (input === null) return
+  input.focus()
+  try {
+    input.showPicker()
+  } catch {
+    // Older Safari and Firefox: the focused field takes the typing
+  }
+}
+
+function setRef<T>(ref: Ref<T> | undefined, node: T | null): void {
+  if (typeof ref === 'function') ref(node)
+  else if (ref) ref.current = node
 }
 
 export interface SettingsTextFieldProps {
@@ -55,12 +89,20 @@ export interface SettingsTextFieldProps {
   error?: boolean
   /** Under the field, e.g. the error */
   helperText?: string
+  /** Id of an element describing the field elsewhere, e.g. its error */
+  describedBy?: string
   disabled?: boolean
   required?: boolean
   /** `form`: 40 px high, in a `SettingsFormRow` */
   size?: 'large' | 'form'
   width?: number | string
   type?: string
+  /**
+   * With `type` `date` or `time`: the name of the button opening the
+   * picker of the browser, e.g. "Select the start date". Where the browser
+   * button cannot be hidden (Firefox), it stays and none is added
+   */
+  pickerLabel?: string
   inputMode?: 'email' | 'text'
   inputTestId?: string
   /** Of the input, for the `htmlFor` of a `SettingsFormRow` */
@@ -78,20 +120,56 @@ export function SettingsTextField({
   inputRef,
   error = false,
   helperText,
+  describedBy,
   disabled = false,
   required = false,
   size = 'large',
   width = 404,
   type,
+  pickerLabel,
   inputMode,
   inputTestId,
   id,
   className,
   'data-testid': testId
 }: SettingsTextFieldProps): ReactElement {
+  const ownInputRef = useRef<HTMLInputElement | null>(null)
+  const hasPicker =
+    (type === 'date' || type === 'time') &&
+    pickerLabel !== undefined &&
+    canHideNativePicker()
+  const handleInputRef = (node: HTMLInputElement | null): void => {
+    ownInputRef.current = node
+    setRef(inputRef, node)
+  }
+  const picker = hasPicker ? (
+    <InputAdornment position="end">
+      <Tooltip title={pickerLabel}>
+        <span>
+          <IconButton
+            size="small"
+            aria-label={pickerLabel}
+            disabled={disabled}
+            onClick={() => {
+              openPicker(ownInputRef.current)
+            }}
+            data-testid={
+              inputTestId === undefined ? undefined : `${inputTestId}-picker`
+            }
+          >
+            <Icon
+              icon={type === 'date' ? CalendarToday : ClockOutline}
+              size={16}
+              aria-hidden="true"
+            />
+          </IconButton>
+        </span>
+      </Tooltip>
+    </InputAdornment>
+  ) : null
   return (
     <TextField
-      inputRef={inputRef}
+      inputRef={handleInputRef}
       value={value}
       onChange={onChange}
       placeholder={placeholder}
@@ -102,10 +180,17 @@ export function SettingsTextField({
       type={type}
       id={id}
       className={className}
-      sx={fieldSx(size === 'form' ? 40 : 48, width)}
+      sx={{
+        ...fieldSx(size === 'form' ? 40 : 48, width),
+        ...(hasPicker ? PICKER_FIELD_SX : {})
+      }}
       slotProps={{
+        ...(picker === null ? {} : { input: { endAdornment: picker } }),
         htmlInput: {
           'aria-label': label,
+          ...(describedBy === undefined
+            ? {}
+            : { 'aria-describedby': describedBy }),
           inputMode,
           'data-testid': inputTestId
         }
@@ -118,9 +203,8 @@ export function SettingsTextField({
 const SELECT_LABEL_SX = {
   display: 'block',
   mb: '12px',
-  fontSize: 14,
-  lineHeight: '20px',
-  color: TMAIL.textGrey64
+  typography: 'body1',
+  color: 'text.secondary'
 } as const
 
 export interface SettingsSelectProps {
@@ -166,31 +250,16 @@ export function SettingsSelect({
   )
 }
 
-/** The menu of tmail-flutter's language picker: a card rounded by 16 px */
-const MENU_PAPER_SX = {
-  mt: '4px',
-  p: '15px',
-  borderRadius: '16px',
-  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px 2px rgba(0, 0, 0, 0.15)',
-  '& .MuiList-root': { p: 0 }
-} as const
+/** The menu of the language picker, under its field */
+const MENU_PAPER_SX = { mt: '4px' } as const
 
-/** Its 51 px entries: Regular 16 grey, a blue check after the one picked */
-const MENU_ITEM_SX = {
-  minHeight: 51,
-  px: '17px',
-  borderRadius: '8px',
-  gap: '8px',
-  fontSize: 16,
-  lineHeight: '21px',
-  letterSpacing: '-0.15px',
-  color: TMAIL.textGrey90,
-  '&:hover, &.Mui-selected, &.Mui-selected:hover, &.Mui-focusVisible': {
-    bgcolor: TMAIL.fillToolbar
-  }
+/** A primary check after the one picked */
+const CHECK_SX = {
+  ml: 'auto',
+  flexShrink: 0,
+  display: 'flex',
+  color: 'primary.main'
 } as const
-
-const CHECK_SX = { ml: 'auto', flexShrink: 0, display: 'flex' } as const
 
 function CheckedIcon(): ReactElement {
   return (
@@ -201,10 +270,10 @@ function CheckedIcon(): ReactElement {
       fill="none"
       aria-hidden="true"
     >
-      <circle cx="12" cy="12" r="12" fill="#007AFF" />
+      <circle cx="12" cy="12" r="12" fill="currentColor" />
       <path
         d="M6.5 12.5L10 16L17.5 8.5"
-        stroke="#FFFFFF"
+        stroke="white"
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -277,12 +346,7 @@ export function SettingsMenuSelect({
         }}
       >
         {options.map(option => (
-          <MenuItem
-            key={option.value}
-            value={option.value}
-            lang={option.lang}
-            sx={MENU_ITEM_SX}
-          >
+          <MenuItem key={option.value} value={option.value} lang={option.lang}>
             {option.label}
             {option.value === value ? (
               <Box component="span" sx={CHECK_SX}>
@@ -296,29 +360,22 @@ export function SettingsMenuSelect({
   )
 }
 
-const LABEL_SX = {
-  fontSize: 14,
-  lineHeight: '20px',
-  fontWeight: 600,
-  letterSpacing: '0.25px',
-  color: TMAIL.textGrey
-} as const
+const LABEL_SX = { typography: 'subtitle2', color: 'text.primary' } as const
 
 const PILL_SX = {
-  ml: 2,
+  ml: '12px',
   px: '12px',
-  py: '4px',
+  py: '6px',
   borderRadius: '16px',
-  bgcolor: TMAIL.fillTonal,
-  fontSize: 14,
-  lineHeight: '18px',
-  color: TMAIL.textBlack
+  bgcolor: 'action.hover',
+  typography: 'caption',
+  color: 'text.primary'
 } as const
 
 export interface SettingsLabelPillProps {
   label: string
-  /** In the grey pill after the label */
-  pill: string
+  /** In the grey pill after the label, none when null */
+  pill: string | null
   /** The label is a heading of the section */
   component?: 'h2' | 'p'
   id?: string
@@ -332,40 +389,25 @@ export function SettingsLabelPill({
   id
 }: SettingsLabelPillProps): ReactElement {
   return (
-    <Box className="u-flex u-flex-items-center" sx={{ pt: '20px', pb: '36px' }}>
+    <Box
+      className="u-flex u-flex-items-center"
+      sx={{ minHeight: 32, pt: 3, pb: 1 }}
+    >
       <Typography id={id} component={component} sx={{ ...LABEL_SX, m: 0 }}>
         {label}
       </Typography>
-      <Box component="span" sx={PILL_SX}>
-        {pill}
-      </Box>
+      {pill === null ? null : (
+        <Box component="span" sx={PILL_SX}>
+          {pill}
+        </Box>
+      )}
     </Box>
   )
 }
 
-export interface SettingsCountProps {
-  label: string
-  count: number
-}
+export const SETTINGS_FORM_WIDTH = 660
 
-/** A label of the settings and a number after it ("Name of Rules 2") */
-export function SettingsCount({
-  label,
-  count
-}: SettingsCountProps): ReactElement {
-  return (
-    // As tmail-flutter (`CountNameOfRulesWidget`): the list follows right
-    // after it
-    <Typography component="p" sx={{ ...LABEL_SX, mt: 2, mb: 0 }}>
-      {label}{' '}
-      <Box component="span" sx={{ fontWeight: 400 }}>
-        {count}
-      </Box>
-    </Typography>
-  )
-}
-
-const COLUMN_SX = { maxWidth: 660 } as const
+const COLUMN_SX = { maxWidth: SETTINGS_FORM_WIDTH } as const
 
 const ROW_SX = {
   display: 'flex',
@@ -375,6 +417,9 @@ const ROW_SX = {
   mb: '12px',
   [`@media ${SCREEN_QUERIES.mobile}`]: {
     flexDirection: 'column',
+    // A wrapping column grows a segmented Tabs past its 40 px tabs, their
+    // labels then sit too high in it
+    flexWrap: 'nowrap',
     alignItems: 'stretch',
     gap: 1
   }
@@ -383,10 +428,8 @@ const ROW_SX = {
 const ROW_LABEL_SX = {
   flex: '0 0 auto',
   minWidth: 79,
-  fontSize: 14,
-  lineHeight: '20px',
-  fontWeight: 400,
-  color: TMAIL.textGrey64
+  typography: 'body1',
+  color: 'text.secondary'
 } as const
 
 const FIELD_SX = {
@@ -414,7 +457,9 @@ export function SettingsFormColumn({
 export interface SettingsFormRowLabelProps {
   /** Id of the field it labels */
   htmlFor?: string
-  /** Faded with its field, as tmail-flutter */
+  /** Its own id, for a group it names (`aria-labelledby`) */
+  id?: string
+  /** Faded with its field */
   isDisabled?: boolean
   children: ReactNode
 }
@@ -422,15 +467,17 @@ export interface SettingsFormRowLabelProps {
 /** The label of a field of a settings form row */
 export function SettingsFormRowLabel({
   htmlFor,
+  id,
   isDisabled = false,
   children
 }: SettingsFormRowLabelProps): ReactElement {
   return (
     <Box
-      component="label"
+      component={htmlFor === undefined ? 'span' : 'label'}
+      id={id}
       htmlFor={htmlFor}
       sx={
-        isDisabled ? { ...ROW_LABEL_SX, color: TMAIL.textGrey32 } : ROW_LABEL_SX
+        isDisabled ? { ...ROW_LABEL_SX, color: 'text.disabled' } : ROW_LABEL_SX
       }
     >
       {children}
@@ -516,26 +563,72 @@ export interface SettingsFormRowProps {
   label: string
   /** Id of the field it labels */
   htmlFor?: string
-  /** The label at the top, beside a tall field */
-  alignTop?: boolean
+  /** Id of the label, for a group it names instead of a field */
+  labelId?: string
+  /** The label above its field, as wide as the column */
+  isStacked?: boolean
   /** Its fields are disabled: the label fades */
   isDisabled?: boolean
   children: ReactNode
 }
 
-/** A row of a settings form: its label on the left, its fields after it */
+/** A row of a settings form: its label on the left or above, then its fields */
 export function SettingsFormRow({
   label,
   htmlFor,
-  alignTop = false,
+  labelId,
+  isStacked = false,
   isDisabled = false,
   children
 }: SettingsFormRowProps): ReactElement {
   return (
-    <Box sx={alignTop ? { ...ROW_SX, alignItems: 'flex-start' } : ROW_SX}>
-      <SettingsFormRowLabel htmlFor={htmlFor} isDisabled={isDisabled}>
+    <Box
+      sx={
+        isStacked
+          ? {
+              ...ROW_SX,
+              flexDirection: 'column',
+              alignItems: 'stretch',
+              gap: 1,
+              '& > div': { flex: 'none' }
+            }
+          : ROW_SX
+      }
+    >
+      <SettingsFormRowLabel
+        htmlFor={htmlFor}
+        id={labelId}
+        isDisabled={isDisabled}
+      >
         {label}
       </SettingsFormRowLabel>
+      {children}
+    </Box>
+  )
+}
+
+export interface SettingsFieldSlotProps {
+  /** As wide as a large `SettingsTextField` (404 px), or the whole row */
+  isFullWidth?: boolean
+  className?: string
+  children: ReactNode
+}
+
+/**
+ * Room for a field of another kind (e.g. a `RecipientField`) on a row of
+ * the settings, as wide as their text fields; it grows with what it holds,
+ * never wider than the row
+ */
+export function SettingsFieldSlot({
+  isFullWidth = false,
+  className,
+  children
+}: SettingsFieldSlotProps): ReactElement {
+  return (
+    <Box
+      className={className}
+      sx={{ width: isFullWidth ? '100%' : 404, maxWidth: '100%', minWidth: 0 }}
+    >
       {children}
     </Box>
   )

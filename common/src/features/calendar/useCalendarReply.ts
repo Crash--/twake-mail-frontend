@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
-import type { SetError } from 'jmap-client-ts'
+import type { SetError } from '@linagora/jmap-client-ts'
 import {
   LINAGORA_CAPABILITIES,
   type CalendarEventAttendanceStatus,
   type CalendarEventCapability
-} from 'jmap-client-ts/linagora'
+} from '@linagora/jmap-client-ts/linagora'
 import { useCallback, useState } from 'react'
 
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
@@ -55,12 +55,35 @@ function outcomeOf(
   return (done ?? []).length > 0 ? { ok: true } : { ok: false, error: null }
 }
 
+function hasType(error: unknown, type: string): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'type' in error &&
+    error.type === type
+  )
+}
+
+/**
+ * tmail-backend refuses with `invalidPatch` an answer the event already
+ * holds: the reply is a no-op
+ */
+function isAlreadyAnswered(error: unknown): boolean {
+  return hasType(error, 'invalidPatch')
+}
+
+/** tmail-backend refuses with `eventCancelled` an answer to a canceled event */
+function isEventCanceled(error: unknown): boolean {
+  return hasType(error, 'eventCancelled')
+}
+
 /**
  * Answers the invitation of an email: `CalendarEvent/accept`, `maybe`,
  * `reject`, in the language of the UI when the server writes it, or
  * `CalendarEventCounter/accept` for a counter proposal. The answer shows
  * at once on the card; a failure shows a translated message, the server
- * detail going to the console.
+ * detail going to the console, and reads the answer on the card again. An
+ * event canceled since the email marks the invitation as canceled.
  */
 export function useCalendarReply(
   invitation: CalendarInvitation,
@@ -80,6 +103,10 @@ export function useCalendarReply(
       const capability = session.capabilities[
         LINAGORA_CAPABILITIES.calendarEvent
       ] as CalendarEventCapability | undefined
+      const key: CalendarInvitationKey = calendarKeys.invitation(
+        accountId,
+        blobIds
+      )
       // The server detail goes to the console (and Sentry), the user reads
       // a translated message
       const fail = (error: unknown): void => {
@@ -96,21 +123,37 @@ export function useCalendarReply(
       try {
         const outcome = await sendAnswer(next)
         if (!outcome.ok) {
-          fail(outcome.error)
+          answerFailed(outcome.error)
           return
         }
-        const key: CalendarInvitationKey = calendarKeys.invitation(
-          accountId,
-          blobIds
-        )
         queryClient.setQueryData<CalendarInvitation | null>(key, current =>
           current ? { ...current, attendance: ATTENDANCE[next] } : current
         )
         notify({ message: t(SUCCESS[next]), severity: 'success' })
       } catch (error: unknown) {
-        fail(error)
+        answerFailed(error)
       } finally {
         setPending(null)
+      }
+
+      // The answer on the card may be out of date (given elsewhere, or read
+      // from another copy of the event): read it again. Not for a canceled
+      // event: tmail-backend reports the refused answer as given, the card
+      // keeps the one it showed and drops the answers
+      function answerFailed(error: unknown): void {
+        if (isEventCanceled(error)) {
+          queryClient.setQueryData<CalendarInvitation | null>(key, current =>
+            current ? { ...current, isCanceled: true } : current
+          )
+          notify({ message: t('calendar.eventCanceled'), severity: 'error' })
+          return
+        }
+        queryClient.invalidateQueries({ queryKey: key }).catch(() => undefined)
+        if (isAlreadyAnswered(error)) {
+          notify({ message: t('calendar.alreadyAnswered'), severity: 'info' })
+          return
+        }
+        fail(error)
       }
 
       async function sendAnswer(

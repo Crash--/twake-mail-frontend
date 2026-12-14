@@ -5,13 +5,14 @@ import { BasicLoginPage } from '@common/features/auth/BasicLoginPage'
 import { RequireAuth } from '@common/features/auth/RequireAuth'
 import { DefaultMailboxRedirect } from '@common/features/mailbox/DefaultMailboxRedirect'
 import { PushProvider } from '@common/features/push/PushProvider'
+import { EmailSelectionMemoryProvider } from '@common/features/thread/EmailSelectionMemoryProvider'
 import { EmailLinkRedirect } from '@common/features/teamMailboxEmbed/EmailLinkRedirect'
 import type { SpaceBridge } from '@common/features/teamMailboxEmbed/spaceBridge'
 import { TeamMailboxBadges } from '@common/features/teamMailboxEmbed/TeamMailboxBadges'
 import { JmapSessionProvider } from '@common/jmap/JmapSessionProvider'
+import { TeamMailboxErrorPane } from '@common/layout/TeamMailboxErrorPane'
 import { TeamMailboxLayout } from '@common/layout/TeamMailboxLayout'
 import { TeamMailboxLoadingScreen } from '@common/layout/TeamMailboxLoadingScreen'
-import { TeamMailboxPane } from '@common/layout/TeamMailboxPane'
 
 import { EmailPage } from './features/mailbox/EmailPage'
 import { MailboxPage } from './features/mailbox/MailboxPage'
@@ -31,21 +32,26 @@ export function teamMailboxEmbedRouteElements(
   return (
     <Route
       errorElement={
-        <TeamMailboxPane>
+        <TeamMailboxErrorPane>
           <RouteErrorScreen />
-        </TeamMailboxPane>
+        </TeamMailboxErrorPane>
       }
     >
       <Route path="/login" element={<BasicLoginPage />} />
       <Route element={<RequireAuth loading={<TeamMailboxLoadingScreen />} />}>
         <Route
           element={
-            <JmapSessionProvider loading={<TeamMailboxLoadingScreen />}>
+            <JmapSessionProvider
+              loading={<TeamMailboxLoadingScreen />}
+              renderError={renderInPane}
+            >
               <PushProvider spaceBridge={spaceBridge}>
                 {spaceBridge === null ? null : (
                   <TeamMailboxBadges reportBadges={spaceBridge.reportBadges} />
                 )}
-                <TeamMailboxLayout />
+                <EmailSelectionMemoryProvider>
+                  <TeamMailboxLayout />
+                </EmailSelectionMemoryProvider>
               </PushProvider>
             </JmapSessionProvider>
           }
@@ -60,4 +66,8 @@ export function teamMailboxEmbedRouteElements(
       </Route>
     </Route>
   )
+}
+
+function renderInPane(errorScreen: ReactElement): ReactElement {
+  return <TeamMailboxErrorPane>{errorScreen}</TeamMailboxErrorPane>
 }

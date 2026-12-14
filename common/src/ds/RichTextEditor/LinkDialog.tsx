@@ -16,8 +16,7 @@ import {
   type SVGAttributes
 } from 'react'
 
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
-
+import { toLinkUrl } from './linkUrl'
 import type { RichTextLinkDialogLabels } from './types'
 
 export interface LinkDialogValue {
@@ -34,6 +33,11 @@ export interface LinkDialogProps {
   onApply: (value: LinkDialogValue) => void
   onRemove: () => void
   onClose: () => void
+  /**
+   * The editor: the card shows in its document, at the caret of its window
+   * (in TwakeSpace, the overlay the composer is on, not the frame of Mail)
+   */
+  anchorEl: HTMLElement | null
   textInputTestId?: string
   urlInputTestId?: string
   applyButtonTestId?: string
@@ -75,13 +79,9 @@ function LinkIcon(props: SVGAttributes<SVGSVGElement>): ReactElement {
   )
 }
 
-/** `AppColor.m3Neutral90` */
-const BORDER = TMAIL.outline
-const PRIMARY = TMAIL.primary0A
-
 const PAPER_SX = {
   borderRadius: '10px',
-  boxShadow: '0 2px 12px rgba(0, 0, 0, 0.12), 0 0 2px rgba(0, 0, 0, 0.12)',
+  boxShadow: 4,
   pl: '16px',
   pr: '12px',
   py: '16px'
@@ -91,7 +91,7 @@ const ROW_SX = {
   display: 'flex',
   alignItems: 'center',
   gap: '10px',
-  color: TMAIL.steel
+  color: 'text.secondary'
 } as const
 
 const INPUT_SX = {
@@ -100,14 +100,24 @@ const INPUT_SX = {
   height: 40,
   px: '12px',
   boxSizing: 'border-box',
-  border: `1px solid ${BORDER}`,
+  border: 1,
+  borderColor: 'border.main',
   borderRadius: '10px',
-  fontSize: 14,
-  lineHeight: '18px',
-  color: TMAIL.textInk,
-  '&.Mui-focused': { borderColor: PRIMARY },
+  color: 'text.primary',
+  '&.Mui-focused': { borderColor: 'primary.main' },
   '& .MuiInputBase-input': { p: 0 },
-  '& .MuiInputBase-input::placeholder': { color: TMAIL.grey, opacity: 1 }
+  '& .MuiInputBase-input::placeholder': { color: 'text.secondary', opacity: 1 },
+  '&.Mui-error': { borderColor: 'error.main' }
+} as const
+
+/** Under the URL, aligned with the fields (icon 24 px + gap 10 px) */
+const ERROR_SX = {
+  maxWidth: 320,
+  pl: '34px',
+  fontSize: 12,
+  lineHeight: '16px',
+  color: 'error.main',
+  '&:not(:empty)': { mt: '6px' }
 } as const
 
 const TEXT_BUTTON_SX = {
@@ -118,15 +128,15 @@ const TEXT_BUTTON_SX = {
   fontWeight: 500,
   lineHeight: '20px',
   letterSpacing: '0.1px',
-  color: PRIMARY,
+  color: 'primary.main',
   bgcolor: 'transparent',
   boxShadow: 'none',
-  '&.Mui-disabled': { color: TMAIL.grey939 }
+  '&.Mui-disabled': { color: 'text.disabled' }
 } as const
 
 /** Where the caret is: the card opens under it, as tmail-flutter's */
-function caretPosition(): PopoverPosition | null {
-  const selection = window.getSelection()
+function caretPosition(view: Window): PopoverPosition | null {
+  const selection = view.getSelection()
   if (selection === null || selection.rangeCount === 0) return null
   const rect = selection.getRangeAt(0).getBoundingClientRect()
   if (rect.width === 0 && rect.height === 0 && rect.top === 0) return null
@@ -137,7 +147,10 @@ function caretPosition(): PopoverPosition | null {
  * Text and URL of a link, as tmail-flutter's link card
  * (`LinkEditDialogOverlayOptions`): under the caret, the text with its icon,
  * then the URL with its icon and "Apply", enabled once the URL is not blank;
- * Enter in the text goes to the URL, Escape closes it. A named dialog that
+ * Enter in the text goes to the URL, Escape closes it. A bare host gets
+ * `https://`; any other URL that is not absolute, or whose scheme is not
+ * supported (`javascript:`…), keeps it open, the field marked invalid and the
+ * reason announced. A named dialog that
  * keeps the focus while open.
  */
 export function LinkDialog({
@@ -148,41 +161,57 @@ export function LinkDialog({
   onApply,
   onRemove,
   onClose,
+  anchorEl,
   textInputTestId,
   urlInputTestId,
   applyButtonTestId
 }: LinkDialogProps): ReactElement {
   const titleId = useId()
+  const errorId = useId()
   const urlRef = useRef<HTMLInputElement>(null)
   const [text, setText] = useState(initialValue.text)
   const [url, setUrl] = useState(initialValue.url)
   const [opened, setOpened] = useState(open)
   const [position, setPosition] = useState<PopoverPosition | null>(null)
+  const [invalid, setInvalid] = useState(false)
+  const view = anchorEl?.ownerDocument.defaultView ?? window
   // Reset the fields at each opening (state derived from props)
   if (open !== opened) {
     setOpened(open)
     if (open) {
       setText(initialValue.text)
       setUrl(initialValue.url)
-      setPosition(caretPosition())
+      setPosition(caretPosition(view))
+      setInvalid(false)
     }
   }
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault()
+    // Portalled, but React bubbles along its tree: keep the submit away
+    // from a form around the editor (identity, vacation)
+    event.stopPropagation()
     if (url.trim() === '') return
-    onApply({ text: text.trim(), url: url.trim() })
+    const linkUrl = toLinkUrl(url)
+    if (linkUrl === null) {
+      setInvalid(true)
+      urlRef.current?.focus()
+      return
+    }
+    onApply({ text: text.trim(), url: linkUrl })
   }
 
   return (
     <Popover
       open={open}
       onClose={onClose}
+      // Placed at the caret; the anchor gives its document and window
+      anchorEl={anchorEl}
       anchorReference="anchorPosition"
       anchorPosition={
         position ?? {
-          top: window.innerHeight / 3,
-          left: Math.max(16, window.innerWidth / 2 - 180)
+          top: view.innerHeight / 3,
+          left: Math.max(16, view.innerWidth / 2 - 180)
         }
       }
       // The editor gets the focus back itself once the link is applied
@@ -228,13 +257,17 @@ export function LinkDialog({
             value={url}
             onChange={event => {
               setUrl(event.target.value)
+              setInvalid(false)
             }}
             type="url"
             required
+            error={invalid}
             placeholder={labels.url}
             inputRef={urlRef}
             inputProps={{
               'aria-label': labels.url,
+              'aria-invalid': invalid,
+              'aria-describedby': invalid ? errorId : undefined,
               'data-testid': urlInputTestId
             }}
             sx={INPUT_SX}
@@ -252,11 +285,16 @@ export function LinkDialog({
             <Button
               variant="text"
               onClick={onRemove}
-              sx={{ ...TEXT_BUTTON_SX, color: TMAIL.error }}
+              sx={{ ...TEXT_BUTTON_SX, color: 'error.main' }}
             >
               {labels.remove}
             </Button>
           ) : null}
+        </Box>
+        {/* Always mounted: a live region that appears with its text is
+            often missed by screen readers */}
+        <Box id={errorId} role="alert" sx={ERROR_SX}>
+          {invalid ? labels.invalidUrl : null}
         </Box>
       </Box>
     </Popover>

@@ -1,4 +1,4 @@
-import { LINAGORA_CAPABILITIES } from 'jmap-client-ts/linagora'
+import { LINAGORA_CAPABILITIES } from '@linagora/jmap-client-ts/linagora'
 import {
   useMemo,
   useRef,
@@ -14,6 +14,7 @@ import {
   type RecipientFieldCard,
   type RecipientFieldDnd
 } from '@/ds/RecipientField/RecipientField'
+import { contactName } from '@common/features/contacts/contactNames'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
 import type { NewRuleLocationState } from '@common/features/rules/EmailRulesSettings'
 import { settingsSectionPath } from '@common/features/settings/sections'
@@ -25,6 +26,7 @@ import {
   hasRecipient,
   mergeRecipients,
   parseRecipients,
+  withTypedAddressFirst,
   type Recipient
 } from './recipients'
 import { recipientChips } from './recipientChips'
@@ -33,14 +35,6 @@ import { useContactSuggestions } from './useContactSuggestions'
 /** A list of addresses: separators, or several `@` */
 function isList(text: string): boolean {
   return /[,;\n\r\t]/.test(text) || (text.match(/@/g) ?? []).length > 1
-}
-
-function contactName(contact: {
-  firstname: string
-  surname: string
-}): string | null {
-  const name = `${contact.firstname} ${contact.surname}`.trim()
-  return name === '' ? null : name
 }
 
 export interface RecipientInputProps {
@@ -57,6 +51,13 @@ export interface RecipientInputProps {
   actions?: Ref<RecipientFieldActions>
   /** Recipients dragged to another field, emails dropped here */
   dnd?: RecipientFieldDnd
+  /** The addresses the server refused to send to, flagged as invalid */
+  refused?: readonly string[]
+  /**
+   * False: its recipients can be removed, none added nor edited (the
+   * answer to a restricted email)
+   */
+  canAdd?: boolean
 }
 
 /**
@@ -75,30 +76,37 @@ export function RecipientInput({
   onFocus,
   autoFocus,
   actions,
-  dnd
+  dnd,
+  refused = [],
+  canAdd = true
 }: RecipientInputProps): ReactElement {
   const { t } = useI18n()
   const navigate = useNavigate()
   const { notify } = useNotify()
   const { session } = useJmapSession()
   const hasRules = LINAGORA_CAPABILITIES.filter in session.capabilities
-  const contacts = useContactSuggestions(inputValue)
-  // As tmail-flutter: the contacts already entered stay, ticked
+  const { contacts, loadMore } = useContactSuggestions(inputValue)
+  // As twake-mui's MemberAutocomplete: the recipients of this field are not
+  // suggested again, and a typed address already there lists nothing
   const suggestions = useMemo(
     () =>
-      contacts.map(contact => {
-        const name = contactName(contact)
-        return {
-          id: contact.emailAddress,
-          label: name ?? contact.emailAddress,
-          ...(name === null ? {} : { secondary: contact.emailAddress }),
-          isAdded: hasRecipient(recipients, contact.emailAddress)
-        }
-      }),
-    [contacts, recipients]
+      withTypedAddressFirst(
+        contacts.map(contact => {
+          const name = contactName(contact)
+          return {
+            id: contact.emailAddress,
+            label: name ?? contact.emailAddress,
+            ...(name === null ? {} : { secondary: contact.emailAddress })
+          }
+        }),
+        inputValue,
+        email => ({ id: email, label: email }),
+        email => hasRecipient(recipients, email)
+      ),
+    [contacts, recipients, inputValue]
   )
 
-  const chips = recipientChips(recipients)
+  const chips = recipientChips(recipients, refused)
   /** The recipient taken back into the input, and where it stood */
   const edited = useRef<{ recipient: Recipient; index: number } | null>(null)
 
@@ -142,20 +150,11 @@ export function RecipientInput({
   // create a filtering rule from it
   const card: RecipientFieldCard = {
     labels: {
-      copy: t('email.address.copy'),
       edit: t('composer.recipients.editEmail'),
-      createRule: t('composer.recipients.createRule'),
-      close: t('email.address.close')
+      createRule: t('composer.recipients.createRule')
     },
-    onCopy: id => {
-      window.navigator.clipboard
-        .writeText(id)
-        .then(() => {
-          notify({ message: t('email.address.copied'), severity: 'success' })
-        })
-        .catch((error: unknown) => {
-          console.warn('[composer] Cannot copy the address', error)
-        })
+    onCopied: () => {
+      notify({ message: t('email.address.copied'), severity: 'success' })
     },
     onCreateRule: hasRules
       ? id => {
@@ -166,10 +165,8 @@ export function RecipientInput({
       : null,
     testIds: {
       card: 'recipient-card',
-      copy: 'recipient-card-copy-button',
       edit: 'recipient-card-edit-button',
-      createRule: 'recipient-card-create-rule-button',
-      close: 'recipient-card-close-button'
+      createRule: 'recipient-card-create-rule-button'
     }
   }
 
@@ -189,19 +186,28 @@ export function RecipientInput({
       labels={{
         field: label,
         suggestions: t('composer.recipients.suggestions'),
-        alreadyAdded: t('composer.recipients.alreadyAdded'),
         invalid: t('composer.recipients.invalid'),
-        chipHelp:
-          dnd?.onMoveBy === undefined
-            ? t('composer.recipients.chipHelp')
-            : `${t('composer.recipients.chipHelp')} ${t('composer.recipients.moveHelp')}`,
+        chipHelp: [
+          t(
+            canAdd
+              ? 'composer.recipients.chipHelp'
+              : 'composer.recipients.chipHelpLocked'
+          ),
+          ...(dnd?.onMoveBy === undefined
+            ? []
+            : [t('composer.recipients.moveHelp')])
+        ].join(' '),
         removed: address => t('composer.recipients.removed', { address }),
         added: addresses =>
           addresses.length === 1
             ? t('composer.recipients.added', { address: addresses[0] ?? '' })
             : t('composer.recipients.addedMany', {
                 smart_count: addresses.length
-              })
+              }),
+        count: count => t('composer.recipients.count', { smart_count: count }),
+        more: count => t('composer.recipients.others', { smart_count: count }),
+        showAll: count =>
+          t('composer.recipients.showAll', { smart_count: count })
       }}
       chips={chips}
       inputValue={inputValue}
@@ -212,6 +218,7 @@ export function RecipientInput({
       card={card}
       onCancelEdit={handleCancelEdit}
       suggestions={suggestions}
+      onLoadMore={loadMore}
       onSelectSuggestion={handleSelect}
       isList={isList}
       status={t('composer.recipients.suggestionCount', {
@@ -222,11 +229,13 @@ export function RecipientInput({
       autoFocus={autoFocus}
       actions={actions}
       dnd={dnd}
+      canAdd={canAdd}
       testIds={{
         field: `composer-${field}-field`,
         input: `composer-${field}-input`,
         chip: 'recipient-chip',
-        listbox: `composer-${field}-suggestions`
+        listbox: `composer-${field}-suggestions`,
+        more: `composer-${field}-more`
       }}
     />
   )

@@ -30,8 +30,8 @@ export const PDF_DOCUMENT_OPTIONS = {
   // the browser's font machinery (FontFace, @font-face)
   disableFontFace: true,
   useSystemFonts: false,
-  // No WebAssembly (the CSP has no 'wasm-unsafe-eval'); JBIG2 and JPX images
-  // are then not drawn
+  // No WebAssembly (the CSP has no 'wasm-unsafe-eval'): CCITT, JBIG2 and JPX
+  // images go through the JavaScript decoders of `wasmUrl` (pdfjs.ts)
   useWasm: false,
   enableXfa: false,
   // Nothing is fetched: the data is in memory, no range request nor stream
@@ -45,5 +45,22 @@ export const PDF_DOCUMENT_OPTIONS = {
   verbosity: 0
 } as const
 
-/** `AnnotationMode.DISABLE`: no link, form field nor script of the page */
+/**
+ * `AnnotationMode.DISABLE`: no link, form field nor script of the page.
+ * The links are drawn by the app (`pdfLinks.ts`), the URLs alone
+ */
 export const ANNOTATIONS_DISABLED = 0
+
+/** The links of a page that open (a new tab; mailto: the composer) */
+export const PDF_LINK_PROTOCOLS: ReadonlySet<string> = new Set([
+  'http:',
+  'https:',
+  'mailto:'
+])
+
+/**
+ * Printing draws each page as an image, at 150 dpi (a PDF unit is 1/72
+ * inch); a longer document is downloaded to be printed
+ */
+export const PRINT_SCALE = 150 / 72
+export const MAX_PRINT_PAGES = 200

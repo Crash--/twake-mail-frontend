@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto'
+
+import type { Response } from '@playwright/test'
+
 import { LoginPage, MailboxPage, SearchPage } from '../pages'
 import { expectNoA11yViolations } from '../support/a11y'
 import { expect, test } from '../support/fixtures'
@@ -17,6 +21,31 @@ async function importSortOrderEmails(jmap: JmapClient): Promise<string[]> {
   return subjects
 }
 
+/** The subjects an `Email/query` + `Email/get` answer of the app found */
+async function foundSubjects(response: Response): Promise<string[]> {
+  const body = (await response.json()) as {
+    methodResponses: [string, { list?: { subject?: string }[] }][]
+  }
+  const get = body.methodResponses.find(([name]) => name === 'Email/get')
+  return (get?.[1].list ?? []).map(email => email.subject ?? '')
+}
+
+function reportEml(subject: string, to: string): Buffer {
+  return Buffer.from(
+    [
+      'From: Reports <reports@reports.example.org>',
+      `To: ${to}`,
+      `Subject: ${subject}`,
+      `Message-ID: <${randomUUID()}@reports.example.org>`,
+      'MIME-Version: 1.0',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      'report'
+    ].join('\r\n'),
+    'utf8'
+  )
+}
+
 /**
  * Waits for an email in the inbox without searching: the memory backend
  * misses subjects of more than a few words
@@ -34,6 +63,63 @@ async function waitInInbox(jmap: JmapClient, subject: string): Promise<Email> {
     .toBe(true)
   if (found === undefined) throw new Error(`No email ${subject}`)
   return found
+}
+
+/**
+ * The emails of the advanced search criteria, created at once: "Quarterly
+ * kept" and "Quarterly excluded" (with "confidential" in its body) in the
+ * Inbox now, "Quarterly archived" in the Archive in January 2025
+ */
+async function createQuarterlyEmails(jmap: JmapClient): Promise<void> {
+  const accountId = await jmap.accountId()
+  const inbox = await jmap.findMailboxByRole('inbox')
+  const archive = await jmap.findMailboxByRole('archive')
+  const now = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const email = (
+    subject: string,
+    text: string,
+    mailboxId: string,
+    receivedAt: string
+  ): Record<string, unknown> => ({
+    mailboxIds: { [mailboxId]: true },
+    keywords: { $seen: true },
+    from: [{ email: 'carol@example.com' }],
+    subject,
+    receivedAt,
+    textBody: [{ partId: 'text', type: 'text/plain' }],
+    bodyValues: { text: { value: text } }
+  })
+  await jmap.request([
+    [
+      'Email/set',
+      {
+        accountId,
+        create: {
+          kept: email('Quarterly kept', 'budget numbers', inbox.id, now),
+          excluded: email(
+            'Quarterly excluded',
+            'budget numbers confidential',
+            inbox.id,
+            now
+          ),
+          archived: email(
+            'Quarterly archived',
+            'budget numbers',
+            archive.id,
+            '2025-01-10T10:00:00Z'
+          )
+        }
+      },
+      'c'
+    ]
+  ])
+  // Searchable once indexed
+  await jmap.waitForEmail({ subject: 'Quarterly kept' })
+  await jmap.waitForEmail({ subject: 'Quarterly excluded' })
+  await jmap.waitForEmail({
+    subject: 'Quarterly archived',
+    mailboxId: archive.id
+  })
 }
 
 /** The subjects of a search as the server sorts them */
@@ -300,18 +386,14 @@ test.describe('SRCH search', () => {
     await new LoginPage(page).loginAs(user)
     const search = new SearchPage(page)
 
-    let dialog = await search.openAdvanced()
-    await dialog
-      .getByTestId('advanced-search-label-select')
-      .selectOption({ label: 'search-label' })
+    await search.openAdvanced()
+    await search.pickAdvancedOption('label', 'search-label')
     await search.advancedSubmitButton.click()
     await search.expectResults()
     await expect(search.resultRow('Labelled for search')).toBeVisible()
 
-    dialog = await search.openAdvanced()
-    await dialog
-      .getByTestId('advanced-search-label-select')
-      .selectOption({ label: 'search-empty-label' })
+    await search.openAdvanced()
+    await search.pickAdvancedOption('label', 'search-empty-label')
     await search.advancedSubmitButton.click()
     await expect(search.emptyView).toBeVisible()
   })
@@ -336,10 +418,8 @@ test.describe('SRCH search', () => {
     const search = new SearchPage(page)
 
     for (const tag of tags) {
-      const dialog = await search.openAdvanced()
-      await dialog
-        .getByTestId('advanced-search-label-select')
-        .selectOption({ label: tag.displayName })
+      await search.openAdvanced()
+      await search.pickAdvancedOption('label', tag.displayName)
       await search.advancedSubmitButton.click()
       await search.expectResults()
       await expect
@@ -574,9 +654,7 @@ test.describe('SRCH search', () => {
         'aria-pressed',
         'true'
       )
-      await expect(search.showAllSuggestion).toHaveText(
-        'Search with these filters'
-      )
+      await expect(search.showAllSuggestion).toHaveText('Search emails')
       await expect(search.input).toHaveAttribute('aria-expanded', 'true')
       await expectNoA11yViolations(page)
 
@@ -588,8 +666,10 @@ test.describe('SRCH search', () => {
       await expect(
         dialog.getByRole('checkbox', { name: 'Starred' })
       ).toBeChecked()
-      await expect(dialog.getByLabel('Folder')).toHaveValue('')
-      await expect(dialog.getByLabel('Folder')).toBeInViewport()
+      // The folder field opens the folder picker: it shows "All email"
+      const folder = dialog.getByTestId('advanced-search-folder-select')
+      await expect(folder).toHaveText('All email')
+      await expect(folder).toBeInViewport()
       await expect(search.advancedSubmitButton).toBeInViewport()
       if (search.isPhone()) {
         // A full screen dialog: its title and Cancel stay in view
@@ -646,17 +726,16 @@ test.describe('SRCH search', () => {
   }) => {
     const plain = 'Filterbar plain report'
     const invitation = 'Filterbar invitation report'
-    await jmap.sendEmail({ to: user.email, subject: plain, text: 'report' })
-    await jmap.sendEmail({
-      to: user.email,
-      subject: invitation,
-      text: 'report'
-    })
-    await waitInInbox(jmap, plain)
-    const event = await waitInInbox(jmap, invitation)
-    await jmap.setKeywords(event.id, { event: true })
-    // The search index takes the keyword asynchronously, late when the
-    // stack is busy: wait for a search to find the invitation by it
+    // Imported, not sent to oneself: the copy in Sent would carry no `event`
+    // and keep the invitation's conversation in the results
+    await jmap.importEmlContent(reportEml(plain, user.email))
+    const event = await jmap.importEmlContent(
+      reportEml(invitation, user.email),
+      'inbox',
+      { keywords: { event: true } }
+    )
+    // The search index takes the message asynchronously, late when the
+    // stack is busy: wait for a search to find the invitation by its keyword
     await expect
       .poll(async () =>
         (await jmap.queryEmails({ text: 'report', hasKeyword: 'event' })).some(
@@ -672,7 +751,15 @@ test.describe('SRCH search', () => {
     await expect(search.filterChip('from')).toBeVisible()
     await expect(search.filterChip('to')).toBeVisible()
 
+    // The rows mount again one by one after the answer, the invitation
+    // missing for a moment whatever it says: check the answer itself
+    const filtered = page.waitForResponse(
+      response =>
+        response.url().endsWith('/jmap') &&
+        (response.request().postData() ?? '').includes('"notKeyword":"event"')
+    )
     await search.filterChip('not-include-events').click()
+    expect(await foundSubjects(await filtered)).toEqual([plain])
 
     await expect(search.filterChip('not-include-events')).toHaveAttribute(
       'aria-pressed',
@@ -697,11 +784,13 @@ test.describe('SRCH search', () => {
     await page.getByTestId('search-contact-picker-done-button').click()
     await expect(picker).toBeHidden()
 
-    await expect(page.getByTestId('search-filter-removable')).toHaveText(
-      'From: nobody@x.org'
-    )
+    // As tmail-flutter: one chip, naming the sender (#441)
+    await expect(search.filterChip('from')).toHaveText('From: nobody@x.org')
+    await expect(page.getByTestId('search-filter-removable')).toHaveCount(0)
     await expect(search.emptyView).toBeVisible()
-    await page.getByTestId('search-filter-removable').click()
+    await search.filterChip('from').click()
+    await page.getByTestId('search-contact-picker-clear-filter-button').click()
+    await expect(search.filterChip('from')).toHaveText('From')
     await expect(search.resultRow(plain)).toBeVisible()
   })
 
@@ -749,5 +838,100 @@ test.describe('SRCH search', () => {
     await search.pickFilter('sort-by', 'Oldest')
     await expect(sort).toHaveText('Oldest')
     await expectNoA11yViolations(page)
+  })
+
+  test('SRCH-19 subject, words, excluded words, folder and a custom range of the advanced search narrow the results', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    await createQuarterlyEmails(jmap)
+    await new LoginPage(page).loginAs(user)
+    const search = new SearchPage(page)
+    const dialog = search.advancedDialog
+    const subjectInput = dialog.getByTestId('advanced-search-subject-input')
+    const textInput = dialog.getByTestId('advanced-search-text-input')
+    const notWordsInput = dialog.getByTestId('advanced-search-not-words-input')
+    const folderSelect = dialog.getByTestId('advanced-search-folder-select')
+    const dateSelect = dialog.getByTestId('advanced-search-date-select')
+
+    // Subject, words, excluded words and folder: the email with the
+    // excluded word and the archived one are left out
+    await search.openAdvanced()
+    await subjectInput.fill('Quarterly')
+    await textInput.fill('budget')
+    await notWordsInput.fill('confidential')
+    await search.pickAdvancedFolder('Inbox')
+    await expect(folderSelect).toHaveAccessibleName('Folder Inbox')
+    await expectNoA11yViolations(page)
+    await search.advancedSubmitButton.click()
+    await search.expectResults()
+    await expect.poll(() => search.resultSubjects()).toEqual(['Quarterly kept'])
+    const params = new URL(page.url()).searchParams
+    expect(params.get('subject')).toBe('Quarterly')
+    expect(params.get('q')).toBe('budget')
+    expect(params.get('not')).toBe('confidential')
+    expect(params.get('in')).not.toBe(null)
+
+    // The dialog reopens on the criteria; all folders over January 2025:
+    // the archived email alone
+    await search.openAdvanced()
+    await expect(subjectInput).toHaveValue('Quarterly')
+    await expect(textInput).toHaveValue('budget')
+    await expect(notWordsInput).toHaveValue('confidential')
+    await notWordsInput.fill('')
+    await search.pickAdvancedFolder('All email')
+    await search.pickAdvancedRange('01/01/2025', '31/01/2025')
+    await expect(dateSelect).toHaveText('From 01/01/2025 to 31/01/2025')
+    await expectNoA11yViolations(page)
+    await search.advancedSubmitButton.click()
+    await expect(page).toHaveURL(/date=custom/)
+    await expect
+      .poll(() => search.resultSubjects())
+      .toEqual(['Quarterly archived'])
+    await expect(search.filterChip('date-time')).toHaveText(
+      'From 01/01/2025 to 31/01/2025'
+    )
+
+    // "Clear filter" empties the form, and the next search has no criteria
+    await search.openAdvanced()
+    await expect(dateSelect).toHaveText('From 01/01/2025 to 31/01/2025')
+    await dialog.getByTestId('advanced-search-clear-button').click()
+    await expect(subjectInput).toHaveValue('')
+    await expect(textInput).toHaveValue('')
+    await expect(notWordsInput).toHaveValue('')
+    await expect(folderSelect).toHaveText('All email')
+    await expect(dateSelect).toHaveText('All time')
+    await search.advancedSubmitButton.click()
+    await expect(page).not.toHaveURL(/[?&](subject|q|not|in|date)=/)
+  })
+
+  test('SRCH-20 each checkbox of the advanced search sits closer to its label than to the label before it', { tag: '@mobile' }, async ({
+    page,
+    user
+  }) => {
+    await new LoginPage(page).loginAs(user)
+    const dialog = await new SearchPage(page).openAdvanced()
+    const options = await dialog
+      .locator('.MuiFormControlLabel-root')
+      .evaluateAll(labels =>
+        labels.map(label => {
+          const box = (selector: string): DOMRect =>
+            (label.querySelector(selector) as Element).getBoundingClientRect()
+          return { icon: box('svg'), text: box('.MuiFormControlLabel-label') }
+        })
+      )
+    expect(options).toHaveLength(4)
+    for (const [index, option] of options.entries()) {
+      const toLabel = option.text.left - option.icon.right
+      const next = options[index + 1]
+      // Only the next checkbox on the same line: the row wraps on a phone
+      if (next === undefined || Math.abs(next.text.top - option.text.top) > 1) {
+        continue
+      }
+      expect(next.icon.left - option.text.right).toBeGreaterThanOrEqual(
+        2 * toLabel
+      )
+    }
   })
 })

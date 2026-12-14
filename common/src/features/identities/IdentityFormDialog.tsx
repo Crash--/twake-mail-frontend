@@ -1,13 +1,16 @@
-import { Icon } from '@linagora/twake-icons'
 import {
+  Box,
+  Button,
   Checkbox,
+  FixedDialog,
   FormControlLabel,
+  MenuItem,
   TextField,
   Typography
 } from '@linagora/twake-mui'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Editor } from '@tiptap/core'
-import { LINAGORA_CAPABILITIES } from 'jmap-client-ts/linagora'
+import { LINAGORA_CAPABILITIES } from '@linagora/jmap-client-ts/linagora'
 import {
   useEffect,
   useId,
@@ -17,18 +20,12 @@ import {
   type ReactElement
 } from 'react'
 
-import { ConfirmDialogButton } from '@/ds/ConfirmDialogFrame/ConfirmDialogFrame'
 import { FileDropZone } from '@/ds/FileDropZone/FileDropZone'
-import { CheckboxOff, CheckboxOn } from '@/ds/FlutterIcons/FlutterIcons'
-import {
-  FormDialogFrame,
-  FormFieldRow
-} from '@/ds/FormDialogFrame/FormDialogFrame'
-import { IMAGE_TYPES, RichTextEditor } from '@/ds/RichTextEditor/RichTextEditor'
+import { RichTextEditor } from '@/ds/RichTextEditor/RichTextEditor'
 import type { InlineImageAttributes } from '@/ds/RichTextEditor/inlineImage'
-import type { RichTextEditorActions } from '@/ds/RichTextEditor/types'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
-import { useEditorLabels } from '@common/features/composer/useEditorLabels'
+import { useMessageEditor } from '@common/features/composer/useMessageEditor'
+import { formatSize } from '@common/features/email/formatSize'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
@@ -44,6 +41,11 @@ import {
   formatIdentityAddresses
 } from './identityForm'
 import {
+  forgetIdentityForm,
+  keepIdentityForm,
+  type IdentityFormDraft
+} from './identityFormStorage'
+import {
   createIdentity,
   updateIdentity,
   type IdentityMutationResult
@@ -55,7 +57,14 @@ import {
   publishSignatureImage,
   signatureAssetChanges
 } from './signatureAssets'
-import { shrinkSignatureImage, signatureImageMaxWidth } from './signatureImage'
+import {
+  prepareSignatureImage,
+  rasterizeSvg,
+  SIGNATURE_IMAGE_TYPES,
+  signatureImageMaxWidth,
+  SVG_TYPE
+} from './signatureImage'
+import { identityDisplayName } from './identityName'
 
 export interface IdentityFormDialogProps {
   /** The identity to edit, null to create one */
@@ -64,12 +73,18 @@ export interface IdentityFormDialogProps {
   identities: readonly IdentitySummary[]
   /** The server sorts identities: a default one can be chosen */
   hasSortOrder: boolean
+  /** The form kept by the previous page of this tab, to reopen it as it was */
+  draft?: IdentityFormDraft | null
   onClose: () => void
 }
 
 type FieldProblem = TranslationKey | null
 
-const EDITOR_TEST_IDS = { editor: 'identity-signature-editor' }
+const EDITOR_TEST_IDS = {
+  editor: 'identity-signature-editor',
+  formattingButton: 'identity-signature-formatting-button',
+  toolbarButton: (item: string) => `identity-signature-${item}-button`
+}
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -94,41 +109,67 @@ export function IdentityFormDialog({
   identity,
   identities,
   hasSortOrder,
+  draft = null,
   onClose
 }: IdentityFormDialogProps): ReactElement {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const client = useJmapClient()
   const queryClient = useQueryClient()
   const { accountId, session } = useJmapSession()
   const { notify } = useNotify()
   const screenSize = useScreenSize()
   const isMobile = screenSize === 'mobile'
-  const { labels, colors, fontSizes, fontFamilies } = useEditorLabels()
-  const titleId = useId()
+  // The signature is written as a message in the composer
+  const signatureEditor = useMessageEditor({
+    testIds: EDITOR_TEST_IDS,
+    buttonClassName: 'u-ml-half'
+  })
+  const formId = useId()
   const nameRef = useRef<HTMLInputElement>(null)
   const replyToRef = useRef<HTMLInputElement>(null)
   const bccRef = useRef<HTMLInputElement>(null)
   const editorRef = useRef<Editor | null>(null)
-  const editorActionsRef = useRef<RichTextEditorActions>(null)
+  const signatureActionsRef = useRef<HTMLDivElement>(null)
+  const isToolbarShown = signatureEditor.editorProps.isToolbarShown === true
+  // The toolbar opens above "Aa": the buttons stay in view, over the footer
+  useEffect(() => {
+    if (isToolbarShown) {
+      signatureActionsRef.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [isToolbarShown])
   const [initialSignature] = useState(() =>
-    identity === null ? '' : signatureToEditorHtml(identity)
+    draft !== null
+      ? draft.signatureHtml
+      : identity === null
+        ? ''
+        : signatureToEditorHtml(identity)
   )
   const [assetsBefore] = useState(() =>
     identity === null ? [] : publicAssetIdsIn(identity.htmlSignature)
   )
-  const publishedRef = useRef<string[]>([])
+  const publishedRef = useRef<string[]>(draft?.published ?? [])
+  // Typed in since opened (or since the page that kept it)
+  const isSignatureChangedRef = useRef(draft !== null)
   // Saved or cancelled: the images published meanwhile are taken care of
   const isSettledRef = useRef(false)
   const [storingCount, setStoringCount] = useState(0)
   const wasDefault = identity !== null && identities[0]?.id === identity.id
   const emails = allowedIdentityEmails(identities, session.username)
-  const [name, setName] = useState(identity?.name ?? '')
-  const [email, setEmail] = useState(identity?.email ?? session.username)
-  const [replyTo, setReplyTo] = useState(
-    formatIdentityAddresses(identity?.replyTo)
-  )
-  const [bcc, setBcc] = useState(formatIdentityAddresses(identity?.bcc))
-  const [isDefault, setIsDefault] = useState(wasDefault)
+  const [initialValues] = useState(() => ({
+    // No display name (James names its identities after their address):
+    // left blank, never filled with the address
+    name:
+      draft?.name ?? (identity ? (identityDisplayName(identity) ?? '') : ''),
+    email: draft?.email ?? identity?.email ?? session.username,
+    replyTo: draft?.replyTo ?? formatIdentityAddresses(identity?.replyTo),
+    bcc: draft?.bcc ?? formatIdentityAddresses(identity?.bcc),
+    isDefault: draft?.isDefault ?? wasDefault
+  }))
+  const [name, setName] = useState(initialValues.name)
+  const [email, setEmail] = useState(initialValues.email)
+  const [replyTo, setReplyTo] = useState(initialValues.replyTo)
+  const [bcc, setBcc] = useState(initialValues.bcc)
+  const [isDefault, setIsDefault] = useState(initialValues.isDefault)
   const [isTouched, setIsTouched] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState<TranslationKey | null>(null)
@@ -141,11 +182,64 @@ export function IdentityFormDialog({
       { maxSizeUpload?: number } | undefined
   )?.maxSizeUpload
 
+  /** What a reload keeps, null when nothing changed */
+  const readDraft = (): IdentityFormDraft | null => {
+    const isChanged =
+      draft !== null ||
+      isSignatureChangedRef.current ||
+      publishedRef.current.length > 0 ||
+      name !== initialValues.name ||
+      email !== initialValues.email ||
+      replyTo !== initialValues.replyTo ||
+      bcc !== initialValues.bcc ||
+      isDefault !== initialValues.isDefault
+    if (!isChanged) return null
+    const editor = editorRef.current
+    return {
+      identityId: identity?.id ?? null,
+      name,
+      email,
+      replyTo,
+      bcc,
+      isDefault,
+      signatureHtml: editor === null ? initialSignature : editor.getHTML(),
+      published: [...publishedRef.current]
+    }
+  }
+  const readDraftRef = useRef(readDraft)
+  useEffect(() => {
+    readDraftRef.current = readDraft
+  })
+
+  // The page goes (reload, expired session sent to the SSO): as
+  // tmail-flutter, the browser warns first, and the next page of this tab
+  // reopens the form as it was (tf#3082)
+  useEffect(() => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
+      if (!isSettledRef.current && readDraftRef.current() !== null) {
+        event.preventDefault()
+      }
+    }
+    const handlePageHide = (): void => {
+      if (isSettledRef.current) return
+      const kept = readDraftRef.current()
+      if (kept === null) forgetIdentityForm(accountId)
+      else keepIdentityForm(accountId, kept)
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    window.addEventListener('pagehide', handlePageHide)
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload)
+      window.removeEventListener('pagehide', handlePageHide)
+    }
+  }, [accountId])
+
   // Left another way (the browser back, a link): as tmail-flutter, the
   // images published for nothing are destroyed
   useEffect(() => {
     const published = publishedRef.current
     return () => {
+      forgetIdentityForm(accountId)
       if (isSettledRef.current) return
       discardSignatureImages(client, accountId, published).catch(
         (error: unknown) => {
@@ -155,7 +249,10 @@ export function IdentityFormDialog({
     }
   }, [client, accountId])
 
-  const nameProblem: FieldProblem = validateIdentityName(name)
+  // Blank: no display name, the address stands in for it. Spaces only are
+  // still refused
+  const nameProblem: FieldProblem =
+    name === '' ? null : validateIdentityName(name)
   const replyToResult = parseIdentityAddresses(replyTo)
   const bccResult = parseIdentityAddresses(bcc)
   const replyToProblem: FieldProblem = replyToResult.ok
@@ -170,34 +267,41 @@ export function IdentityFormDialog({
   const storeImage = async (
     original: File
   ): Promise<InlineImageAttributes | null> => {
-    const file = await shrinkSignatureImage(
-      original,
-      maxUploadSize ?? Number.POSITIVE_INFINITY,
-      signatureImageMaxWidth(window.innerWidth, screenSize === 'desktop')
+    const maxWidth = signatureImageMaxWidth(screenSize === 'desktop')
+    // Gmail and Outlook show no SVG: it is published as a PNG (tf#2401)
+    const source =
+      original.type === SVG_TYPE
+        ? await rasterizeSvg(original, maxWidth)
+        : original
+    if (source === null) {
+      notify({ message: t('identities.errors.notAnImage'), severity: 'error' })
+      return null
+    }
+    const image = await prepareSignatureImage(
+      source,
+      maxWidth,
+      maxUploadSize ?? Number.POSITIVE_INFINITY
     )
-    if (file === null) {
+    if (image === null) {
       notify({
-        message: t('identities.errors.imageCompress'),
+        message:
+          maxUploadSize === undefined
+            ? t('identities.errors.imageCompress')
+            : t('identities.errors.imageTooLarge', {
+                maxSize: formatSize(maxUploadSize, lang)
+              }),
         severity: 'error'
       })
       return null
     }
-    if (maxUploadSize !== undefined && file.size > maxUploadSize) {
-      notify({
-        message: t('identities.errors.imageTooLarge', {
-          maxSize: Math.floor(maxUploadSize / 1024)
-        }),
-        severity: 'error'
-      })
-      return null
-    }
+    const { file, width } = image
     if (!canPublishImages) {
       // Without PublicAssets, the image travels inside the signature
       return {
         src: await readAsDataUrl(file),
         alt: original.name,
         reference: null,
-        width: null
+        width
       }
     }
     const published = await publishSignatureImage(
@@ -223,14 +327,16 @@ export function IdentityFormDialog({
       src: published.value.publicUri,
       alt: original.name,
       reference: published.value.assetId,
-      width: null
+      width
     }
   }
 
   const handleImageFiles = async (
     files: File[]
   ): Promise<InlineImageAttributes[]> => {
-    const accepted = files.filter(file => IMAGE_TYPES.includes(file.type))
+    const accepted = files.filter(file =>
+      SIGNATURE_IMAGE_TYPES.includes(file.type)
+    )
     if (accepted.length === 0) {
       notify({ message: t('identities.errors.notAnImage'), severity: 'error' })
       return []
@@ -258,6 +364,7 @@ export function IdentityFormDialog({
   const handleCancel = (): void => {
     if (isSaving) return
     isSettledRef.current = true
+    forgetIdentityForm(accountId)
     discardSignatureImages(client, accountId, publishedRef.current).catch(
       (error: unknown) => {
         console.warn('[identities] Images left unused on the server', error)
@@ -347,6 +454,7 @@ export function IdentityFormDialog({
           return
         }
         isSettledRef.current = true
+        forgetIdentityForm(accountId)
         await queryClient.invalidateQueries({
           queryKey: identityKeys.all(accountId)
         })
@@ -374,53 +482,51 @@ export function IdentityFormDialog({
     problem === null ? null : t(problem)
 
   const fieldIds = {
-    name: `${titleId}-name`,
-    email: `${titleId}-email`,
-    replyTo: `${titleId}-reply-to`,
-    bcc: `${titleId}-bcc`,
-    signature: `${titleId}-signature`
+    name: `${formId}-name`,
+    email: `${formId}-email`,
+    replyTo: `${formId}-reply-to`,
+    bcc: `${formId}-bcc`,
+    signature: `${formId}-signature`
   }
 
-  return (
-    <FormDialogFrame
-      title={t(identity === null ? 'identities.create' : 'identities.edit')}
-      titleId={titleId}
-      closeLabel={t(isMobile ? 'common.back' : 'common.close')}
-      onClose={handleCancel}
-      onSubmit={handleSubmit}
-      isFullScreen={isMobile}
-      footerStart={
-        hasSortOrder ? (
-          <FormControlLabel
-            control={
-              <Checkbox
-                checked={isDefault}
-                onChange={event => {
-                  setIsDefault(event.target.checked)
-                }}
-                // tmail-flutter's own boxes
-                icon={<Icon icon={CheckboxOff} size={20} />}
-                checkedIcon={<Icon icon={CheckboxOn} size={20} />}
-              />
-            }
-            label={t('identities.form.setDefault')}
-            data-testid="identity-default-checkbox"
-          />
-        ) : null
+  const defaultCheckbox = hasSortOrder ? (
+    <FormControlLabel
+      className="u-mr-auto"
+      control={
+        <Checkbox
+          checked={isDefault}
+          onChange={event => {
+            setIsDefault(event.target.checked)
+          }}
+        />
       }
+      label={t('identities.form.setDefault')}
+      data-testid="identity-default-checkbox"
+    />
+  ) : null
+
+  return (
+    <FixedDialog
+      open
+      title={t(identity === null ? 'identities.create' : 'identities.edit')}
+      size="large"
+      fullScreen={isMobile}
+      onClose={handleCancel}
+      actionsLayout={isMobile ? 'column' : 'row'}
       actions={
         <>
-          <ConfirmDialogButton
+          {isMobile ? null : defaultCheckbox}
+          <Button
+            variant="outlined"
             onClick={handleCancel}
             disabled={isSaving}
             data-testid="identity-cancel-button"
           >
             {t('common.cancel')}
-          </ConfirmDialogButton>
-          <ConfirmDialogButton
+          </Button>
+          <Button
             type="submit"
-            isMain
-            minWidth={110}
+            form={formId}
             disabled={isSaving}
             data-testid="save-identity-button"
           >
@@ -429,153 +535,168 @@ export function IdentityFormDialog({
                 ? 'identities.form.create'
                 : 'identities.form.save'
             )}
-          </ConfirmDialogButton>
+          </Button>
         </>
       }
       data-testid="identity-form-dialog"
-    >
-      <FormFieldRow
-        label={t('identities.form.nameRequired')}
-        htmlFor={fieldIds.name}
-        isStacked={isMobile}
-      >
-        <TextField
-          id={fieldIds.name}
-          inputRef={nameRef}
-          autoFocus
-          required
-          fullWidth
-          placeholder={t('identities.form.namePlaceholder')}
-          value={name}
-          onChange={event => {
-            setName(event.target.value)
-          }}
-          error={shown(nameProblem) !== null}
-          helperText={fieldError(shown(nameProblem))}
-          slotProps={{
-            htmlInput: { 'data-testid': 'identity-name-input' }
-          }}
-        />
-      </FormFieldRow>
-      <FormFieldRow
-        label={t('identities.form.emailLabel')}
-        htmlFor={fieldIds.email}
-        isStacked={isMobile}
-      >
-        <TextField
-          id={fieldIds.email}
-          select
-          fullWidth
-          value={email}
-          disabled={identity !== null}
-          onChange={event => {
-            setEmail(event.target.value)
-          }}
-          slotProps={{
-            select: { native: true },
-            htmlInput: { 'data-testid': 'identity-email-select' }
-          }}
-        >
-          {emails.map(option => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </TextField>
-      </FormFieldRow>
-      <FormFieldRow
-        label={t('identities.form.replyTo')}
-        htmlFor={fieldIds.replyTo}
-        isStacked={isMobile}
-      >
-        <TextField
-          id={fieldIds.replyTo}
-          inputRef={replyToRef}
-          fullWidth
-          placeholder={t('identities.form.addressPlaceholder')}
-          value={replyTo}
-          onChange={event => {
-            setReplyTo(event.target.value)
-          }}
-          error={shown(replyToProblem) !== null}
-          helperText={fieldError(shown(replyToProblem))}
-          slotProps={{
-            htmlInput: {
-              inputMode: 'email',
-              'aria-description': t('identities.form.addressesHelp'),
-              'data-testid': 'identity-reply-to-input'
-            }
-          }}
-        />
-      </FormFieldRow>
-      <FormFieldRow
-        label={t('identities.form.bcc')}
-        htmlFor={fieldIds.bcc}
-        isStacked={isMobile}
-      >
-        <TextField
-          id={fieldIds.bcc}
-          inputRef={bccRef}
-          fullWidth
-          placeholder={t('identities.form.addressPlaceholder')}
-          value={bcc}
-          onChange={event => {
-            setBcc(event.target.value)
-          }}
-          error={shown(bccProblem) !== null}
-          helperText={fieldError(shown(bccProblem))}
-          slotProps={{
-            htmlInput: {
-              inputMode: 'email',
-              'aria-description': t('identities.form.addressesHelp'),
-              'data-testid': 'identity-bcc-input'
-            }
-          }}
-        />
-      </FormFieldRow>
-      <FormFieldRow
-        label={t('identities.form.signature')}
-        labelId={fieldIds.signature}
-        isStacked={isMobile}
-      >
-        {/* As tmail-flutter, files dropped anywhere on the editor */}
-        <FileDropZone
-          label={t('composer.attachments.dropHere')}
-          onFiles={files => {
-            editorActionsRef.current?.insertImages(files)
-          }}
-          isFlush
-          data-testid="identity-signature-drop-zone"
-        >
-          <RichTextEditor
-            labels={{ ...labels, editor: t('identities.form.signature') }}
-            content={initialSignature}
-            colors={colors}
-            fontSizes={fontSizes}
-            fontFamilies={fontFamilies}
-            onImageFiles={handleImageFiles}
-            shouldStorePastedDataImages={canPublishImages}
-            busyLabel={storingCount > 0 ? t('composer.images.inserting') : null}
-            actions={editorActionsRef}
-            onReady={editor => {
-              editorRef.current = editor
+      content={
+        <form id={formId} onSubmit={handleSubmit} noValidate>
+          <TextField
+            id={fieldIds.name}
+            inputRef={nameRef}
+            autoFocus
+            fullWidth
+            label={t('identities.form.name')}
+            placeholder={t('identities.form.namePlaceholder')}
+            value={name}
+            onChange={event => {
+              setName(event.target.value)
             }}
-            testIds={EDITOR_TEST_IDS}
-            look="boxed"
+            error={shown(nameProblem) !== null}
+            // The name is the sender name recipients see (tf#3149)
+            helperText={
+              fieldError(shown(nameProblem)) ?? t('identities.form.nameHelp')
+            }
+            slotProps={{
+              htmlInput: {
+                'data-testid': 'identity-name-input',
+                // The user's own name: the browser may offer the saved one
+                autoComplete: 'name'
+              }
+            }}
           />
-        </FileDropZone>
-      </FormFieldRow>
-      {saveError === null ? null : (
-        <Typography
-          role="alert"
-          color="error"
-          variant="body2"
-          className="u-mt-1"
-          data-testid="identity-form-error"
-        >
-          {t(saveError)}
-        </Typography>
-      )}
-    </FormDialogFrame>
+          <TextField
+            id={fieldIds.email}
+            select
+            fullWidth
+            className="u-mt-1"
+            label={t('identities.form.emailLabel')}
+            value={email}
+            disabled={identity !== null}
+            onChange={event => {
+              setEmail(event.target.value)
+            }}
+            slotProps={{
+              select: {
+                SelectDisplayProps: {
+                  // @ts-expect-error data attributes are valid on the display
+                  'data-testid': 'identity-email-select'
+                }
+              }
+            }}
+          >
+            {emails.map(option => (
+              <MenuItem key={option} value={option}>
+                {option}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            id={fieldIds.replyTo}
+            inputRef={replyToRef}
+            fullWidth
+            className="u-mt-1"
+            label={t('identities.form.replyTo')}
+            placeholder={t('identities.form.addressPlaceholder')}
+            value={replyTo}
+            onChange={event => {
+              setReplyTo(event.target.value)
+            }}
+            error={shown(replyToProblem) !== null}
+            helperText={fieldError(shown(replyToProblem))}
+            slotProps={{
+              htmlInput: {
+                inputMode: 'email',
+                // Addresses, not words: no misspelling underline (tf#2699)
+                spellCheck: false,
+                'aria-description': t('identities.form.addressesHelp'),
+                'data-testid': 'identity-reply-to-input'
+              }
+            }}
+          />
+          <TextField
+            id={fieldIds.bcc}
+            inputRef={bccRef}
+            fullWidth
+            className="u-mt-1"
+            label={t('identities.form.bcc')}
+            placeholder={t('identities.form.addressPlaceholder')}
+            value={bcc}
+            onChange={event => {
+              setBcc(event.target.value)
+            }}
+            error={shown(bccProblem) !== null}
+            helperText={fieldError(shown(bccProblem))}
+            slotProps={{
+              htmlInput: {
+                inputMode: 'email',
+                spellCheck: false,
+                'aria-description': t('identities.form.addressesHelp'),
+                'data-testid': 'identity-bcc-input'
+              }
+            }}
+          />
+          <Typography
+            id={fieldIds.signature}
+            component="p"
+            variant="subtitle2"
+            className="u-mt-1 u-mb-half"
+          >
+            {t('identities.form.signature')}
+          </Typography>
+          {/* As tmail-flutter, files dropped anywhere on the editor */}
+          <FileDropZone
+            label={t('composer.attachments.dropHere')}
+            onFiles={files => {
+              signatureEditor.actions.current?.insertImages(files)
+            }}
+            isFlush
+            data-testid="identity-signature-drop-zone"
+          >
+            <RichTextEditor
+              {...signatureEditor.editorProps}
+              labels={{
+                ...signatureEditor.labels,
+                editor: t('identities.form.signature')
+              }}
+              content={initialSignature}
+              onImageFiles={handleImageFiles}
+              shouldStorePastedDataImages={canPublishImages}
+              imageTypes={SIGNATURE_IMAGE_TYPES}
+              busyLabel={
+                storingCount > 0 ? t('composer.images.inserting') : null
+              }
+              onReady={editor => {
+                editorRef.current = editor
+              }}
+              onUpdate={() => {
+                isSignatureChangedRef.current = true
+              }}
+              look="boxed"
+            />
+          </FileDropZone>
+          <Box
+            ref={signatureActionsRef}
+            className="u-flex u-flex-items-center u-mt-half"
+          >
+            {signatureEditor.formattingButton}
+            {signatureEditor.imageButton}
+            {signatureEditor.linkButton}
+          </Box>
+          {saveError === null ? null : (
+            <Typography
+              role="alert"
+              color="error"
+              variant="body2"
+              className="u-mt-1"
+              data-testid="identity-form-error"
+            >
+              {t(saveError)}
+            </Typography>
+          )}
+          {isMobile ? defaultCheckbox : null}
+        </form>
+      }
+    />
   )
 }

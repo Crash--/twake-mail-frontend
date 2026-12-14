@@ -2,13 +2,14 @@
 // the bottom of the screen that can be minimized or put full screen while
 // the page stays usable (Gmail's composer, chat windows): Mail needs them
 // for the composer, Chat could for conversations.
-import { Icon } from '@linagora/twake-icons'
+import { Icon, Dash, Cross, Narrow, OpenInFull } from '@linagora/twake-icons'
 import {
   Backdrop,
   Box,
   ButtonBase,
   GlobalStyles,
   Paper,
+  radius,
   Typography
 } from '@linagora/twake-mui'
 import FocusTrap from '@mui/material/Unstable_TrapFocus'
@@ -23,28 +24,18 @@ import {
   type ReactNode
 } from 'react'
 
-import {
-  Cancel,
-  Dash,
-  Fullscreen,
-  FullscreenExit,
-  Top
-} from '@/ds/FlutterIcons/FlutterIcons'
 import { ActionIconButton } from '@/ds/ActionIconButton/ActionIconButton'
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
+import { TOAST_AVOID } from '@/ds/ToastRegion/toastPlacement'
 import { useVisualViewport } from '@/ds/useVisualViewport/useVisualViewport'
 
 /** Where the window is: in the dock, its title bar only, or over the page */
 export type DockedWindowMode = 'normal' | 'minimized' | 'fullscreen'
 
-/**
- * A window alone in the dock is 55 % of the screen wide and 85 % high, as
- * tmail-flutter's (`DesktopResponsiveContainerView`); several are 600 × 525
- * px each
- */
+/** Size of a window in the dock, in px (Figma: 790 x 634) */
 export const DOCKED_WINDOW_WIDTH = 790
-export const SHARED_WINDOW_WIDTH = 600
-const SHARED_WINDOW_HEIGHT = 525
+const DOCKED_WINDOW_HEIGHT = 634
+/** The window stays under the search of the top bar, as before: the screen less this */
+const DOCKED_WINDOW_TOP_ROOM = 138
 /** Width of a minimized window (its title bar), in px */
 export const MINIMIZED_WINDOW_WIDTH = 400
 
@@ -52,35 +43,14 @@ export const MINIMIZED_WINDOW_WIDTH = 400
 const TABLET_WINDOW_HEIGHT = 710
 /** From the edges of the screen, the composer card of tablets, in px */
 const CARD_INSET = 24
-const TITLE_BAR_HEIGHT = 52
-/**
- * tmail-flutter's `AppBarComposerWidgetStyle`: 24 px from the edges, 20 px
- * black icons in 26 px buttons, 8 px apart
- */
-const TITLE_BAR_PADDING = '24px'
-const TITLE_BAR_BUTTON_SIZE = 26
-const TITLE_BAR_ICON_SIZE = 20
-const TITLE_BAR_GAP = '8px'
-const TITLE_BAR_ICON_COLOR = TMAIL.textBlack
-/** The title of tmail-flutter's composer: Medium 17 / 22, black, no tracking */
-const TITLE_SX = {
-  fontSize: 17,
-  fontWeight: 500,
-  lineHeight: '22px',
-  letterSpacing: 0,
-  color: TMAIL.textBlack
-} as const
+const TITLE_BAR_HEIGHT = 44
 /** Gap between the expanded window and the edges of the screen */
-// tmail-flutter's full screen composer: 85 % × 90 % of the screen, centred
 const FULLSCREEN_INSET = {
-  top: '5vh',
-  right: '7.5vw',
-  bottom: '5vh',
-  left: '7.5vw'
+  top: 64,
+  right: 'min(80px, 5vw)',
+  bottom: 72,
+  left: 'min(136px, 8vw)'
 } as const
-/** Material elevation 16, the shadow of tmail-flutter's composer */
-const WINDOW_SHADOW =
-  '0 8px 10px -5px rgba(0, 0, 0, 0.2), 0 16px 24px 2px rgba(0, 0, 0, 0.14), 0 6px 30px 5px rgba(0, 0, 0, 0.12)'
 
 /** `view-transition-class` of the windows (and the backdrop) that opt in */
 const VIEW_TRANSITION_CLASS = 'docked-window'
@@ -136,8 +106,6 @@ export interface DockedWindowProps {
    * middle (`centered`, large tablets); only the close button
    */
   card?: 'full' | 'centered'
-  /** Other windows share the dock: 525 px high rather than 85 % */
-  isShared?: boolean
   /** Width in the dock, in px (the dock shrinks windows to fit) */
   width?: number
   labels: DockedWindowLabels
@@ -172,7 +140,7 @@ interface TitleBarButtonProps {
   'data-testid'?: string
 }
 
-/** A button of the title bar: a 20 px black icon in 26 px */
+/** A button of the title bar (Figma): 32 px, twake-icons' 16 px default */
 function TitleBarButton({
   label,
   icon,
@@ -180,18 +148,8 @@ function TitleBarButton({
   'data-testid': testId
 }: TitleBarButtonProps): ReactElement {
   return (
-    <ActionIconButton
-      label={label}
-      size={TITLE_BAR_BUTTON_SIZE}
-      onClick={onClick}
-      data-testid={testId}
-    >
-      <Icon
-        icon={icon}
-        size={TITLE_BAR_ICON_SIZE}
-        color={TITLE_BAR_ICON_COLOR}
-        aria-hidden="true"
-      />
+    <ActionIconButton label={label} onClick={onClick} data-testid={testId}>
+      <Icon icon={icon} aria-hidden="true" />
     </ActionIconButton>
   )
 }
@@ -228,7 +186,6 @@ export function DockedWindow({
   isTitleCentered = false,
   isTall = false,
   card,
-  isShared = false,
   width = DOCKED_WINDOW_WIDTH,
   labels,
   onModeChange,
@@ -304,7 +261,7 @@ export function DockedWindow({
   const closeButton = (
     <TitleBarButton
       label={labels.close}
-      icon={Cancel}
+      icon={Cross}
       onClick={onClose}
       data-testid={testIds.close}
     />
@@ -312,7 +269,7 @@ export function DockedWindow({
   const fullscreenButton = (
     <TitleBarButton
       label={fullscreenLabel}
-      icon={mode === 'fullscreen' ? FullscreenExit : Fullscreen}
+      icon={mode === 'fullscreen' ? Narrow : OpenInFull}
       onClick={() => {
         onModeChange(mode === 'fullscreen' ? 'normal' : 'fullscreen')
       }}
@@ -340,20 +297,20 @@ export function DockedWindow({
     </>
   )
 
-  // tmail-flutter's `MinimizeComposerWidget`: close, full screen and show
-  // first, then the title
+  // The Figma's reduced composer: the title, then the buttons of the open
+  // window, the same "−" showing it again
   const minimizedControls = (
     <>
-      {closeButton}
-      {fullscreenButton}
       <TitleBarButton
         label={labels.restore}
-        icon={Top}
+        icon={Dash}
         onClick={() => {
           onModeChange('normal')
         }}
         data-testid={testIds.minimize}
       />
+      {fullscreenButton}
+      {closeButton}
     </>
   )
 
@@ -374,16 +331,14 @@ export function DockedWindow({
           aria-labelledby={titleId}
           aria-modal={isFullscreen ? true : undefined}
           tabIndex={-1}
-          elevation={0}
+          // As the search filters panel (docs/decisions.md, 2026-11-23)
+          elevation={8}
           onKeyDown={handleKeyDown}
           className="u-flex u-flex-column u-ov-hidden"
           sx={[
             {
               pointerEvents: 'auto',
-              // tmail-flutter's composer: a 28 px radius, elevation 16
-              // Minimized: tmail-flutter's white bar rounded by 24
-              borderRadius: isMinimized ? '24px' : '28px',
-              boxShadow: WINDOW_SHADOW,
+              borderRadius: radius.md,
               ...(viewTransitionName === undefined
                 ? {}
                 : {
@@ -432,13 +387,14 @@ export function DockedWindow({
                         ? TITLE_BAR_HEIGHT
                         : isTall
                           ? `min(${TABLET_WINDOW_HEIGHT}px, calc(100dvh - 96px))`
-                          : isShared
-                            ? `min(${SHARED_WINDOW_HEIGHT}px, calc(100dvh - 40px))`
-                            : '85dvh'
+                          : `min(${DOCKED_WINDOW_HEIGHT}px, calc(100dvh - ${DOCKED_WINDOW_TOP_ROOM}px))`
                     }
           ]}
           data-testid={testIds.window}
           data-mode={isModal ? 'fullscreen' : mode}
+          // In the dock, open or minimized, over the page: the toasts go
+          // beside it (`ds/ToastRegion`)
+          {...(isFullscreen ? {} : { [TOAST_AVOID]: '' })}
         >
           {hasNoTitleBar ? (
             <h2 id={titleId} className="u-visuallyhidden">
@@ -449,17 +405,17 @@ export function DockedWindow({
               className="u-flex u-flex-items-center u-flex-shrink-0"
               sx={{
                 height: TITLE_BAR_HEIGHT,
-                px: TITLE_BAR_PADDING,
-                // No rule under it: the grey bar meets the white fields
-                bgcolor: isMinimized ? TMAIL.surface : TMAIL.background,
-                gap: TITLE_BAR_GAP,
+                px: 2,
+                bgcolor: 'background.default',
+                borderBottom: isMinimized ? 0 : 1,
+                borderColor: 'divider',
+                gap: 0.5,
                 ...(isCentered
                   ? { display: 'grid', gridTemplateColumns: '1fr auto 1fr' }
                   : {})
               }}
             >
               {isCentered ? <span /> : null}
-              {isMinimized ? minimizedControls : null}
               {isMinimized ? (
                 <ButtonBase
                   ref={restoreRef}
@@ -471,13 +427,7 @@ export function DockedWindow({
                   aria-label={`${labels.restore}: ${title}`}
                 >
                   {/* Not a heading: it would sit inside the button, where it is lost */}
-                  <Typography
-                    id={titleId}
-                    component="span"
-                    variant="h5"
-                    noWrap
-                    sx={TITLE_SX}
-                  >
+                  <Typography id={titleId} component="span" variant="h5" noWrap>
                     {title}
                   </Typography>
                 </ButtonBase>
@@ -488,7 +438,6 @@ export function DockedWindow({
                   variant="h5"
                   noWrap
                   className={isCentered ? undefined : 'u-flex-auto'}
-                  sx={TITLE_SX}
                 >
                   {title}
                 </Typography>
@@ -496,11 +445,13 @@ export function DockedWindow({
               {isCentered ? (
                 <Box
                   className="u-flex u-flex-items-center"
-                  sx={{ gap: TITLE_BAR_GAP, justifyContent: 'flex-end' }}
+                  sx={{ gap: 0.5, justifyContent: 'flex-end' }}
                 >
                   {controls}
                 </Box>
-              ) : isMinimized ? null : (
+              ) : isMinimized ? (
+                minimizedControls
+              ) : (
                 controls
               )}
             </Box>
@@ -521,8 +472,6 @@ export function DockedWindow({
           open
           // The dock lets clicks through: not the backdrop
           sx={{
-            // tmail-flutter dims the page behind (black at 38 %)
-            ...(isCompact ? {} : { backgroundColor: 'rgba(0, 0, 0, 0.38)' }),
             zIndex: theme => theme.zIndex.modal - 1,
             pointerEvents: 'auto',
             ...(viewTransitionName === undefined

@@ -2,14 +2,17 @@ import { Icon } from '@linagora/twake-icons'
 
 import { renderDs } from '@/ds/testing/renderDs'
 
-import { ProfilesSettingsIcon, SignOutSettingsIcon } from './SettingsIcons'
+import {
+  KeyboardSettingsIcon,
+  LabelImportantOutlineIcon
+} from './SettingsIcons'
 
 describe('SettingsIcons', () => {
   it('draws in the current colour', () => {
     const { container } = renderDs(
       <>
-        <Icon icon={ProfilesSettingsIcon} />
-        <Icon icon={SignOutSettingsIcon} />
+        <Icon icon={KeyboardSettingsIcon} />
+        <Icon icon={LabelImportantOutlineIcon} />
       </>
     )
 

@@ -7,6 +7,7 @@ import {
   useRef,
   type FocusEvent,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactElement,
   type ReactNode
 } from 'react'
@@ -90,7 +91,7 @@ function toRow(item: HTMLElement): NavTreeRow {
  * - Down / Up: next / previous row; Home / End: first / last;
  * - Right: expands a collapsed row (its `[data-nav-toggle]` button), or goes
  *   to its first child; Left: collapses an expanded row, or goes to its
- *   parent; Enter: follows the link of the row; letters: typeahead;
+ *   parent; Enter: follows the link of the row (or toggles a row without one); letters: typeahead;
  * - when the row holding the focus leaves the tree, the focus goes to the
  *   row that takes its place instead of falling back to the page.
  * The DOM is read and its `tabindex` kept in step by a `MutationObserver`,
@@ -108,6 +109,13 @@ export function NavTree({
   const hasFocusRef = useRef(false)
   const typedRef = useRef('')
   const typedTimerRef = useRef<number | null>(null)
+  const isPressedRef = useRef(false)
+  // The row waiting for the press to end to take the focus: `finish` gives
+  // it the focus now, `stop` gives up
+  const deferredFocusRef = useRef<{
+    finish: () => void
+    stop: () => void
+  } | null>(null)
   const isTree = role === 'tree'
 
   useEffect(() => {
@@ -157,9 +165,52 @@ export function NavTree({
       if (typedTimerRef.current !== null) {
         window.clearTimeout(typedTimerRef.current)
       }
+      deferredFocusRef.current?.stop()
     },
     []
   )
+
+  const handlePointerDown = (event: PointerEvent<HTMLUListElement>): void => {
+    // Only the main button drags: a right click opens a menu, which takes
+    // the focus, so the row must have it at once, before the menu opens
+    if (event.button !== 0) return
+    isPressedRef.current = true
+    const release = (): void => {
+      isPressedRef.current = false
+    }
+    window.addEventListener('pointerup', release, { once: true })
+    window.addEventListener('dragend', release, { once: true })
+  }
+
+  /**
+   * Moving the focus while the button is pressed cancels the drag the
+   * press may start (a row dragged onto another): the row takes it once
+   * the press, or the drag, ends, unless it went elsewhere meanwhile
+   */
+  const focusAfterPress = (item: HTMLElement): void => {
+    deferredFocusRef.current?.stop()
+    const finish = (): void => {
+      stop()
+      const active = document.activeElement
+      const isStillHere =
+        active === null || active === document.body || item.contains(active)
+      if (item.isConnected && isStillHere) item.focus({ preventScroll: true })
+    }
+    const stop = (): void => {
+      window.removeEventListener('pointerup', finish)
+      window.removeEventListener('dragend', finish)
+      deferredFocusRef.current = null
+    }
+    window.addEventListener('pointerup', finish)
+    window.addEventListener('dragend', finish)
+    deferredFocusRef.current = { finish, stop }
+  }
+
+  // A press that opens a menu (Ctrl+click on macOS) does not drag: the row
+  // takes the focus before the menu does, which gives it back to the row
+  const handleContextMenu = (): void => {
+    deferredFocusRef.current?.finish()
+  }
 
   const handleFocus = (event: FocusEvent<HTMLElement>): void => {
     const root = rootRef.current
@@ -170,7 +221,11 @@ export function NavTree({
     // Reached with the pointer, the link hands the focus to its row, which
     // is where the arrow keys start from
     if (target !== item && target.matches(ROW_LINK)) {
-      item.focus({ preventScroll: true })
+      if (isPressedRef.current) {
+        focusAfterPress(item)
+      } else {
+        item.focus({ preventScroll: true })
+      }
       return
     }
     const items = getItems(root)
@@ -240,7 +295,10 @@ export function NavTree({
       event.preventDefault()
       toggle.click()
     } else {
-      const link = target.querySelector<HTMLElement>(ROW_LINK)
+      // A row without a link, a container, opens or closes instead
+      const link =
+        target.querySelector<HTMLElement>(ROW_LINK) ??
+        target.querySelector<HTMLElement>('[data-nav-toggle]')
       if (link === null) return
       event.preventDefault()
       link.click()
@@ -252,6 +310,8 @@ export function NavTree({
       ref={rootRef}
       sx={{ my: 0 }}
       role={role}
+      onPointerDown={handlePointerDown}
+      onContextMenu={handleContextMenu}
       onFocus={handleFocus}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}

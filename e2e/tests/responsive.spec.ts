@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { LoginPage } from '../pages'
 import { expectNoA11yViolations } from '../support/a11y'
@@ -32,17 +32,13 @@ test.describe('RESP responsive layout', () => {
     test.describe(`at ${viewport.width} px`, () => {
       test.use({ viewport })
 
-      test(`RESP-01 the screens reflow at ${viewport.width} px without horizontal scrolling`, async ({
+      test(`RESP-01 the screens reflow at ${viewport.width} px without horizontal scrolling`, { tag: '@desktop-only' }, async ({
         page,
         user,
         jmap
       }) => {
         // A browser window zoomed to 400 % (320 px) or 200 % (640 px): the
         // phone and tablet projects have their own screens
-        test.skip(
-          test.info().project.name !== 'chromium',
-          'desktop browser zoom'
-        )
         await jmap.sendEmail({
           to: user.email,
           subject: LONG_SUBJECT,
@@ -79,12 +75,10 @@ test.describe('RESP responsive layout', () => {
     })
   }
 
-  test('RESP-02 the folder drawer keeps the focus and gives it back', async ({
+  test('RESP-02 the folder drawer keeps the focus and gives it back', { tag: '@touch-only' }, async ({
     page,
-    user,
-    isMobile
+    user
   }) => {
-    test.skip(!isMobile, 'no drawer on a desktop')
     const mailbox = await new LoginPage(page).loginAs(user)
     const drawerHasFocus = (): Promise<boolean> =>
       page.evaluate(
@@ -113,11 +107,10 @@ test.describe('RESP responsive layout', () => {
     await expect(mailbox.folderMenuButton).toBeFocused()
   })
 
-  test('RESP-03 the search sits under the bar of a phone, as tmail-flutter', async ({
+  test('RESP-03 the search sits under the bar of a phone, as tmail-flutter', { tag: '@phone-only' }, async ({
     page,
     user
   }) => {
-    test.skip(test.info().project.name !== 'mobile', 'phones only')
     await new LoginPage(page).loginAs(user)
 
     const input = page.getByTestId('search-input')
@@ -138,15 +131,131 @@ test.describe('RESP responsive layout', () => {
     await expect(input).toBeFocused()
   })
 
+  // twake-mui's inputs are 16 px under `md` (769 px) and 14 px from it,
+  // whatever the pointer: a tablet or a phone held sideways stay at 14 px
+  test('RESP-07 on a phone the fields are 16 px, so that iOS Safari does not zoom into them', { tag: '@phone-only' }, async ({
+    page,
+    user
+  }) => {
+    const fontSize = async (locator: Locator): Promise<number> =>
+      Number.parseFloat(
+        await locator.evaluate(element => getComputedStyle(element).fontSize)
+      )
+    const mailbox = await new LoginPage(page).loginAs(user)
+    // A field of twake-mui that Mail does not size itself
+    expect(await fontSize(page.getByTestId('search-input'))).toBeGreaterThanOrEqual(16)
+    // The folder search of the drawer, whose theme has wide-screen breakpoints
+    await page.getByTestId('mobile-mailbox-menu-button').click()
+    await page.getByTestId('mailbox-search-button').click()
+    expect(
+      await fontSize(page.getByTestId('mailbox-search-input'))
+    ).toBeGreaterThanOrEqual(16)
+    // The first Escape closes the folder search, the second the drawer
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('mailbox-drawer')).toBeHidden()
+
+    const composer = await mailbox.compose()
+    await expect(composer.editor).toBeVisible()
+    // The editor is the editable node itself, the one iOS looks at
+    await expect(composer.editor).toHaveAttribute('contenteditable', 'true')
+    for (const field of [
+      composer.editor,
+      composer.recipientInput('to'),
+      composer.subjectInput
+    ]) {
+      expect(await fontSize(field)).toBeGreaterThanOrEqual(16)
+    }
+
+    await composer.editor.click()
+    await page.keyboard.press('Control+K')
+    const dialog = page.getByRole('dialog', { name: 'Insert link' })
+    await expect(dialog).toBeVisible()
+    for (const testId of ['link-dialog-text-input', 'link-dialog-url-input']) {
+      expect(await fontSize(dialog.getByTestId(testId))).toBeGreaterThanOrEqual(16)
+    }
+  })
+
+  test('RESP-09 the Compose button folds to its icon while the list scrolls, and unfolds once it stops', { tag: '@touch-only' }, async ({
+    page,
+    user,
+    jmap
+  }) => {
+    for (let index = 1; index <= 20; index += 1) {
+      await jmap.createEmailIn((await jmap.findMailboxByRole('inbox')).id, {
+        subject: `Row ${index}`
+      })
+    }
+    const mailbox = await new LoginPage(page).loginAs(user)
+    await expect(mailbox.emailRow('Row 20')).toBeVisible()
+    const button = mailbox.composeButton
+    const widthOverHeight = async (): Promise<number> => {
+      const box = await button.boundingBox()
+      return Math.round((box?.width ?? 0) - (box?.height ?? 0))
+    }
+    // Extended: the label is beside the icon
+    await expect.poll(widthOverHeight).toBeGreaterThan(20)
+
+    const row = await mailbox.emailRow('Row 18').boundingBox()
+    await page.mouse.move(100, (row?.y ?? 300) + 10)
+    // One step every 100 ms, under the idle delay: the button stays folded
+    // while the steps go on, and is measured then, once the fold is drawn.
+    // The wait is the cadence of the scrolling itself, not a wait for a state
+    let folded = Number.NaN
+    let foldedHeight = Number.NaN
+    for (let step = 0; step < 10; step += 1) {
+      await page.mouse.wheel(0, 30)
+      await page.waitForTimeout(100)
+      if (step === 7) {
+        await expect(button).toHaveAccessibleName('Compose')
+        folded = await widthOverHeight()
+        foldedHeight = Math.round((await button.boundingBox())?.height ?? 0)
+      }
+    }
+    // The label has slid away: the button is a 48 px square
+    expect(folded).toBe(0)
+    expect(foldedHeight).toBe(48)
+    await expect.poll(widthOverHeight).toBeGreaterThan(20)
+
+    // Back from an email, the list scrolls back to where it was: that is
+    // no scrolling by the user, the button never folds
+    const email = await mailbox.openEmail('Row 10')
+    await page.evaluate(() => {
+      const seen = { folded: false }
+      Object.assign(window, { e2eFabFolds: seen })
+      const watch = (): void => {
+        const box = document
+          .querySelector('[data-testid="compose-email-button"]')
+          ?.getBoundingClientRect()
+        if (box !== undefined && box.width - box.height < 20) {
+          seen.folded = true
+        }
+        requestAnimationFrame(watch)
+      }
+      requestAnimationFrame(watch)
+    })
+    await email.back()
+    await expect(mailbox.emailRow('Row 10')).toBeVisible()
+    // An absence has no state to wait for: the watch lasts long enough for a
+    // late restore of the scroll, twice the idle delay
+    await page.waitForTimeout(600)
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { e2eFabFolds: { folded: boolean } })
+            .e2eFabFolds.folded
+      )
+    ).toBe(false)
+  })
+
   test.describe('on a large tablet', () => {
     test.use({ viewport: { width: 1024, height: 768 } })
 
-    test('RESP-04 the list stays beside the email being read', async ({
+    test('RESP-04 the list stays beside the email being read', { tag: '@desktop-only' }, async ({
       page,
       user,
       jmap
     }) => {
-      test.skip(test.info().project.name !== 'chromium', 'one run is enough')
       await jmap.sendEmail({ to: user.email, subject: 'first', text: 'one' })
       await jmap.waitForEmail({ subject: 'first' })
       await jmap.sendEmail({ to: user.email, subject: 'second', text: 'two' })
@@ -177,12 +286,11 @@ test.describe('RESP responsive layout', () => {
       isMobile: true
     })
 
-    test('RESP-05 the list and the email work in landscape', async ({
+    test('RESP-05 the list and the email work in landscape', { tag: '@desktop-only' }, async ({
       page,
       user,
       jmap
     }) => {
-      test.skip(test.info().project.name !== 'chromium', 'one run is enough')
       await jmap.sendEmail({
         to: user.email,
         subject: 'sideways',
@@ -197,16 +305,85 @@ test.describe('RESP responsive layout', () => {
       await email.back()
       await expect(mailbox.emailRow('sideways')).toBeVisible()
     })
+
+    test('RESP-08 past md on a touch screen, the fields of the composer stay 16 px, so that iOS Safari does not zoom into them', { tag: '@desktop-only' }, async ({
+      page,
+      user
+    }) => {
+      const mailbox = await new LoginPage(page).loginAs(user)
+      expect(
+        await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+      ).toBe(true)
+      const composer = await mailbox.compose()
+      await expect(composer.editor).toBeVisible()
+      for (const field of [
+        composer.editor,
+        composer.recipientInput('to'),
+        composer.subjectInput
+      ]) {
+        const fontSize = await field.evaluate(
+          element => getComputedStyle(element).fontSize
+        )
+        expect(Number.parseFloat(fontSize)).toBeGreaterThanOrEqual(16)
+      }
+    })
   })
 
   test.describe('on a desktop', () => {
     test.use({ viewport: { width: 1440, height: 789 } })
 
-    test('RESP-06 without the platform, the bar of tmail-flutter holds the logotype, the search and the account', async ({
+    test('RESP-10 with the split view preference, the list stays beside the email being read, and goes away again without a reload', { tag: '@desktop-only' }, async ({
+      page,
+      user,
+      jmap
+    }) => {
+      await jmap.sendEmail({ to: user.email, subject: 'first', text: 'one' })
+      await jmap.waitForEmail({ subject: 'first' })
+      await jmap.sendEmail({ to: user.email, subject: 'second', text: 'two' })
+      await jmap.waitForEmail({ subject: 'second' })
+      const mailbox = await new LoginPage(page).loginAs(user)
+      const toggle = page
+        .getByTestId('split-view-setting-toggle')
+        .getByRole('switch')
+      const setSplitView = async (isEnabled: boolean): Promise<void> => {
+        const settings = await mailbox.openSettings()
+        await settings.open('preferences')
+        await toggle.setChecked(isEnabled)
+        await expect(toggle).toBeChecked({ checked: isEnabled })
+        await settings.backToMail()
+      }
+
+      // Off by default: the email takes the place of the list
+      let email = await mailbox.openEmail('first')
+      await expect(mailbox.emailRow('second')).toBeHidden()
+      await email.back()
+
+      await setSplitView(true)
+      await expect(page.getByTestId('email-view-empty')).toBeVisible()
+      email = await mailbox.openEmail('first')
+      await expect(mailbox.emailRow('second')).toBeVisible()
+      await expect(mailbox.emailRow('first').getByRole('link')).toHaveAttribute(
+        'aria-current',
+        'true'
+      )
+      const row = await mailbox.emailRow('second').boundingBox()
+      expect(row?.width).toBeLessThanOrEqual(375)
+      await expectNoA11yViolations(page)
+
+      await email.backButton.click()
+      await expect(email.root).toBeHidden()
+      await expect(page.getByTestId('email-view-empty')).toBeVisible()
+      await expect(mailbox.emailRow('first').getByRole('link')).toBeFocused()
+
+      await setSplitView(false)
+      await mailbox.openEmail('second')
+      await expect(mailbox.emailRow('first')).toBeHidden()
+    })
+
+    test('RESP-06 without the platform, the bar of tmail-flutter holds the logotype and the account, the search starts the page under it', { tag: '@desktop-only' }, async ({
       page,
       user
     }) => {
-      test.skip(test.info().project.name !== 'chromium', 'desktop only')
       const mailbox = await new LoginPage(page).loginAs(user)
 
       const bar = await page.getByTestId('twake-bar').boundingBox()
@@ -220,20 +397,19 @@ test.describe('RESP responsive layout', () => {
       if (!bar || !search || !toolbar || !account || !sidebar) {
         throw new Error('A part of the top of the page is not shown')
       }
-      // Full width above the sidebar and the body, 80 px high
+      // Full width above the sidebar and the body, 48 px high
       expect(bar.x).toBe(0)
       expect(bar.width).toBe(1440)
-      expect(Math.abs(bar.height - 80)).toBeLessThanOrEqual(1)
+      expect(Math.abs(bar.height - 48)).toBeLessThanOrEqual(1)
       expect(sidebar.y).toBeGreaterThanOrEqual(bar.y + bar.height)
-      // The search is in the bar, the initial of the user at its far end
-      expect(search.y).toBeGreaterThanOrEqual(bar.y)
-      expect(search.y + search.height).toBeLessThanOrEqual(bar.y + bar.height)
-      expect(account.x).toBeGreaterThan(search.x + search.width)
+      // The initial of the user is in the bar, the search in the page under it
       expect(
         Math.abs(account.y + account.height / 2 - (bar.y + bar.height / 2))
       ).toBeLessThan(8)
-      // The list toolbar is under the bar
-      expect(toolbar.y).toBeGreaterThanOrEqual(bar.y + bar.height)
+      expect(search.y).toBeGreaterThanOrEqual(bar.y + bar.height)
+      expect(search.width).toBeLessThanOrEqual(820)
+      // The list toolbar is under the search
+      expect(toolbar.y).toBeGreaterThanOrEqual(search.y + search.height)
       await expect(mailbox.selectionToolbar).toBeHidden()
       await expectNoA11yViolations(page)
     })

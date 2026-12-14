@@ -1,4 +1,26 @@
-import { imageBlobType, previewKind } from './attachmentPreview'
+import {
+  imageBlobType,
+  inlineImageBlobType,
+  isInlineImageType,
+  previewKind
+} from './attachmentPreview'
+
+const OCTET_STREAM = 'application/octet-stream'
+
+describe('inlineImageBlobType', () => {
+  it.each([
+    ['image/png', 'image/png'],
+    ['IMAGE/JPEG', 'image/jpeg'],
+    ['image/gif', 'image/gif'],
+    ['image/svg+xml', 'application/octet-stream'],
+    ['text/html', 'application/octet-stream'],
+    ['application/xml', 'application/octet-stream'],
+    ['image/x-unknown', 'application/octet-stream']
+  ] as const)('types an inline %s blob as %s', (declared, expected) => {
+    expect(inlineImageBlobType(declared)).toBe(expected)
+    expect(isInlineImageType(declared)).toBe(expected !== OCTET_STREAM)
+  })
+})
 
 describe('previewKind', () => {
   it.each([
@@ -33,5 +55,22 @@ describe('imageBlobType', () => {
     expect(imageBlobType({ type: 'text/html', name: 'a.heic' })).toBe(
       'application/octet-stream'
     )
+  })
+
+  it('never returns an inherited Object.prototype member', () => {
+    const names = [
+      'photo.constructor',
+      'photo.__proto__',
+      'photo.toString',
+      'photo.hasOwnProperty'
+    ]
+    for (const name of names) {
+      expect(imageBlobType({ type: 'image/x-foo', name })).toBe(
+        'application/octet-stream'
+      )
+      expect(imageBlobType({ type: 'application/octet-stream', name })).toBe(
+        'application/octet-stream'
+      )
+    }
   })
 })

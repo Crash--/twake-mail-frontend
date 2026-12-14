@@ -9,3 +9,4 @@ deploy/docker-compose
 deploy/helm
 docs
 public/.env.js
+public/i18n-overrides.js

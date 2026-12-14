@@ -8,7 +8,8 @@ const OPENID_CONFIGURATION_PATH = '/.well-known/openid-configuration'
 const REQUEST_TIMEOUT_MS = 5000
 
 function removeTrailingSlashes(value: string): string {
-  return value.replace(/\/+$/, '')
+  // (?<!…): a run is tried from its first character only (ReDoS)
+  return value.replace(/(?<!\/)\/+$/, '')
 }
 
 function toHttpUrl(value: unknown): URL | null {
@@ -21,21 +22,62 @@ function toHttpUrl(value: unknown): URL | null {
   }
 }
 
+/**
+ * `absent`: the server answered and has none (a 404 or a 410, a JSON
+ * document without it, or a 2xx body that is neither JSON nor HTML).
+ * `unavailable`: it may have one but did not answer (any other error
+ * status, such as a 401 or 403 in front of the SSO, an HTML page or a page
+ * reached through a redirection that is not JSON, a timeout, a network
+ * error). A JSON document is read the same with or without a redirection.
+ */
+export type DiscoveryResult<T> =
+  { ok: true; value: T } | { ok: false; error: 'absent' | 'unavailable' }
+
+const ABSENT_STATUSES: readonly number[] = [404, 410]
+
+const ABSENT = { ok: false, error: 'absent' } as const
+const UNAVAILABLE = { ok: false, error: 'unavailable' } as const
+
 async function fetchJson(
   url: string,
   fetchFn: typeof fetch,
-  accept: string
-): Promise<unknown> {
+  accept: string,
+  /** What a fetch failing with a `TypeError` tells */
+  networkError: typeof ABSENT | typeof UNAVAILABLE = UNAVAILABLE
+): Promise<DiscoveryResult<unknown>> {
+  let response: Response
   try {
     // A public document: never the credentials of the user
-    const response = await fetchFn(url, {
+    response = await fetchFn(url, {
       credentials: 'omit',
       headers: { Accept: accept },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     })
-    return response.ok ? ((await response.json()) as unknown) : null
-  } catch {
-    return null
+  } catch (error: unknown) {
+    // A network error, or an answer blocked for want of CORS headers: fetch
+    // cannot tell them apart
+    return error instanceof TypeError ? networkError : UNAVAILABLE
+  }
+  if (!response.ok) {
+    return ABSENT_STATUSES.includes(response.status) ? ABSENT : UNAVAILABLE
+  }
+  try {
+    return { ok: true, value: (await response.json()) as unknown }
+  } catch (error: unknown) {
+    // The timeout or the connection cut mid-body is no answer
+    const isNotJson =
+      typeof error === 'object' &&
+      error !== null &&
+      'name' in error &&
+      error.name === 'SyntaxError'
+    if (!isNotJson) return UNAVAILABLE
+    // Not JSON is an answer, unless it is the login page an authentication
+    // proxy redirected to. A JSON document after a redirection (RFC 7033
+    // §4.2: http to https, another host) is read as any other
+    const isHtml = (response.headers.get('content-type') ?? '').includes(
+      'text/html'
+    )
+    return response.redirected || isHtml ? UNAVAILABLE : ABSENT
   }
 }
 
@@ -58,15 +100,15 @@ function readString(value: unknown, key: string): unknown {
  * The issuer of the SSO of a JMAP server, as tmail-flutter asks for it: the
  * WebFinger of the origin of the server, `GET
  * <serverUrl>/.well-known/webfinger?resource=<origin>&rel=<issuer relation>`.
- * The link of the issuer relation, else the first one (tmail-flutter takes
- * that one). Null when the server has none or does not answer in time.
+ * Only the link of the issuer relation: unlike tmail-flutter, never another
+ * link of the document, which may point anywhere.
  */
 export async function findIssuerByWebFinger(
   serverUrl: string,
   fetchFn: typeof fetch = fetch
-): Promise<string | null> {
+): Promise<DiscoveryResult<string>> {
   const server = toHttpUrl(serverUrl)
-  if (server === null) return null
+  if (server === null) return ABSENT
   const url = new URL(`${removeTrailingSlashes(serverUrl)}${WEBFINGER_PATH}`)
   url.searchParams.set('resource', server.origin)
   url.searchParams.set('rel', ISSUER_REL)
@@ -76,26 +118,54 @@ export async function findIssuerByWebFinger(
     fetchFn,
     'application/jrd+json, application/json'
   )
-  const links = readLinks(document)
-  const link =
-    links.find(candidate => readString(candidate, 'rel') === ISSUER_REL) ??
-    links[0]
+  if (!document.ok) return document
+  const link = readLinks(document.value).find(
+    candidate => readString(candidate, 'rel') === ISSUER_REL
+  )
   const issuer = toHttpUrl(readString(link, 'href'))
-  return issuer === null ? null : removeTrailingSlashes(issuer.href)
+  return issuer === null
+    ? ABSENT
+    : { ok: true, value: removeTrailingSlashes(issuer.href) }
+}
+
+/**
+ * Whether two issuer URLs are the same once normalised by the URL parser
+ * (case of the scheme and host, default port), trailing slashes aside
+ */
+function isSameIssuer(issuer: unknown, issuerUrl: string): boolean {
+  const found = toHttpUrl(issuer)
+  const expected = toHttpUrl(issuerUrl)
+  return (
+    found !== null &&
+    expected !== null &&
+    removeTrailingSlashes(found.href) === removeTrailingSlashes(expected.href)
+  )
 }
 
 /**
  * Whether a URL is the issuer of an OpenID Connect provider: its
- * `/.well-known/openid-configuration` answers with a document.
+ * `/.well-known/openid-configuration` answers with a document whose `issuer`
+ * is that URL (OpenID Connect Discovery §4.3; trailing slashes aside); one
+ * naming another issuer is `unavailable`, a misconfiguration. A JMAP
+ * server without SSO seldom answers CORS there: an answer the browser
+ * blocks counts as none, not as an outage (WebFinger tells those).
  */
 export async function isOpenIdIssuer(
   issuerUrl: string,
   fetchFn: typeof fetch = fetch
-): Promise<boolean> {
+): Promise<DiscoveryResult<true>> {
   const document = await fetchJson(
     `${removeTrailingSlashes(issuerUrl)}${OPENID_CONFIGURATION_PATH}`,
     fetchFn,
-    'application/json'
+    'application/json',
+    ABSENT
   )
-  return typeof readString(document, 'issuer') === 'string'
+  if (!document.ok) return document
+  const issuer = readString(document.value, 'issuer')
+  if (typeof issuer !== 'string') return ABSENT
+  // Another issuer: a misconfigured SSO, told as such rather than taken for
+  // no SSO, which would fall back to the password form without a word
+  return isSameIssuer(issuer, issuerUrl)
+    ? { ok: true, value: true }
+    : UNAVAILABLE
 }

@@ -92,6 +92,12 @@ export class ComposerPage {
     return menu.getByRole('menuitem').or(menu.getByRole('menuitemcheckbox'))
   }
 
+  /** Opens the emoji picker, from the More menu */
+  async openEmojiPicker(): Promise<void> {
+    await this.moreButton.click()
+    await this.page.getByTestId('composer-emoji-item').click()
+  }
+
   /** The horizontal overflow of the page and of the window, in px (0: none) */
   async horizontalOverflow(): Promise<{ page: number; window: number }> {
     return this.page.evaluate(
@@ -125,9 +131,13 @@ export class ComposerPage {
       .click()
   }
 
-  /** The HTML of the editing area, as the browser shows it */
+  /**
+   * The HTML of the editing area, as the browser shows it, without the mark
+   * the editor puts on the blocks holding the caret
+   */
   async editorHtml(): Promise<string> {
-    return this.editor.innerHTML()
+    const html = await this.editor.innerHTML()
+    return html.replaceAll(' data-caret-block=""', '')
   }
 
   /** `normal`, `minimized` or `fullscreen` */
@@ -160,19 +170,17 @@ export class ComposerPage {
   }
 
   /**
-   * Puts the caret in the gap just above the quote (between the signature
-   * and the quote): click the quote, then ArrowLeft. ProseMirror may read the
-   * stale DOM selection (the start of the text) between the two and drop the
-   * selected quote, so the gesture is repeated until the gap cursor is there
+   * The quote of an answer, in the text: edited as the rest of it (the
+   * `data-html-block="quote"` wrapper keeps it apart)
    */
-  async placeCaretAboveQuote(): Promise<ComposerPage> {
-    await expect(async () => {
-      await this.root.locator('[data-html-block-view="quote"]').click()
-      await this.page.keyboard.press('ArrowLeft')
-      await expect(this.editor.locator('.ProseMirror-gapcursor')).toBeAttached({
-        timeout: 1_000
-      })
-    }).toPass({ timeout: 15_000 })
+  get quote(): Locator {
+    return this.editor.locator('[data-html-block="quote"]')
+  }
+
+  /** Puts the caret at the start of the quote: its cite line ("On …, … wrote:") */
+  async placeCaretAtQuoteStart(): Promise<ComposerPage> {
+    await this.quote.locator('cite').click()
+    await this.page.keyboard.press('Home')
     return this
   }
 
@@ -233,6 +241,17 @@ export class ComposerPage {
     return this.root.getByTestId(`composer-${field}-input`)
   }
 
+  /**
+   * Unfolds the recipients: a new message given its recipients (a mailto
+   * link, "Edit as new") opens them folded
+   */
+  async showRecipients(): Promise<ComposerPage> {
+    await expect(this.recipientsSummary).toBeVisible()
+    await this.recipientsSummary.click()
+    await expect(this.recipientInput('to')).toBeVisible()
+    return this
+  }
+
   /** Recipient chips already in a field */
   recipients(field: RecipientField): Locator {
     return this.root
@@ -241,7 +260,7 @@ export class ComposerPage {
   }
 
   /**
-   * Opens From, Cc, Bcc or Reply-To: by its text button, or on a phone by the
+   * Opens From, Cc, Bcc or Reply-To by its text button, or on a phone by the
    * chevron showing them all
    */
   private async openOptionalLine(
@@ -312,6 +331,7 @@ export class ComposerPage {
       | 'insert-template'
       | 'read-receipt'
       | 'mark-important'
+      | 'send-on-behalf'
   ): Promise<ComposerPage> {
     const saveDraftButton = this.page.getByTestId('composer-save-draft-button')
     if (item === 'save-draft' && (await saveDraftButton.isVisible())) {
@@ -367,14 +387,13 @@ export class ComposerPage {
   }
 
   /** Closes a modified message, answering the "Save message" dialog */
-  async closeAnd(choice: 'save' | 'discard' | 'cancel'): Promise<ComposerPage> {
+  async closeAnd(choice: 'save' | 'discard'): Promise<ComposerPage> {
     await this.closeButton.click()
     const dialog = this.page.getByTestId('confirm-dialog')
     await expect(dialog).toBeVisible()
     const button = {
       save: 'confirm-dialog-confirm-button',
-      discard: 'confirm-dialog-alternative-button',
-      cancel: 'confirm-dialog-cancel-button'
+      discard: 'confirm-dialog-alternative-button'
     }[choice]
     await dialog.getByTestId(button).click()
     await expect(dialog).toBeHidden()

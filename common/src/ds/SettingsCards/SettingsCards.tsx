@@ -1,78 +1,53 @@
-// Upstream to twake-ui: no, the rows of tmail-flutter's lists of the
-// settings: the rules (`EmailRulesItemWidget`), light grey cards 72 px
-// high, rounded by 10 px, 8 px apart, 32 px in, the name in Regular 14
-// black, then in a grey pill what the row does, and the actions at the
-// end; the recipients of the forwarding, narrower cards with an avatar,
-// under a header selecting them.
+// Upstream to twake-ui: no. The recipients of the forwarding: rows with an
+// avatar ruled in one outlined list, under a header selecting them.
 import { Box, ButtonBase } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
 
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
-
-const LIST_SX = { listStyle: 'none', m: 0, p: 0, pt: '12px', pb: 2 } as const
-
-const CARD_SX = {
-  display: 'flex',
-  alignItems: 'center',
-  minHeight: 72,
-  mt: 1,
-  px: 4,
-  borderRadius: '10px',
-  bgcolor: TMAIL.fillF9
-} as const
-
-const TITLE_SX = {
-  flexShrink: 0,
-  maxWidth: '50%',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-  fontSize: 14,
-  lineHeight: '20px',
-  color: TMAIL.textBlack
-} as const
-
-const PILL_ROW_SX = {
-  flex: '1 1 auto',
-  minWidth: 0,
-  display: 'flex'
-} as const
-
-const PILL_SX = {
-  minWidth: 0,
-  mx: 3,
-  px: '12px',
-  py: '4px',
-  borderRadius: '16px',
-  bgcolor: TMAIL.fillTonal,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-  fontSize: 14,
-  lineHeight: '20px',
-  color: TMAIL.textBlack
-} as const
-
-const ACTIONS_SX = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: '12px',
-  flexShrink: 0
+const OUTLINED_SX = {
+  width: 628,
+  maxWidth: '100%',
+  m: 0,
+  p: 0,
+  listStyle: 'none',
+  border: 1,
+  borderColor: 'divider',
+  borderRadius: '12px',
+  overflow: 'hidden'
 } as const
 
 const RECIPIENT_SX = {
   display: 'flex',
   alignItems: 'center',
   gap: '12px',
-  width: 597,
-  maxWidth: '100%',
-  minHeight: 72,
-  mt: '4px',
+  minHeight: 64,
   px: 2,
-  borderRadius: '10px',
-  bgcolor: TMAIL.fillF9,
-  '&[data-selected="true"]': { bgcolor: TMAIL.blueSelected }
+  '& + &': { borderTop: 1, borderColor: 'divider' },
+  '&[data-selected="true"]': { bgcolor: 'action.selected' }
 } as const
+
+export interface SettingsRecipientListProps {
+  label: string
+  children: ReactNode
+  'data-testid'?: string
+}
+
+/** The recipients of the forwarding: a 628 px outlined list, rows ruled */
+export function SettingsRecipientList({
+  label,
+  children,
+  'data-testid': testId
+}: SettingsRecipientListProps): ReactElement {
+  return (
+    <Box
+      component="ul"
+      aria-label={label}
+      sx={OUTLINED_SX}
+      data-testid={testId}
+    >
+      {children}
+    </Box>
+  )
+}
 
 const RECIPIENT_NAME_SX = {
   flex: '1 1 auto',
@@ -80,9 +55,8 @@ const RECIPIENT_NAME_SX = {
   display: 'flex',
   alignItems: 'center',
   gap: '4px',
-  fontSize: 14,
-  lineHeight: '20px',
-  color: TMAIL.textBlack,
+  typography: 'body1',
+  color: 'text.primary',
   '& > span:first-of-type': {
     overflow: 'hidden',
     textOverflow: 'ellipsis',
@@ -93,7 +67,7 @@ const RECIPIENT_NAME_SX = {
 const RECIPIENT_STATUS_SX = {
   display: 'flex',
   flexShrink: 0,
-  color: TMAIL.primary
+  color: 'primary.main'
 } as const
 
 export interface SettingsRecipientCardProps {
@@ -111,9 +85,9 @@ export interface SettingsRecipientCardProps {
 }
 
 /**
- * A recipient of tmail-flutter's forwarding (`EmailForwardItemWidget`): a
- * light grey card at most 597 px wide, its avatar, the address and a blue
- * status icon, the delete button at the end; light blue once selected
+ * A recipient of the forwarding, a row of `SettingsRecipientList`: its
+ * avatar, the address and a primary status icon, the delete button at the
+ * end; on `action.selected` once selected
  */
 export function SettingsRecipientCard({
   avatar,
@@ -158,13 +132,10 @@ const HEADER_BUTTON_SX = {
   px: 1,
   py: '4px',
   borderRadius: '8px',
-  fontSize: 14,
-  fontWeight: 600,
-  lineHeight: '20px',
-  letterSpacing: '0.25px',
-  color: TMAIL.textGrey,
-  '&[data-tone="danger"]': { color: TMAIL.error, ml: 'auto' },
-  '&:hover': { bgcolor: TMAIL.hoverBlack }
+  typography: 'subtitle2',
+  color: 'text.primary',
+  '&[data-tone="danger"]': { color: 'error.main', ml: 'auto' },
+  '&:hover': { bgcolor: 'action.hover' }
 } as const
 
 export interface SettingsListHeaderProps {
@@ -188,7 +159,7 @@ export interface SettingsHeaderButtonProps {
   'data-testid'?: string
 }
 
-/** A text button of `SettingsListHeader`, Semi Bold 14 */
+/** A text button of `SettingsListHeader` */
 export function SettingsHeaderButton({
   label,
   icon,
@@ -206,71 +177,5 @@ export function SettingsHeaderButton({
       {icon}
       {label}
     </ButtonBase>
-  )
-}
-
-export interface SettingsCardListProps {
-  label: string
-  children: ReactNode
-  'data-testid'?: string
-}
-
-/** The cards of a settings section */
-export function SettingsCardList({
-  label,
-  children,
-  'data-testid': testId
-}: SettingsCardListProps): ReactElement {
-  return (
-    <Box component="ul" aria-label={label} sx={LIST_SX} data-testid={testId}>
-      {children}
-    </Box>
-  )
-}
-
-export interface SettingsCardProps {
-  /** Its name */
-  title: ReactNode
-  /** What it does, in the grey pill; null for none (phones) */
-  pill: ReactNode | null
-  /** At the end, e.g. edit and delete */
-  actions: ReactNode
-  titleTestId?: string
-  'data-testid'?: string
-  /** `data-*` attributes of the card */
-  dataAttributes?: Record<`data-${string}`, string | undefined>
-}
-
-/** A card of a settings list */
-export function SettingsCard({
-  title,
-  pill,
-  actions,
-  titleTestId,
-  'data-testid': testId,
-  dataAttributes
-}: SettingsCardProps): ReactElement {
-  return (
-    <Box component="li" sx={CARD_SX} data-testid={testId} {...dataAttributes}>
-      <Box
-        component="span"
-        sx={
-          pill === null
-            ? { ...TITLE_SX, flex: '1 1 auto', maxWidth: 'none' }
-            : TITLE_SX
-        }
-        data-testid={titleTestId}
-      >
-        {title}
-      </Box>
-      {pill === null ? null : (
-        <Box component="span" sx={PILL_ROW_SX}>
-          <Box component="span" sx={PILL_SX}>
-            {pill}
-          </Box>
-        </Box>
-      )}
-      <Box sx={ACTIONS_SX}>{actions}</Box>
-    </Box>
   )
 }

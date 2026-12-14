@@ -4,8 +4,11 @@ import {
   type QueryClient,
   type UseQueryResult
 } from '@tanstack/react-query'
-import type { ChangesResponse, JmapClient } from 'jmap-client-ts'
-import { LINAGORA_CAPABILITIES, type Label } from 'jmap-client-ts/linagora'
+import type { ChangesResponse, JmapClient } from '@linagora/jmap-client-ts'
+import {
+  LINAGORA_CAPABILITIES,
+  type Label
+} from '@linagora/jmap-client-ts/linagora'
 
 import type { QueryOptionsFor } from '@common/app/queryOptionsTypes'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
@@ -72,6 +75,20 @@ export function useLabels(): UseQueryResult<LabelListData> {
   return useQuery({
     ...labelsQueryOptions(client, accountId),
     enabled: useLabelsAvailable()
+  })
+}
+
+/**
+ * The labels of the account whatever "Label visibility" says (what the
+ * labels turn on, restricted distribution, must not depend on it); none
+ * without the labels capability
+ */
+export function useAccountLabels(): UseQueryResult<LabelListData> {
+  const client = useJmapClient()
+  const { accountId, session } = useJmapSession()
+  return useQuery({
+    ...labelsQueryOptions(client, accountId),
+    enabled: LINAGORA_CAPABILITIES.labels in session.capabilities
   })
 }
 

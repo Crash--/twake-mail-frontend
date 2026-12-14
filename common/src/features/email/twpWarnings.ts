@@ -1,4 +1,7 @@
-import type { TranslationKey } from '@common/i18n/useI18n'
+import { graphemes } from '@/ds/graphemes/graphemes'
+import type { TranslationKey, TranslationOptions } from '@common/i18n/useI18n'
+
+import type { CalendarSenderMismatch } from './calendarSenderMismatch'
 
 /**
  * The warnings the backend puts on an email with `X-TWP-Message` headers
@@ -54,7 +57,7 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g
 
 function capText(text: string): string {
   const clean = text.replace(CONTROL_CHARACTERS, ' ').replace(/\s+/g, ' ')
-  const characters = Array.from(clean.trim())
+  const characters = graphemes(clean.trim())
   return characters.length > TWP_TEXT_MAX_LENGTH
     ? `${characters.slice(0, TWP_TEXT_MAX_LENGTH).join('')}…`
     : characters.join('')
@@ -101,6 +104,40 @@ export function parseTwpWarnings(
   return (values ?? []).map((value, index) => parseTwpWarning(value, index))
 }
 
+/**
+ * Set to `true` by the mailet container (`SetMimeHeader`) when the tmail-backend
+ * matchers `SuspiciousDisplayName` or `SuspiciousDomainInDisplayName` match:
+ * the From display name looks like a local user or names a local domain.
+ */
+export const SUSPICIOUS_DISPLAY_NAME_HEADER =
+  'header:X-Suspicious-DisplayName:asText'
+export const SUSPICIOUS_DOMAIN_HEADER = 'header:X-Suspicious-Domain:asText'
+
+const SUSPICIOUS_SENDER = 'suspicious-sender'
+
+function isFlagSet(value: string | null | undefined): boolean {
+  return value?.trim().toLowerCase() === 'true'
+}
+
+/**
+ * The warnings of `parseTwpWarnings` plus one `suspicious-sender` warning when
+ * an `X-Suspicious-*` header is `true` and no `X-TWP-Message` already says it.
+ * It comes after the headers, so its index (and keyword) is their count.
+ */
+export function withSuspiciousSender(
+  warnings: readonly TwpWarning[],
+  flags: readonly (string | null | undefined)[]
+): TwpWarning[] {
+  const isSaid = warnings.some(
+    warning => warning.code?.toLowerCase() === SUSPICIOUS_SENDER
+  )
+  if (isSaid || !flags.some(isFlagSet)) return [...warnings]
+  return [
+    ...warnings,
+    { level: 'warn', code: SUSPICIOUS_SENDER, text: '', index: warnings.length }
+  ]
+}
+
 /** The localized text of a known code, null for any other */
 export function twpWarningCodeText(code: string | null): TranslationKey | null {
   if (code === null) return null
@@ -108,6 +145,45 @@ export function twpWarningCodeText(code: string | null): TranslationKey | null {
   return Object.hasOwn(CODE_TEXTS, key)
     ? CODE_TEXTS[key as keyof typeof CODE_TEXTS]
     : null
+}
+
+/** A localized text and its interpolation values */
+export interface TwpWarningMessage {
+  key: TranslationKey
+  options?: TranslationOptions
+}
+
+const CALENDAR_SENDER_MISMATCH = 'calendar-sender-mismatch'
+
+function calendarSenderMismatchMessage({
+  organizer,
+  sender
+}: CalendarSenderMismatch): TwpWarningMessage {
+  if (sender === null)
+    return { key: 'email.twpWarning.codes.calendarSenderMismatchUnknown' }
+  return organizer === null
+    ? {
+        key: 'email.twpWarning.codes.calendarSenderMismatchNoOrganizer',
+        options: { sender }
+      }
+    : {
+        key: 'email.twpWarning.codes.calendarSenderMismatch',
+        options: { organizer, sender }
+      }
+}
+
+/**
+ * The localized text of a known code, null for any other. The addresses of
+ * `calendar-sender-mismatch` come from `X-Twake-Calendar-Sender-Mismatch`.
+ */
+export function twpWarningMessage(
+  code: string | null,
+  mismatch: CalendarSenderMismatch
+): TwpWarningMessage | null {
+  if (code?.toLowerCase() === CALENDAR_SENDER_MISMATCH)
+    return calendarSenderMismatchMessage(mismatch)
+  const key = twpWarningCodeText(code)
+  return key === null ? null : { key }
 }
 
 /** The keyword that keeps the warning at `index` dismissed */

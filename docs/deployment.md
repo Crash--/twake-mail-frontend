@@ -31,6 +31,7 @@ against the JMAP server).
 | Root filesystem | can be read-only: nginx writes only under `/tmp` (tmpfs, `emptyDir`) |
 | Health endpoint | `GET /healthz` → `200 ok`, used by the Docker `HEALTHCHECK` |
 | Runtime configuration | `/usr/share/nginx/html/.env.js`, mounted |
+| Custom wording | `/usr/share/nginx/html/i18n-overrides.js`, mounted, optional ([Custom wording](#custom-wording)) |
 | Logs | stdout / stderr; OIDC codes, states, tokens and tickets masked |
 
 ```bash
@@ -52,7 +53,7 @@ nginx configuration into `/tmp/nginx/conf.d/`:
   everything `no-cache` when `.env.js` sets `DEBUG = true`;
 - the [security headers](#security-headers), from the environment.
 
-`.env.js` and `version.js` are never cached, so a configuration
+`.env.js`, `i18n-overrides.js` and `version.js` are never cached, so a configuration
 change is picked up on the next page load (no restart needed, except for the
 `DEBUG` cache switch and the security headers, read at startup).
 
@@ -106,9 +107,10 @@ also the Sentry release.
 at startup (an invalid configuration shows a screen listing the problems).
 
 Without `.env.js` (nor an `env.file`, see below) the app shows its "refresh"
-fallback page: the configuration is required. The other apps are not
-configured here: the [platform top bar](#platform-top-bar) lists those of the
-Workplace of the user (`appList.js` is no longer read).
+fallback page: the configuration is required. The [platform top
+bar](#platform-top-bar) lists the apps of the Workplace of the user; off the
+Workplace, those of `app_dashboard.json` with `APP_GRID_AVAILABLE`
+(`appList.js` is no longer read).
 
 ## Same configuration as tmail-flutter
 
@@ -124,8 +126,9 @@ configuration serves both apps. The values of an `env.file` are strings
 | `DOMAIN_REDIRECT_URL` | URL of the web app; OIDC redirect `<it>/login-callback.html`, post-logout `<it>/logout-callback.html` | Same, the two routes are served by the app. `SSO_REDIRECT_URI` and `SSO_POST_LOGOUT_REDIRECT` override them. Without any of them `<origin>/callback` and `<origin>/` |
 | `WEB_OIDC_CLIENT_ID` | OIDC public client of the web app | Same. Former `SSO_CLIENT_ID` still read |
 | `OIDC_SCOPES` | Scopes separated by commas, default `openid,profile,email,offline_access` | Same; spaces work too. Former `SSO_SCOPE` (spaces) still read |
-| `APP_GRID_AVAILABLE` | `supported` loads `configurations/app_dashboard.json` into the app grid, anything else hides it | Ignored: the apps are those of the Workplace, in the [platform top bar](#platform-top-bar) |
+| `APP_GRID_AVAILABLE` | `supported` loads `configurations/app_dashboard.json` into the app grid, anything else hides it | Same file and format (`appName`, `appLink`, `icon` naming a tmail-flutter icon, or `publicIconUri`), at `/assets/configurations/app_dashboard.json`, used on a desktop when the Workplace is out of reach; with the Workplace, the [platform top bar](#platform-top-bar) lists its apps. The `linagora/tmail-frontend` chart writes the file from `config.appGrid` |
 | `FORWARD_WARNING_MESSAGE` | Warning of Settings > Forwarding | Same |
+| `ALLOWED_LANGUAGES` | Comma-separated languages offered on the web (`mn,en`), in the order of the picker; a language not listed is skipped at start-up (English if listed, else the first one); unset or no known code: every language | Same; the language of the account is never overwritten |
 | `SENTRY_FEEDBACK_ENABLED` | Not in tmail-flutter | `true` offers the draggable user feedback button (position kept per browser, moved from the keyboard with Shift+F10) to the users who opted in to error reporting (off by default; Sentry 24.4.2 or later). See [sentry.md](sentry.md) |
 | `SENTRY_ENABLED`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | Sentry starts with `SENTRY_ENABLED=true` and a DSN and an environment; a reporting preference, and the ecosystem as a fallback | Same sources: one filled key makes the configuration come from the environment (even off), none leaves it to the ecosystem of the server. Starts with `SENTRY_ENABLED=true` and a DSN, and **never before the user opted in** (Settings > Preferences, stored in the account). Without `SENTRY_ENABLED` a DSN alone still starts it, with a console warning. See [sentry.md](sentry.md) |
 | `FCM_AVAILABLE`, `IOS_FCM`, `FIREBASE_*` | Push notifications of the mobile apps | Ignored |
@@ -140,7 +143,11 @@ looked for and the credentials form shows when there is none, as in
 tmail-flutter), `SSO_BASE_URL` (the issuer; overrides the WebFinger lookup), `SSO_REDIRECT_URI`,
 `SSO_POST_LOGOUT_REDIRECT`, `DEBUG`, `LANG`, `CALENDAR_SPA_URL`,
 `CHAT_SPA_URL`, `WORKPLACE_FQDN_FALLBACK`, `WORKPLACE_EMBEDDING`,
-`TDRIVE_ENABLED`, `TDRIVE_INTENT_URL`. tmail-flutter takes the calendar and
+`TDRIVE_ENABLED`, `SAVE_TO_DRIVE_ENABLED`, `DRIVE_VIEWER_ENABLED`, `NEW_VERSION_CHECK_ENABLED`, `RELEASE_NOTES_URL`, `BASIC_SESSION_SHARING_TIMEOUT_MS` (Basic mode: how long
+a new tab waits for a signed-in tab to share its session before the login
+form, 400 ms by default; the e2e suite lowers it), `PRIVACY_NOTICE_URL` (the
+privacy notice of the deployment, linked next to the AI options of Settings >
+Preferences; no link when unset). tmail-flutter takes the calendar and
 the Workplace host from the `.well-known/linagora-ecosystem` document of the
 server; this app reads that document only for error reporting and the storage
 upgrade (below), not for the calendar nor the Workplace of the user.
@@ -174,7 +181,9 @@ The bar talks to the Workplace (cozy-stack) of the user through
 
 Without a Workplace to ask (basic mode, no `workplaceFqdn` nor
 `WORKPLACE_FQDN_FALLBACK`) or when it refuses the exchange, the bar shows the
-logotype only, with a log out button instead of the account menu. Inside an
+logotype only, with a log out button instead of the account menu. On a
+desktop it keeps the apps of `app_dashboard.json` when `APP_GRID_AVAILABLE`
+is `supported`. Inside an
 iframe of the Workplace (`WORKPLACE_EMBEDDING`), the container shows the bar:
 the app shows none.
 
@@ -216,7 +225,100 @@ as in tmail-flutter (`SSO_BASE_URL` and `AUTH_MODE` override that).
 The env.file of the `linagora/tmail-frontend` chart has no key for the
 feedback button: set `SENTRY_FEEDBACK_ENABLED` (`true` or `false`) in the
 environment of the container (`extraEnv` of the chart). It is added to the
-generated `/.env.js` when the `env.file` has no such key.
+generated `/.env.js` when the `env.file` has no such key, as are
+`TWAKE_SPACE_URL`, `TDRIVE_ENABLED` (the
+[Twake Drive picker](#twake-drive-picker)), `SAVE_TO_DRIVE_ENABLED` and
+`DRIVE_VIEWER_ENABLED` ([Save to my Drive](#save-to-my-drive)), `NEW_VERSION_CHECK_ENABLED` and
+`RELEASE_NOTES_URL` ([New version available](#new-version-available)) and
+`PRIVACY_NOTICE_URL`.
+
+### Custom logotype
+
+The Twake Mail logotype of the top bar, the folder drawer, the login page
+and the bar without a Workplace is a file served by the image, at the path
+of tmail-flutter's image: mounting another SVG over it changes the logo, with
+no rebuild. A deployment that customised its logo with tmail-flutter keeps
+its mount.
+
+| File in the image | Shown |
+|---|---|
+| `/usr/share/nginx/html/assets/assets/images/ic_logo_with_text.svg` | In the light scheme (same file as tmail-flutter) |
+| `/usr/share/nginx/html/assets/assets/images/ic_logo_with_text_dark.svg` | In the dark scheme (no counterpart in tmail-flutter, which has no dark scheme) |
+
+```yaml
+services:
+  web:
+    volumes:
+      - ./my-logo.svg:/usr/share/nginx/html/assets/assets/images/ic_logo_with_text.svg:ro
+      - ./my-logo-dark.svg:/usr/share/nginx/html/assets/assets/images/ic_logo_with_text_dark.svg:ro
+```
+
+- Mount both: a deployment that mounts only the light logotype keeps the
+  Twake Mail one in the dark scheme. Mount the same file twice when it reads
+  well on both backgrounds. tmail-flutter's `ic_logo_with_text_beta.svg`
+  (`PLATFORM=saas`) has no counterpart here.
+- The logotype is drawn 32 px high, as twake-mui's `AppTitle`, its width
+  following the `viewBox` of the SVG (about 184×32 for the default one,
+  twake-mui's `AppTitle`; 1131×221 for tmail-flutter's). Its accessible name
+  stays "Twake Mail", translated.
+- Both files are served with `Cache-Control: no-cache` (revalidated, never
+  pre-compressed): a new mount shows after a reload.
+- The SVG is drawn as an image (`<img>`): browsers run none of its scripts
+  and load none of the files it links (fonts, images), so keep it
+  self-contained (paths, or fonts converted to outlines).
+- With the Helm chart of this repository, put both files in a ConfigMap and
+  set `logotype.configMap` (see its README). With `linagora/tmail-frontend`,
+  mount them as for tmail-web.
+
+The platform top bar of Twake Workplace keeps its own icons (the Mail app
+icon and the "Mail" wordmark, `/assets/images/svg/app-mail.svg` and
+`mail-text.svg`), as the other Twake apps do: only the bar without a
+Workplace shows the logotype.
+
+### Custom wording
+
+A deployment can replace texts of the product with its own wording, with no
+rebuild: for example « Boîtes d'unité » in place of « Boîtes d'équipe » for
+an organisation that names its team mailboxes after its units. Mount
+`/usr/share/nginx/html/i18n-overrides.js`, next to `.env.js`, written from
+[`public/i18n-overrides.example.js`](../public/i18n-overrides.example.js):
+per language, the dotted path of each text in
+[`common/src/locales/<lang>.json`](../common/src/locales/) and the text to
+show instead. Without the file, the image serves an empty script.
+
+```js
+var I18N_OVERRIDES = {
+  fr: {
+    'sidebar.teamMailboxes': "Boîtes d'unité",
+    'delegation.remove.teamOf': "Quitter la boîte d'unité %{name}"
+  },
+  en: {
+    'sidebar.teamMailboxes': 'Unit mailboxes',
+    'delegation.remove.teamOf': 'Leave the unit mailbox %{name}'
+  }
+}
+```
+
+```yaml
+services:
+  web:
+    volumes:
+      - ./config/i18n-overrides.js:/usr/share/nginx/html/i18n-overrides.js:ro
+```
+
+- The file is optional: without it, the product texts show. A language
+  without overrides, or a text not overridden, keeps the product text; a key
+  the product does not have changes nothing; a value that is not a text is
+  left out with a warning in the browser console.
+- Keep the `%{placeholders}` of the text you replace, and its plural forms
+  separated by `||||`.
+- The app hands the file to the `overrides` option of
+  [twake-i18n](https://github.com/linagora/cozy-libs/tree/master/packages/twake-i18n),
+  as the other Twake apps do. nginx serves it uncached: a change shows on the
+  next reload.
+- The keys follow the product: a text renamed or removed by an upgrade shows
+  the product wording again until the file uses its new key.
+- The Helm chart of this repository has no value for it yet.
 
 ## Docker Compose
 
@@ -298,7 +400,7 @@ What the chart imposes, and how the image answers:
 | `containerPort: 80`, probes `GET /` on port 80 | Listens on port 80 by default; `/` answers `200` |
 | `env.file` rendered from `config.*`, mounted at `/usr/share/nginx/html/assets/env.file` | Converted into `/.env.js` at startup (keys [above](#same-configuration-as-tmail-flutter)) |
 | `config.appGrid` rendered to `/usr/share/nginx/html/assets/configurations/app_dashboard.json` | Served but not read: the apps are those of the [platform top bar](#platform-top-bar) |
-| No SSO URL | The SSO is [found by WebFinger](#finding-the-sso-webfinger) on `serverUrl`, the Basic form shows when there is none |
+| No SSO URL | The SSO is [found by WebFinger](#finding-the-sso-webfinger) on `serverUrl`, the Basic form shows when the server says it has none |
 | `serverUrl` on another origin than the app | The CSP `connect-src` is derived from `env.file` at startup |
 | No `securityContext` by default, writable root filesystem | Works as is; [hardened values](#port-80-as-a-non-root-user) available |
 
@@ -401,6 +503,18 @@ tmail-flutter does, before it starts:
 3. otherwise the Basic form (credentials checked against the JMAP session), as
    tmail-flutter's login page. With `AUTH_MODE=oidc` explicit the SSO is
    required: no fallback.
+
+The Basic form shows only when both requests got an answer saying there is no
+SSO (a 404 or a 410, a JSON document without an issuer, or a 2xx body that is
+neither JSON nor HTML). When a request fails (any other error status, an HTML
+page, a page that is not JSON reached through a redirection, a timeout) and no
+issuer is found, the app shows an error screen with a Retry button instead. A
+JSON document reached through a redirection (http to https, another host) is
+read as any other. A network error, which a browser also reports for an answer without
+CORS headers, counts as a failure on WebFinger and as "no SSO" on
+`/.well-known/openid-configuration`. A server without SSO on another origin
+whose WebFinger 404 has no CORS headers therefore shows the Retry screen: set
+`AUTH_MODE=basic` for it.
 
 `SSO_BASE_URL` skips the lookup; `AUTH_MODE=basic` too. The issuer found is
 kept in `sessionStorage` for the round trip to the SSO. The server must answer
@@ -520,7 +634,10 @@ then, endpoints of the SSO on other origins) put it in `CSP_CONNECT_SRC`, or
 the login fails ("Refused to connect" in the browser console). Check the
 browser console after any change of the configuration that adds an origin. The AI assistant of the composer, when tmail-backend
 advertises `com:linagora:params:jmap:aibot`, talks to its `scribeEndpoint`:
-put that origin in `CSP_CONNECT_SRC` too.
+put that origin in `CSP_CONNECT_SRC` too. Its prompts are the built-in ones of
+tmail-flutter, unless the ecosystem document gives a `scribePromptUrl` (the
+format of tmail-flutter's `scribe/assets/prompts.json`, asked without
+credentials): put that origin there as well, or the built-in prompts stay.
 
 ## Reverse proxy, JMAP on the same origin or not
 
@@ -538,6 +655,15 @@ Two layouts work:
 - **Another origin** (`jmap.example.com`): tmail-backend answers CORS itself
   (`Access-Control-Allow-Origin: *`); add the JMAP origin and its `wss://`
   origin to `CSP_CONNECT_SRC`.
+
+In both layouts, have the proxy or the ingress compress `application/json` on the
+JMAP paths: tmail-backend sends its JMAP responses uncompressed, and that JSON
+shrinks by about 85% with gzip (the 94 kB of the start-up become 14 kB). With
+nginx: `gzip on; gzip_proxied any; gzip_types application/json;` in their
+`location` (downloads, uploads and the WebSocket are not `application/json` and
+pass as is; see `deploy/docker-compose/demo/nginx.conf`). With ingress-nginx,
+gzip is off by default: set `use-gzip: "true"` and add `application/json` to
+`gzip-types` in its ConfigMap.
 
 ## Embedding in Twake Workplace (iframe)
 
@@ -559,19 +685,22 @@ it; make sure the reverse proxy does not add one either.
 
 ## Twake Drive picker
 
-With `TDRIVE_ENABLED = true` (OIDC only), the composer trades the ID token
-for a Drive token and opens the Drive picker in a frame. The browser then
-talks to the Drive (cozy-stack) of the user, `TDRIVE_INTENT_URL`, and frames
-the Drive application, usually on another host (`<user>-drive.<domain>`).
-Allow both, with wildcards when every user has their own host:
+With `TDRIVE_ENABLED = true`, the composer offers "Attach from Drive" once
+the app is signed in to the Twake Workplace of the user, as the
+[platform top bar](#platform-top-bar) (OIDC, the `workplaceFqdn` claim or
+`WORKPLACE_FQDN_FALLBACK`, the token exchange), and Twake Drive is installed
+there; framed by the Workplace too. The picker creates its intent (`PICK io.cozy.files`) with
+the token of the Workplace and frames the Drive application, usually on
+another host (`<user>-drive.<domain>`). Allow both, with wildcards when every
+user has their own host:
 
 ```bash
 -e CSP_CONNECT_SRC="https://sso.example.com https://*.workplace.example.com" \
 -e CSP_FRAME_SRC="https://*.workplace.example.com"
 ```
 
-The cozy-stack must also accept the token exchange for this OIDC client and
-this origin.
+The Drive frame relies on the session of the user on the Workplace (its
+cookie): without one, the picker does not get ready and says so.
 
 
 Register a public client (no secret) using Authorization Code with PKCE
@@ -588,6 +717,46 @@ Register a public client (no secret) using Authorization Code with PKCE
 - scopes `openid profile email offline_access`, refresh tokens allowed;
 - the access token must be accepted by tmail-backend (its OIDC audience).
 
+## Save to my Drive
+
+Off unless `SAVE_TO_DRIVE_ENABLED = true`, and only with the
+[Twake Drive picker](#twake-drive-picker) (`TDRIVE_ENABLED`, same CSP). The
+attachments of an email then offer "Save to my Drive" and "Save all to
+Drive" when the mail server gives download tokens (the
+`com:linagora:params:jmap:unauthenticated:blob:access` capability of
+tmail-backend) and Twake Drive is installed on the Workplace of the user.
+Drive fetches the file itself from the download URL of the mail server, so
+its stack must reach that URL. Turned off, the app shows none of it and asks
+Drive nothing about the attachments.
+
+"See in Drive" on a saved attachment opens the file in Drive in a new tab.
+With `DRIVE_VIEWER_ENABLED = true` too, it opens the Drive viewer inside Mail
+instead, full window (the `OPEN` intent of Twake Drive). Turn it on only with
+a Twake Drive that serves that intent: an older one shows an empty frame.
+
+## New version available
+
+Off unless `NEW_VERSION_CHECK_ENABLED = true`. An open tab then reads
+`/version.json` every 10 minutes, when it gets the focus or comes back online,
+and when a part of the app fails to load. Once the file names another build
+than the one running, a dialog offers to reload; "Not now" declines that
+build until the next one. The dialog shows the release notes the image
+carries in `/version.json` (in the user's language, else English). The image
+writes `/version.json` and serves it uncached; with the setting off, nothing
+asks for it.
+
+In the webmail, once the user is signed in, the same dialog also shows the
+release notes of the running build that this browser has not shown yet, with
+"Got it" alone (not in the composer other apps open, nor in Twake Space). The
+browser remembers the notes it has shown, so new notes show once per browser.
+
+`RELEASE_NOTES_URL` adds a "See everything that's new" link under the notes,
+opened in a new tab: an http(s) page that lists every change, such as the room
+where the release is announced. Unset, or not an http(s) URL, no link shows.
+
+With the `linagora/tmail-frontend` chart, set both in the environment of the
+container (`extraEnv`, see [Mounting an `env.file`](#mounting-an-envfile)).
+
 ## Intents served by Twake Mail
 
 Other apps of the Workplace (Twake Chat…) open the composer of Twake Mail
@@ -602,7 +771,8 @@ reach the cozy-stack of the users (OIDC only):
 -e CSP_CONNECT_SRC="https://sso.example.com https://*.workplace.example.com"
 ```
 
-The cozy-stack is `TDRIVE_INTENT_URL`, also when `TDRIVE_ENABLED` is off.
+The cozy-stack is the Workplace of the user, as for the
+[platform top bar](#platform-top-bar).
 The `mailng` manifest of this repository (`manifest/manifest.webapp`), the
 `mailng.embedded-app-url` flag and the token exchange to `registry://mailng`
 are described in [`cozy-intents.md`](cozy-intents.md).

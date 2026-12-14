@@ -11,6 +11,11 @@ export const EVENT = 'event'
 export const NEEDS_ACTION = 'needs-action'
 /** Set once the user unsubscribed from the mailing list of the email */
 export const UNSUBSCRIBED = '$unsubscribe'
+/**
+ * Set once an attachment of the email was saved to Twake Drive: Mail asks
+ * Drive which attachments are saved only for the emails that carry it
+ */
+export const SAVED_TO_DRIVE = 'savedtodrive'
 
 export type EmailKeyword =
   | typeof SEEN
@@ -20,6 +25,7 @@ export type EmailKeyword =
   | typeof FORWARDED
   | typeof NEEDS_ACTION
   | typeof UNSUBSCRIBED
+  | typeof SAVED_TO_DRIVE
 
 export function hasKeyword(
   email: { keywords: Record<string, true> },

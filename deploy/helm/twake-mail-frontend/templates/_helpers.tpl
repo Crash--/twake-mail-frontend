@@ -106,12 +106,6 @@ points to: JMAP and its WebSocket, the SSO, Sentry, a fixed Twake Drive
 {{- $sources = append $sources . -}}
 {{- end -}}
 {{- end -}}
-{{- $tdrive := $config.tdrive | default dict -}}
-{{- if and $tdrive.enabled (not (contains "{" ($tdrive.intentUrl | default ""))) -}}
-{{- with include "twake-mail-frontend.origin" ($tdrive.intentUrl | default "") -}}
-{{- $sources = append $sources . -}}
-{{- end -}}
-{{- end -}}
 {{- end -}}
 {{- $sources = concat $sources (.Values.csp.connectSrc | default list) -}}
 {{- $sources | uniq | join " " -}}
@@ -200,10 +194,18 @@ var TWAKE_SPACE_URL = {{ include "twake-mail-frontend.jsString" . }}
 {{- with $config.forwardWarningMessage }}
 var FORWARD_WARNING_MESSAGE = {{ include "twake-mail-frontend.jsString" . }}
 {{- end }}
-{{- $tdrive := $config.tdrive | default dict }}
-var TDRIVE_ENABLED = {{ ternary "true" "false" (eq (toString $tdrive.enabled) "true") }}
-{{- with $tdrive.intentUrl }}
-var TDRIVE_INTENT_URL = {{ include "twake-mail-frontend.jsString" . }}
+{{- with $config.allowedLanguages }}
+var ALLOWED_LANGUAGES = {{ include "twake-mail-frontend.jsString" . }}
+{{- end }}
+var TDRIVE_ENABLED = {{ ternary "true" "false" (eq (toString ($config.tdrive | default dict).enabled) "true") }}
+var SAVE_TO_DRIVE_ENABLED = {{ ternary "true" "false" (eq (toString ($config.saveToDrive | default dict).enabled) "true") }}
+var DRIVE_VIEWER_ENABLED = {{ ternary "true" "false" (eq (toString ($config.driveViewer | default dict).enabled) "true") }}
+var NEW_VERSION_CHECK_ENABLED = {{ ternary "true" "false" (eq (toString ($config.newVersionCheck | default dict).enabled) "true") }}
+{{- with ($config.newVersionCheck | default dict).releaseNotesUrl }}
+var RELEASE_NOTES_URL = {{ include "twake-mail-frontend.jsString" . }}
+{{- end }}
+{{- with $config.privacyNoticeUrl }}
+var PRIVACY_NOTICE_URL = {{ include "twake-mail-frontend.jsString" . }}
 {{- end }}
 {{- with $config.extraEnvJs }}
 {{ . | trim }}

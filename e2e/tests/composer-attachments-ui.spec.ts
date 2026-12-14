@@ -57,6 +57,10 @@ test.describe('CMP: attachments, signature and recipient chips of the composer',
 
     const toggle = composer.root.getByTestId('composer-attachments-toggle')
     await expect(toggle).toHaveText('Show less')
+    // The tooltip of the attach button, still under the mouse, covers the
+    // toggle above it
+    await page.mouse.move(0, 0)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
     await toggle.click()
     await expect(composer.attachments).toHaveCount(2)
     await expect(toggle).toHaveText('Show more (+2)')
@@ -119,7 +123,7 @@ test.describe('CMP: attachments, signature and recipient chips of the composer',
     })
   })
 
-  test('CMP-74 the signature is a card under a "Signature" pill that folds it', async ({
+  test('CMP-74 the signature folds from the button of its --- line', async ({
     page,
     user,
     jmap
@@ -128,13 +132,22 @@ test.describe('CMP: attachments, signature and recipient chips of the composer',
     const mailbox = await new LoginPage(page).loginAs(user)
     const composer = await mailbox.compose()
 
-    const pill = composer.root.getByTestId('composer-signature-toggle')
-    await expect(pill).toHaveAttribute('aria-expanded', 'true')
+    const toggle = composer.root.getByTestId('composer-signature-toggle')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(toggle).toHaveAccessibleName('Hide signature')
     await expect(composer.root.getByText('CARD_SIGNATURE')).toBeVisible()
     await expectNoA11yViolations(page)
-    await pill.click()
-    await expect(pill).toHaveAttribute('aria-expanded', 'false')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(toggle).toHaveAccessibleName('Show signature')
+    await expect(toggle).toBeFocused()
     await expect(composer.root.getByText('CARD_SIGNATURE')).toBeHidden()
+    await expect(composer.root.getByText('---', { exact: true })).toBeVisible()
+    await toggle.press('Enter')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(toggle).toBeFocused()
+    await expect(composer.root.getByText('CARD_SIGNATURE')).toBeVisible()
+    await toggle.click()
     // Folded in the view only: the message still carries it
     expect(await composer.editorHtml()).toContain('CARD_SIGNATURE')
   })
@@ -161,9 +174,16 @@ test.describe('CMP: attachments, signature and recipient chips of the composer',
 
     await composer.recipientsSummary.click()
     await expect(composer.recipientInput('to')).toBeFocused()
-    await expect(composer.recipients('to')).toHaveCount(8)
-    // The chips are out of the tab order, the keyboard moves between them
+    // Past three rows, "+N" stands for the others
+    const shown = await composer.recipients('to').count()
+    expect(shown).toBeLessThan(8)
+    await expect(composer.root.getByTestId('composer-to-more')).toHaveText(
+      `+${String(8 - shown)}`
+    )
+    // The chips are out of the tab order, the keyboard moves between them;
+    // reaching one behind "+N" shows them all
     await page.keyboard.press('ArrowLeft')
+    await expect(composer.recipients('to')).toHaveCount(8)
     await expect(composer.recipients('to').last()).toBeFocused()
     await expectNoA11yViolations(page)
   })
@@ -267,6 +287,8 @@ for (const width of [360, 390, 820]) {
           await composer.root.getByTestId(`composer-show-${id}-button`).click()
           await expectInside(composer.recipientInput(id))
         }
+        await composer.showField('reply-to')
+        await expectInside(composer.recipientInput('reply-to'))
         await composer.root.getByTestId('composer-show-from-button').click()
         await expectInside(composer.identitySelect)
       }

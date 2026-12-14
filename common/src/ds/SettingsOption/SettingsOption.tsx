@@ -1,82 +1,51 @@
-// Upstream to twake-ui: no, the look of tmail-flutter's options of the
-// settings (`PreferencesOptionItem`): the title in Semi Bold 14 dark grey,
-// what it does in Regular 14/21 grey (#424244 at 64 %) 12 px around it,
-// then the 44 × 28 blue switch and its label in Regular 15 black, 12 px
-// apart; 49 px between two options.
+// Upstream to twake-ui: no. The options of the settings, as the Figma's
+// Preferences: groups under a `body2` heading, one row per option (its label
+// in `body1`, what it does in `caption` `text.secondary`, twake-mui's
+// `Switch` at the end), 24 px between two groups. On a desktop the option
+// starts with its icon, in twake-mui's rounded `Avatar` on palette tokens with
+// a 12 px corner: twake-mui has no such tile (docs/decisions.md, 2026-11-26).
+import { Icon, type IconProps } from '@linagora/twake-icons'
 import {
+  Avatar,
   Box,
   FormControlLabel,
+  Link,
   Radio,
   RadioGroup,
   Switch,
-  Typography
+  Typography,
+  radius
 } from '@linagora/twake-mui'
-import { useId, type ChangeEvent, type ReactElement } from 'react'
+import {
+  useId,
+  type ChangeEvent,
+  type ReactElement,
+  type ReactNode
+} from 'react'
 
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
+import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 
-const SECTION_SX = { mb: '49px', '&:last-child': { mb: 0 } } as const
+// The tile of the Figma, as decided in docs/decisions.md (#1170). The glyph
+// is common.white: primary.contrastText turns dark in dark mode
+const ICON_TILE_COLOR = 'var(--twake-palette-border-main)'
+const ICON_TILE_TEXT_COLOR = 'var(--twake-palette-common-white)'
+const ICON_TILE_SX = { borderRadius: radius.lg } as const
+
+const SECTION_SX = { mb: 3, '&:last-child': { mb: 0 } } as const
 
 const TITLE_SX = {
   m: 0,
-  fontSize: 14,
-  lineHeight: '20px',
-  fontWeight: 600,
-  letterSpacing: '0.25px',
-  color: TMAIL.textGrey
+  typography: 'body2',
+  color: 'text.primary'
 } as const
+
+const GROUP_TITLE_SX = { ...TITLE_SX, mb: 0.5 } as const
 
 const DESCRIPTION_SX = {
-  my: '12px',
-  fontSize: 14,
-  lineHeight: '21px',
-  fontWeight: 400,
-  letterSpacing: '-0.15px',
-  color: TMAIL.textGrey64
-} as const
-
-const LABEL_SX = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: '12px',
-  width: 'fit-content',
-  cursor: 'pointer',
-  fontSize: 15,
-  lineHeight: '20px',
-  fontWeight: 400,
-  color: TMAIL.textBlack
-} as const
-
-// tmail-flutter's switch (`DefaultSwitchIconWidget`): 44 × 28, a 24 px white
-// thumb on blue when on, on grey when off
-const SWITCH_SX = {
-  width: 44,
-  height: 28,
-  p: 0,
-  '& .MuiSwitch-switchBase': {
-    top: 0,
-    left: 0,
-    p: '2px',
-    color: '#FFFFFF',
-    '&.Mui-checked': {
-      transform: 'translateX(16px)',
-      color: '#FFFFFF',
-      '& + .MuiSwitch-track': { bgcolor: '#007AFF', opacity: 1 }
-    },
-    '&.Mui-disabled + .MuiSwitch-track': { opacity: 0.38 }
-  },
-  // twake-mui draws the thumb in its own `switchThumb` (20 px)
-  '&& .MuiSwitch-thumb, && .switchThumb': {
-    width: 24,
-    height: 24,
-    m: 0,
-    boxShadow: 'none'
-  },
-  '& .MuiSwitch-track': {
-    borderRadius: '14px',
-    bgcolor: TMAIL.fillSwitchOff,
-    opacity: 1
-  }
+  mt: 0.5,
+  mb: 1,
+  typography: 'caption',
+  color: 'text.secondary'
 } as const
 
 const ROW_SX = {
@@ -87,23 +56,18 @@ const ROW_SX = {
   pb: 2
 } as const
 
-/** The text of what is disabled, as tmail-flutter fades it */
-const DISABLED_TEXT = TMAIL.textGrey38
-
 const ROW_TITLE_SX = {
   display: 'block',
-  fontSize: 15,
-  lineHeight: '20px',
-  color: TMAIL.textBlack,
+  typography: 'body1',
+  color: 'text.primary',
   cursor: 'pointer'
 } as const
 
 const ROW_DESCRIPTION_SX = {
   mt: 1,
   mb: 0,
-  fontSize: 15,
-  lineHeight: '20px',
-  color: TMAIL.textGrey64
+  typography: 'body1',
+  color: 'text.secondary'
 } as const
 
 export interface SettingsSwitchRowProps {
@@ -112,6 +76,8 @@ export interface SettingsSwitchRowProps {
   isChecked: boolean
   isDisabled?: boolean
   onChange: (isChecked: boolean) => void
+  /** The switch at the end of a row this wide at most, instead of first */
+  endWidth?: number
   /** On the switch */
   'data-testid'?: string
 }
@@ -126,6 +92,7 @@ export function SettingsSwitchRow({
   isChecked,
   isDisabled = false,
   onChange,
+  endWidth,
   'data-testid': testId
 }: SettingsSwitchRowProps): ReactElement {
   const switchId = useId()
@@ -136,14 +103,27 @@ export function SettingsSwitchRow({
   }
 
   return (
-    <Box sx={ROW_SX}>
+    <Box
+      sx={
+        endWidth === undefined
+          ? ROW_SX
+          : {
+              ...ROW_SX,
+              flexDirection: 'row-reverse',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              maxWidth: endWidth,
+              py: 1
+            }
+      }
+    >
       <Switch
         id={switchId}
         checked={isChecked}
         disabled={isDisabled}
         onChange={handleChange}
         disableRipple
-        sx={{ ...SWITCH_SX, flexShrink: 0, mt: '-4px' }}
+        sx={{ flexShrink: 0 }}
         slotProps={{
           input: {
             'aria-describedby':
@@ -156,10 +136,10 @@ export function SettingsSwitchRow({
         <Box
           component="label"
           htmlFor={switchId}
-          // As tmail-flutter: faded with its switch
+          // Faded with its switch
           sx={
             isDisabled
-              ? { ...ROW_TITLE_SX, color: DISABLED_TEXT, cursor: 'default' }
+              ? { ...ROW_TITLE_SX, color: 'text.disabled', cursor: 'default' }
               : ROW_TITLE_SX
           }
         >
@@ -175,78 +155,188 @@ export function SettingsSwitchRow({
   )
 }
 
-export interface SettingsOptionProps {
+export interface SettingsOptionGroupProps {
   title: string
-  description: string
+  children: ReactNode
+}
+
+/** A few options under their heading (an `h2`) */
+export function SettingsOptionGroup({
+  title,
+  children
+}: SettingsOptionGroupProps): ReactElement {
+  const titleId = useId()
+  return (
+    <Box component="section" aria-labelledby={titleId} sx={SECTION_SX}>
+      <Typography id={titleId} component="h2" sx={GROUP_TITLE_SX}>
+        {title}
+      </Typography>
+      {children}
+    </Box>
+  )
+}
+
+export interface SettingsOptionProps {
   /** Label of the switch, e.g. "Enable thread" */
   toggleLabel: string
+  description: string
   isChecked: boolean
   isDisabled?: boolean
   onChange: (isChecked: boolean) => void
+  /**
+   * What the choice made costs, under the text in orange, null for none;
+   * announced when it appears, and describing the switch
+   */
+  warning?: string | null
+  /** Before the text, on a desktop only: a phone keeps the room for the text */
+  icon?: IconProps['icon']
+  /**
+   * A page that tells more, under the text, opened in a new tab; null for
+   * none. `accessibleName` says it opens in a new tab
+   */
+  link?: SettingsOptionLink | null
   /** On the switch */
   'data-testid'?: string
 }
 
+export interface SettingsOptionLink {
+  href: string
+  label: string
+  accessibleName: string
+  'data-testid'?: string
+}
+
 /**
- * An option of the settings: its title (an `h2`), what it does, and the
- * switch, named by its label and described by both
+ * An option of the settings, one row: its icon on a desktop, the label of
+ * the switch and what it does, the switch at the end, named by the label and
+ * described by the text (and by its warning)
  */
 export function SettingsOption({
-  title,
-  description,
   toggleLabel,
+  description,
   isChecked,
   isDisabled = false,
   onChange,
+  warning = null,
+  icon,
+  link = null,
   'data-testid': testId
 }: SettingsOptionProps): ReactElement {
-  const titleId = useId()
+  const isDesktop = useScreenSize() === 'desktop'
+  const switchId = useId()
   const descriptionId = useId()
+  const warningId = useId()
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>): void => {
     onChange(event.target.checked)
   }
 
   return (
-    <Box component="section" aria-labelledby={titleId} sx={SECTION_SX}>
-      <Typography id={titleId} component="h2" sx={TITLE_SX}>
-        {title}
-      </Typography>
-      <Typography id={descriptionId} component="p" sx={DESCRIPTION_SX}>
-        {description}
-      </Typography>
-      <Box component="label" sx={LABEL_SX}>
-        <Switch
-          checked={isChecked}
-          disabled={isDisabled}
-          onChange={handleChange}
-          disableRipple
-          sx={SWITCH_SX}
-          slotProps={{
-            input: { 'aria-describedby': `${titleId} ${descriptionId}` }
-          }}
-          data-testid={testId}
-        />
-        {toggleLabel}
+    <Box sx={OPTION_SX}>
+      {icon !== undefined && isDesktop ? (
+        <Avatar
+          variant="rounded"
+          size="m"
+          color={ICON_TILE_COLOR}
+          textColor={ICON_TILE_TEXT_COLOR}
+          sx={ICON_TILE_SX}
+          aria-hidden="true"
+          data-testid="settings-option-icon"
+        >
+          <Icon icon={icon} />
+        </Avatar>
+      ) : null}
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Box
+          component="label"
+          htmlFor={switchId}
+          sx={
+            isDisabled
+              ? { ...ROW_TITLE_SX, color: 'text.disabled', cursor: 'default' }
+              : ROW_TITLE_SX
+          }
+        >
+          {toggleLabel}
+        </Box>
+        <Typography id={descriptionId} component="p" sx={OPTION_DESCRIPTION_SX}>
+          {description}
+        </Typography>
+        {link === null ? null : (
+          <Typography component="p" sx={OPTION_DESCRIPTION_SX}>
+            <Link
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={link.accessibleName}
+              data-testid={link['data-testid']}
+            >
+              {link.label}
+            </Link>
+          </Typography>
+        )}
+        {/* Kept in the page, so that the warning is announced as it appears */}
+        <Box role="status">
+          {warning === null ? null : (
+            <Typography id={warningId} component="p" sx={WARNING_SX}>
+              {warning}
+            </Typography>
+          )}
+        </Box>
       </Box>
+      <Switch
+        id={switchId}
+        checked={isChecked}
+        disabled={isDisabled}
+        onChange={handleChange}
+        disableRipple
+        sx={{ flexShrink: 0 }}
+        slotProps={{
+          input: {
+            'aria-describedby': [
+              descriptionId,
+              ...(warning === null ? [] : [warningId])
+            ].join(' ')
+          }
+        }}
+        data-testid={testId}
+      />
     </Box>
   )
 }
 
+const OPTION_SX = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 2,
+  maxWidth: 628,
+  py: '12px'
+} as const
+
+const OPTION_DESCRIPTION_SX = {
+  mt: '2px',
+  mb: 0,
+  typography: 'caption',
+  color: 'text.secondary'
+} as const
+
+const WARNING_SX = {
+  mt: 0.5,
+  mb: 0,
+  typography: 'caption',
+  color: 'warning.main'
+} as const
+
 const CHOICES_SX = { gap: '4px' } as const
 
-// Each choice as the label of a switch: Regular 15 black, 12 px after a
-// 24 px blue radio
+// Each choice as the label of a switch
 const CHOICE_SX = {
   m: 0,
   gap: '12px',
   '& .MuiFormControlLabel-label': {
-    fontSize: 15,
-    lineHeight: '20px',
-    color: TMAIL.textBlack
+    typography: 'body1',
+    color: 'text.primary'
   },
-  '& .MuiRadio-root': { p: '2px' },
-  '& .MuiRadio-root.Mui-checked': { color: TMAIL.primary }
+  '& .MuiRadio-root': { p: '2px' }
 } as const
 
 export interface SettingsChoiceOptionProps<Value extends string> {

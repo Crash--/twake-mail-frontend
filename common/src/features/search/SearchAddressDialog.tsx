@@ -4,6 +4,7 @@ import {
   ContactPickerDialog,
   type ContactPickerItem
 } from '@/ds/ContactPickerDialog/ContactPickerDialog'
+import { contactName } from '@common/features/contacts/contactNames'
 import { isValidEmail } from '@common/features/composer/recipients'
 import { useContactSuggestions } from '@common/features/composer/useContactSuggestions'
 import { useI18n } from '@common/i18n/useI18n'
@@ -16,14 +17,6 @@ export interface SearchAddressDialogProps {
   /** Runs the search with the changed filter */
   onChange: (filter: SearchFilter) => void
   onClose: () => void
-}
-
-function contactName(contact: {
-  firstname: string
-  surname: string
-}): string | null {
-  const name = `${contact.firstname} ${contact.surname}`.trim()
-  return name === '' ? null : name
 }
 
 function sameAddress(a: string, b: string): boolean {
@@ -47,7 +40,7 @@ export function SearchAddressDialog({
   const [selected, setSelected] = useState<readonly string[]>(filter[field])
   // The names of the contacts ticked, to show them once the search is empty
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
-  const contacts = useContactSuggestions(query)
+  const { contacts } = useContactSuggestions(query)
   const typed = query.trim()
 
   const items = useMemo((): ContactPickerItem[] => {
@@ -85,9 +78,7 @@ export function SearchAddressDialog({
       open
       labels={{
         title: t(`search.contactPicker.${field}`),
-        close: t('common.close'),
         search: t('search.contactPicker.hint'),
-        clearSearch: t('search.clear'),
         list: t('search.contacts'),
         clearFilter: t('search.contactPicker.clearFilter'),
         done: t('search.contactPicker.done')
@@ -108,7 +99,6 @@ export function SearchAddressDialog({
       onClose={onClose}
       testIds={{
         dialog: 'search-contact-picker',
-        close: 'search-contact-picker-close-button',
         input: 'search-contact-picker-input',
         item: 'search-contact-picker-item',
         clearFilter: 'search-contact-picker-clear-filter-button',

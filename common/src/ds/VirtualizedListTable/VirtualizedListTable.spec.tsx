@@ -12,6 +12,7 @@ import type { VirtualizedListTableProps } from './VirtualizedListTable'
 import { renderDs } from '@/ds/testing/renderDs'
 
 import {
+  moveRowFocus,
   ROW_FOCUS_ATTRIBUTE,
   VirtualizedListTable
 } from './VirtualizedListTable'
@@ -87,6 +88,49 @@ describe('VirtualizedListTable', () => {
     expect(screen.getByTestId('files')).toContainElement(table)
   })
 
+  it('says that its rows are being replaced while it is busy', () => {
+    renderTable(jest.fn(), { isBusy: true })
+
+    expect(screen.getByRole('table', { name: 'Files' })).toHaveAttribute(
+      'aria-busy',
+      'true'
+    )
+  })
+
+  it('is not busy by default', () => {
+    renderTable()
+
+    expect(
+      screen.getByRole('table', { name: 'Files' }).hasAttribute('aria-busy')
+    ).toBe(false)
+  })
+
+  it('goes from the control before it to the first row with Tab', async () => {
+    renderDs(
+      <>
+        <button type="button">Before</button>
+        <VirtuosoMockContext.Provider
+          value={{ viewportHeight: 10_000, itemHeight: 40 }}
+        >
+          <VirtualizedListTable
+            label="Files"
+            rows={ROWS}
+            columns={COLUMNS}
+            computeItemKey={(_index, row) => String(row.id)}
+            componentsProps={{ rowContent: { children: <NameCell /> } }}
+            data-testid="files"
+          />
+        </VirtuosoMockContext.Provider>
+      </>
+    )
+    screen.getByRole('button', { name: 'Before' }).focus()
+
+    await userEvent.tab()
+
+    expect(screen.getByRole('button', { name: 'Alpha' })).toHaveFocus()
+    expect(screen.getByTestId('files')).toHaveAttribute('tabindex', '-1')
+  })
+
   it('puts the attributes of each row on its table row', () => {
     renderTable()
 
@@ -114,6 +158,35 @@ describe('VirtualizedListTable', () => {
 
     await userEvent.keyboard('{ArrowDown}{ArrowDown}')
     expect(screen.getByRole('button', { name: 'Gamma' })).toHaveFocus()
+  })
+
+  it('focuses the first row in view, not one rendered above it', () => {
+    renderTable()
+    const table = screen.getByRole('table')
+    const tops: Record<string, number> = { a: -80, b: -40, c: 0 }
+    jest
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement): DOMRect {
+        const id = this.getAttribute('data-file-id')
+        return new DOMRect(0, id === null ? 0 : (tops[id] ?? 0), 100, 40)
+      })
+
+    expect(moveRowFocus(table, null, 1)).toBe(true)
+    expect(screen.getByRole('button', { name: 'Gamma' })).toHaveFocus()
+  })
+
+  it('focuses the first row rendered when none is in view', () => {
+    renderTable()
+    const table = screen.getByRole('table')
+    jest
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement): DOMRect {
+        const isRow = this.hasAttribute('data-file-id')
+        return new DOMRect(0, isRow ? -40 : 0, 100, 40)
+      })
+
+    expect(moveRowFocus(table, null, 1)).toBe(true)
+    expect(screen.getByRole('button', { name: 'Alpha' })).toHaveFocus()
   })
 
   it('reports the end of the list', async () => {
@@ -184,8 +257,31 @@ describe('VirtualizedListTable', () => {
   it('leaves room after the last row, hidden to screen readers', () => {
     const { container } = renderTable(jest.fn(), { bottomInset: 88 })
 
-    const spacer = container.querySelector('tfoot')
+    const spacer = container.querySelector('tfoot tr')
     expect(spacer).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getAllByRole('row')).toHaveLength(ROWS.length + 1)
+  })
+
+  it('shows its footer inside the table, after the last row, before the room left', () => {
+    const { container } = renderTable(jest.fn(), {
+      bottomInset: 88,
+      footer: <span role="progressbar" aria-label="Loading" />
+    })
+
+    const footRows = container.querySelectorAll('tfoot tr')
+    expect(footRows).toHaveLength(2)
+    expect(footRows[0]).toContainElement(
+      screen.getByRole('progressbar', { name: 'Loading' })
+    )
+    expect(footRows[1]).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('files')).toContainElement(
+      container.querySelector('tfoot')
+    )
+  })
+
+  it('renders no footer without content nor room', () => {
+    const { container } = renderTable()
+
+    expect(container.querySelector('tfoot')).toBe(null)
   })
 })

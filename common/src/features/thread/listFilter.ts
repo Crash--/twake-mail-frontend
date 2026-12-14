@@ -1,4 +1,4 @@
-import type { EmailFilterCondition } from 'jmap-client-ts'
+import type { EmailFilterCondition } from '@linagora/jmap-client-ts'
 
 import { FLAGGED, SEEN } from '@common/features/email/keywords'
 
@@ -40,6 +40,11 @@ export function availableListFilters(
       !(option === 'starred' && context.isStarredView) &&
       !(option === 'unread' && context.isActionRequiredView === true)
   )
+}
+
+/** The `Email/query` condition of `filter`, empty for `all` */
+export function listFilterCondition(filter: ListFilter): EmailFilterCondition {
+  return filter === 'all' ? {} : CONDITIONS[filter]
 }
 
 /**

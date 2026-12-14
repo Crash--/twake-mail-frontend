@@ -1,17 +1,17 @@
-import type { IconProps } from '@linagora/twake-icons'
+import {
+  Email,
+  Paperplane,
+  FileOutline,
+  type IconProps
+} from '@linagora/twake-icons'
 import { Box } from '@linagora/twake-mui'
 import { useId, useState, type ReactElement } from 'react'
 
 import { CategoryTabs } from '@/ds/CategoryTabs/CategoryTabs'
-import {
-  MessageCategory,
-  NavigationCategory,
-  ReadingCategory
-} from '@/ds/FlutterIcons/ShortcutCategoryIcons'
 import { SecondaryText } from '@/ds/SecondaryText/SecondaryText'
 import { SettingsSubheading } from '@/ds/SettingsHeading/SettingsHeading'
 import { SettingsSwitchRow } from '@/ds/SettingsOption/SettingsOption'
-import { ShortcutList } from '@/ds/ShortcutList/ShortcutList'
+import { SHORTCUTS_WIDTH, ShortcutList } from '@/ds/ShortcutList/ShortcutList'
 import { useI18n } from '@common/i18n/useI18n'
 
 import {
@@ -25,13 +25,16 @@ import { useShortcutsEnabled } from './shortcutsSetting'
 
 /** tmail-flutter's icons of the categories, on phones and tablets */
 const CATEGORY_ICONS: Record<ShortcutCategory, IconProps['icon']> = {
-  navigation: NavigationCategory,
-  reading: ReadingCategory,
-  management: MessageCategory
+  navigation: Paperplane,
+  reading: FileOutline,
+  management: Email
 }
 
 export interface ShortcutsPanelProps {
-  /** Id of the description, for the dialog or region showing the panel */
+  /**
+   * Id of the description, for the dialog showing the panel; without it the
+   * page around says what the shortcuts do
+   */
   descriptionId?: string
   /** Id of the heading naming the table */
   labelledBy: string
@@ -54,15 +57,18 @@ export function ShortcutsPanel({
 
   return (
     <>
-      <div id={descriptionId}>
-        <SecondaryText variant="body2" component="p" className="u-mb-1">
-          {t('shortcuts.description')}
-        </SecondaryText>
-      </div>
+      {descriptionId === undefined ? null : (
+        <div id={descriptionId}>
+          <SecondaryText variant="body2" component="p" className="u-mb-1">
+            {t('shortcuts.description')}
+          </SecondaryText>
+        </div>
+      )}
       <SettingsSwitchRow
         title={t('shortcuts.enable')}
         isChecked={isEnabled}
         onChange={setEnabled}
+        endWidth={SHORTCUTS_WIDTH}
         data-testid="shortcuts-enabled-switch"
       />
       <Box className="u-mt-1">
@@ -78,16 +84,21 @@ export function ShortcutsPanel({
             setCategory(id as ShortcutCategory)
           }}
           label={t('shortcuts.categories.label')}
+          barWidth={SHORTCUTS_WIDTH}
           data-testid="shortcuts-categories"
         >
           <ShortcutList
             labelledBy={labelledBy}
             actionHeader={t('shortcuts.action')}
             keyHeader={t('shortcuts.key')}
+            orLabel={t('shortcuts.or')}
             rows={SHORTCUTS.filter(
               shortcut => shortcut.category === category
             ).map(shortcut => ({
               keys: shortcut.keys ?? shortcut.key,
+              alternatives: (shortcut.alternatives ?? []).map(
+                alternative => alternative.keys
+              ),
               label: t(shortcut.label)
             }))}
           />
@@ -100,6 +111,7 @@ export function ShortcutsPanel({
         labelledBy={composerTitleId}
         actionHeader={t('shortcuts.action')}
         keyHeader={t('shortcuts.key')}
+        orLabel={t('shortcuts.or')}
         rows={COMPOSER_SHORTCUTS.map(shortcut => ({
           keys: shortcut.keys.replace('Mod', modifier),
           label: t(shortcut.label)

@@ -1,17 +1,40 @@
-import { Icon } from '@linagora/twake-icons'
+import {
+  Icon,
+  Answer,
+  Attachment,
+  Check,
+  Cross,
+  Dots,
+  EmailNotification,
+  InfoOutlined,
+  Link,
+  Lock,
+  Note,
+  Paperplane,
+  Printer,
+  Template,
+  Trash,
+  Warning,
+  Assistant,
+  FileOutline,
+  EyeClosed,
+  FromUser
+} from '@linagora/twake-icons'
 import {
   Box,
+  Chip,
+  IconButton,
   InputBase,
   ListItemIcon,
-  ListItemText,
   Menu,
   MenuItem,
   Select,
+  Tooltip,
   Typography
 } from '@linagora/twake-mui'
 import { useQuery } from '@tanstack/react-query'
 import type { Editor } from '@tiptap/core'
-import { JmapSetError } from 'jmap-client-ts'
+import { JmapSetError, type EmailAddress } from '@linagora/jmap-client-ts'
 import {
   useEffect,
   useId,
@@ -27,38 +50,25 @@ import {
 } from 'react'
 
 import {
-  Attachment,
-  Cancel,
-  Check,
-  Cross,
-  Dots,
-  Image as ImageIcon,
-  Link as LinkIcon,
-  Paperplane,
-  Sparkle,
-  Trash,
-  Warning
-} from '@/ds/FlutterIcons/FlutterIcons'
-import { ActionIconButton } from '@/ds/ActionIconButton/ActionIconButton'
+  ActionIcon,
+  ActionIconButton
+} from '@/ds/ActionIconButton/ActionIconButton'
 import { FieldLine } from '@/ds/FieldLine/FieldLine'
+import { MenuItemLabel } from '@/ds/MenuItemLabel/MenuItemLabel'
 import {
   FileDropZone,
   ignoreFileDropsOutsideZones
 } from '@/ds/FileDropZone/FileDropZone'
 import { ThinProgressBar } from '@/ds/ThinProgressBar/ThinProgressBar'
 import { IMAGE_TYPES, RichTextEditor } from '@/ds/RichTextEditor/RichTextEditor'
+import { EditorIcon, EmojiMenuIcon } from '@/ds/RichTextEditor/editorIcons'
 import type { InlineImageAttributes } from '@/ds/RichTextEditor/inlineImage'
-import type { RichTextEditorActions } from '@/ds/RichTextEditor/types'
 import { PillButton } from '@/ds/PillButton/PillButton'
 import { SendingDialog } from '@/ds/SendingDialog/SendingDialog'
-import {
-  FormattingIcon,
-  SaveDraftIcon,
-  SendDisabledIcon,
-  SendMobileIcon
-} from '@/ds/ComposerIcons/ComposerIcons'
+import { SendMobileIcon } from '@/ds/ComposerIcons/ComposerIcons'
 import { TopActionBar } from '@/ds/TopActionBar/TopActionBar'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
+import { useAppConfig } from '@common/config/AppConfigProvider'
 import {
   useAlert,
   useChoose,
@@ -70,18 +80,49 @@ import {
   hasDriveCards
 } from '@common/features/drive/driveCard'
 import type { DriveFile } from '@common/features/drive/driveIntent'
+import { useDriveSdk } from '@common/features/drive/useDrivePicker'
+import {
+  useDriveUpload,
+  type DriveUploadEnd
+} from '@common/features/drive/useDriveUpload'
+import { useDriveAttachmentPreference } from '@common/features/settings/driveAttachmentPreference'
+import {
+  delegatedAccountsQueryOptions,
+  isSendingAs
+} from '@common/features/delegation/queries'
+import { ownIdentityName, useSendOnBehalfChoice } from './sendOnBehalf'
 import type { TemplateSummary } from '@common/features/templates/queries'
-import { buildEmailDocument } from '@common/features/email/emailBody'
+import {
+  ATTACHMENT_DRAG_TYPE,
+  readAttachmentDrag
+} from '@common/features/email/attachmentDrag'
 import { scribeEndpoint } from '@common/features/scribe/scribe'
 import { useScribePreference } from '@common/features/scribe/scribePreference'
 import { editorText, suggestionHtml } from '@common/features/scribe/scribeText'
+import { formatAddress } from '@common/features/email/addresses'
 import { RemoteContentBanner } from '@common/features/email/RemoteContentBanner'
-import type { IdentitySummary } from '@common/features/identities/queries'
+import { useRemoteContentPolicy } from '@common/features/email/remoteContentPolicy'
+import {
+  identityDisplayName,
+  identitySender
+} from '@common/features/identities/identityName'
+import {
+  IDENTITY_SORT_ORDER_CAPABILITY,
+  identitiesQueryOptions,
+  type IdentitySummary
+} from '@common/features/identities/queries'
 import { useIdentities } from '@common/features/identities/useIdentities'
+import { useRestrictedDistributionStatus } from '@common/features/labels/restrictedDistribution'
 import { useTeamMailboxRoot } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
-import { teamMailboxAddress } from '@common/features/mailbox/mailboxTree'
+import {
+  isTeamMailboxAddress,
+  teamMailboxAddress
+} from '@common/features/mailbox/mailboxTree'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
-import { useMailboxes } from '@common/features/mailbox/useMailboxes'
+import {
+  useAllMailboxes,
+  useMailboxes
+} from '@common/features/mailbox/useMailboxes'
 import { useMarkUnsubscribed } from '@common/features/email/useMarkUnsubscribed'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
 import { openPaywall } from '@common/features/paywall/openPaywall'
@@ -89,11 +130,13 @@ import { UpgradeStorageLink } from '@common/features/paywall/UpgradeStorageLink'
 import { usePremiumCta } from '@common/features/paywall/usePremiumCta'
 import {
   isAlwaysRequestingReadReceipts,
+  isSendingAnonymouslyAsTeam,
   useServerSettings
 } from '@common/features/settings/serverSettings'
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
+import { isSendAsSupported } from '@common/jmap/methodCapabilities'
 
 import {
   buildEmail,
@@ -103,6 +146,7 @@ import {
   saveDraft,
   isInTeamMailbox,
   isRequestTooLarge,
+  mailUserAgent,
   saveTemplate,
   sendEmail,
   type AttachedFile,
@@ -127,10 +171,11 @@ import {
 import { findAttachmentKeywords, writtenText } from './attachmentReminder'
 import { TemplatePicker } from './TemplatePicker'
 import { chooseTemplatesTarget, templatesTargetKey } from './templatesFolder'
-import { EDITOR_TEST_IDS, htmlBlockEditTestId } from './editorTestIds'
-import { editableQuoteHtml, resolveCidSources } from './emailHtml'
+import { EDITOR_TEST_IDS } from './editorTestIds'
 import { showBlockedImages } from './editorImages'
-import { InlineImageStore } from './InlineImageStore'
+import { blockDisplay } from './draftHtml'
+import { InlineImageStore, resizeImage } from './InlineImageStore'
+import { isLargeMessage } from './largeMessage'
 import type { MailtoFields } from './mailto'
 import {
   RecipientsEditor,
@@ -148,15 +193,19 @@ import { makeIsSelf, type ReplyAction } from './replyRecipients'
 import { ComposerAttachmentsList } from './ComposerAttachmentsList'
 import { removeSignatures, replaceSignature, signatureHtml } from './signature'
 import { DRAFT_IDLE_MS } from './draftPolicy'
+import { SEND_SLOW_MS } from './sendPolicy'
 import { getEditorHtml, getEditorStorageHtml } from './editorHtml'
-import { EmojiButton } from './EmojiButton'
+import { ComposerEmojiPicker } from './ComposerEmojiPicker'
 import { DriveAttachButton } from './DriveAttachButton'
+import { DriveUploadDialog } from './DriveUploadDialog'
 import { ScribeMenu, type ScribeInput } from './ScribeMenu'
 import {
   useComposerAttachments,
   useUploadLimits
 } from './useComposerAttachments'
 import { useEditorLabels } from './useEditorLabels'
+import { useMessageEditor } from './useMessageEditor'
+import { usePrintDraft } from './usePrintDraft'
 
 /**
  * What a composer opens: a new message, a draft of the server, or the
@@ -257,6 +306,7 @@ const SEND_FAILURE_KEYS: Record<SendFailure, TranslationKey> = {
   tooLarge: 'composer.sendErrors.tooLarge',
   overQuota: 'composer.sendErrors.overQuota',
   forbiddenFrom: 'composer.sendErrors.forbiddenFrom',
+  forbiddenToSend: 'composer.sendErrors.forbiddenToSend',
   invalidRecipients: 'composer.sendErrors.invalidRecipients',
   invalidArguments: 'composer.sendErrors.generic',
   other: 'composer.sendErrors.generic'
@@ -273,16 +323,13 @@ function uploadedFiles(
 ): AttachedFile[] {
   return attachments
     .filter(file => file.status === 'done')
-    .map(({ blobId, type, name, size }) => ({ blobId, type, name, size }))
-}
-
-/**
- * The frame of a kept HTML block (the quoted email): its remote images,
- * backgrounds and fonts stay in the message, but are blocked here as in the
- * reader (CSP, no referrer)
- */
-function buildBlockDocument(content: string): string {
-  return buildEmailDocument(content, { allowRemoteContent: false })
+    .map(({ blobId, type, name, size, charset }) => ({
+      blobId,
+      type,
+      name,
+      size,
+      charset: charset ?? null
+    }))
 }
 
 /**
@@ -350,32 +397,105 @@ function LoadedComposerForm({
   mailboxes,
   images
 }: LoadedFormProps): ReactElement {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
+  const appConfig = useAppConfig()
   const client = useJmapClient()
-  const { accountId, session } = useJmapSession()
+  const { accountId, ownAccountId, session, view } = useJmapSession()
   const { notify } = useNotify()
+  // In a mailbox delegated to the user whose owner lets them send only on
+  // their behalf, the message names the user in Sender
+  // Before the server has it, every delegate sends as the owner
+  const isDelegationChecked =
+    view.kind === 'delegated' && isSendAsSupported(session)
+  const delegatedAccounts = useQuery({
+    ...delegatedAccountsQueryOptions(client, ownAccountId),
+    enabled: isDelegationChecked
+  })
+  // Until the server tells, the message cannot be sent: it would go out as
+  // the owner while the owner may have ruled it out
+  const isDelegationPending = isDelegationChecked && delegatedAccounts.isPending
+  // Not known: on behalf, which the server always accepts
+  const isDelegationUnknown = isDelegationChecked && delegatedAccounts.isError
+  const ownerName =
+    view.kind === 'delegated'
+      ? (session.accounts[view.accountId]?.name ?? null)
+      : null
+  const delegationOfOwner =
+    ownerName === null || !isSendAsSupported(session)
+      ? undefined
+      : (delegatedAccounts.data ?? []).find(
+          delegation =>
+            delegation.username.toLowerCase() === ownerName.toLowerCase()
+        )
+  // Set by the owner: the user cannot send as them
+  const isOnBehalfForced =
+    isDelegationUnknown ||
+    (delegationOfOwner !== undefined && !isSendingAs(delegationOfOwner))
+  // Else the user may still choose to show themselves as the sender
+  const canChooseOnBehalf =
+    !isDelegationUnknown &&
+    delegationOfOwner !== undefined &&
+    isSendingAs(delegationOfOwner)
+  // The choice remembered for this user and owner
+  const [isOnBehalfChosen, chooseOnBehalf] = useSendOnBehalfChoice(
+    session.username,
+    ownerName
+  )
+  const isOnBehalf = isOnBehalfForced || (canChooseOnBehalf && isOnBehalfChosen)
+  const handleToggleOnBehalf = (): void => {
+    if (ownerName === null) return
+    setMoreAnchor(null)
+    const isOn = !isOnBehalfChosen
+    // Kept for the next messages from this mailbox
+    chooseOnBehalf(isOn)
+    notify({
+      message: t(
+        isOn
+          ? 'composer.options.sendOnBehalfEnabled'
+          : 'composer.options.sendOnBehalfDisabled'
+      ),
+      severity: 'success'
+    })
+  }
+  // In a delegated mailbox, the user's own identities, for their name
+  // (cached, as in their mailbox)
+  const ownIdentities = useQuery({
+    ...identitiesQueryOptions(
+      client,
+      ownAccountId,
+      IDENTITY_SORT_ORDER_CAPABILITY in session.capabilities,
+      session.username
+    ),
+    enabled: view.kind === 'delegated'
+  })
   const markUnsubscribed = useMarkUnsubscribed()
   const choose = useChoose()
   const confirm = useConfirm()
   const alert = useAlert()
-  const { labels, colors, fontSizes, fontFamilies } = useEditorLabels()
   const isPhone = useScreenSize() === 'mobile'
+  const messageEditor = useMessageEditor({
+    testIds: {
+      ...EDITOR_TEST_IDS,
+      formattingButton: 'composer-formatting-button'
+    },
+    buttonClassName: isPhone ? undefined : 'u-ml-half'
+  })
+  const { labels, actions: editorActions } = messageEditor
   const subjectId = useId()
   const sendErrorId = useId()
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const editorActions = useRef<RichTextEditorActions>(null)
-  // As tmail-flutter: folded until "Aa" opens it
-  const [isToolbarShown, setIsToolbarShown] = useState(false)
   const [identityId, setIdentityId] = useState(content.identityId)
   // The identity selector opens on request (the "From" button), unless the
   // message already has its own identity (a draft, an answer, a template,
-  // another than the default): the sender must be seen
+  // another than the default): the sender must be seen. In a mailbox other
+  // than the user's own, it goes out in someone else's name: always seen.
   const [isFromShown, setIsFromShown] = useState(
-    identities.length > 1 &&
-      (init.reply !== undefined ||
-        init.draftId !== undefined ||
-        init.templateId !== undefined ||
-        content.identityId !== identities[0]?.id)
+    (view.kind !== 'own' && identities.length > 0) ||
+      (identities.length > 1 &&
+        (init.reply !== undefined ||
+          init.draftId !== undefined ||
+          init.templateId !== undefined ||
+          content.identityId !== identities[0]?.id))
   )
   const fromId = useId()
   // Sent as a team mailbox, the message goes through its Drafts and Sent
@@ -384,6 +504,16 @@ function LoadedComposerForm({
   const mailboxIds = useMemo(
     () => composerMailboxIds(mailboxes, identityEmail, ownMailboxIds),
     [mailboxes, identityEmail, ownMailboxIds]
+  )
+  // Sent as a team mailbox, the message names the user in Sender, unless
+  // they send it anonymously. An extra sender sees only the root of the team
+  // mailbox, which the folder list hides: every mailbox is looked at.
+  const allMailboxes = useAllMailboxes().data ?? mailboxes
+  const isTeamIdentity =
+    identityEmail !== null && isTeamMailboxAddress(allMailboxes, identityEmail)
+  const sentById = useId()
+  const isAnonymousByDefault = isSendingAnonymouslyAsTeam(
+    useServerSettings().settings ?? {}
   )
   const [recipients, setRecipients] = useState<RecipientLists>(
     content.recipients
@@ -400,12 +530,34 @@ function LoadedComposerForm({
     content.opensOn === null
       ? content.answering !== null && content.draftId === null && hasRecipients
       : content.opensOn === 'text' && hasRecipients
-  const [isCollapsed, setIsCollapsed] = useState(opensOnText)
+  // A new message given its recipients (a mailto link, the participants of
+  // an event) opens folded as well, maybe on hundreds: on the subject first
+  const isPrefilled =
+    content.opensOn === null &&
+    content.answering === null &&
+    content.draftId === null &&
+    hasRecipients
+  const opensOnSubject = isPrefilled && content.subject === ''
+  const opensOnBody = opensOnText || (isPrefilled && !opensOnSubject)
+  const [isCollapsed, setIsCollapsed] = useState(opensOnText || isPrefilled)
   const [subject, setSubject] = useState(content.subject)
   const [options, setOptions] = useState<SendOptions>(content.options)
+  // Restricted distribution shows only once the account is known to have
+  // it; until then a restricted draft or answer keeps it all the same
+  const restrictedStatus = useRestrictedDistributionStatus()
+  const offersRestricted = restrictedStatus === 'on'
+  /** Answering a restricted email: on for good, and no recipient added */
+  const isRestrictedLocked =
+    content.isRestrictedRequired && restrictedStatus !== 'off'
+  const isRestrictedSent =
+    restrictedStatus !== 'off' &&
+    (options.isRestricted || content.isRestrictedRequired)
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null)
   const moreButtonRef = useRef<HTMLButtonElement>(null)
+  const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null)
+  const [focusField, setFocusField] = useState<RecipientKind | null>(null)
   const [isPickerOpen, setIsPickerOpen] = useState(false)
+  const isMoreFocusDueRef = useRef(false)
   const [saveState, setSaveState] = useState<SaveState>('idle')
   /**
    * What the live region says of an autosave. A save asked for says it in
@@ -413,6 +565,18 @@ function LoadedComposerForm({
    */
   const [saveAnnouncement, setSaveAnnouncement] = useState('')
   const [isSending, setIsSending] = useState(false)
+  /**
+   * A sending under way, read by the saves and the closing: the dialog
+   * may be closed while it goes on (`tf#2603`)
+   */
+  const isSendingRef = useRef(false)
+  /** The server is slow to answer the sending: the dialog may be closed */
+  const [isSendSlow, setIsSendSlow] = useState(false)
+  const [isSendingDialogClosed, setIsSendingDialogClosed] = useState(false)
+  const sendSlowTimerRef = useRef<number | null>(null)
+  // Set synchronously: two clicks or Ctrl+Enter in a row both read the
+  // same `isSending` from their render, before it turns true
+  const sendingRef = useRef(false)
   // The step tmail-flutter's sending dialog says: the email is built (its
   // images and attachments uploaded), then sent
   const [sendingStep, setSendingStep] = useState<'creating' | 'sending'>(
@@ -420,6 +584,8 @@ function LoadedComposerForm({
   )
   const [sendError, setSendError] = useState<string | null>(null)
   const [isSendOverQuota, setIsSendOverQuota] = useState(false)
+  /** The addresses the server refused at the last sending */
+  const [refusedRecipients, setRefusedRecipients] = useState<string[]>([])
   const premiumCta = usePremiumCta()
   const [hasBlockedImages, setHasBlockedImages] = useState(
     content.hasBlockedImages
@@ -447,6 +613,7 @@ function LoadedComposerForm({
     setChanges(count => count + 1)
   }
   const uploadLimits = useUploadLimits()
+  const printDraft = usePrintDraft(images)
   const files = useComposerAttachments(
     content.attachments,
     () => images.totalSize(),
@@ -469,7 +636,8 @@ function LoadedComposerForm({
       subject,
       getEditorStorageHtml(editor),
       files.attachments,
-      options
+      // What is saved: the option only counts once the account is known
+      { ...options, isRestricted: isRestrictedSent }
     )
 
   const currentFingerprint = (): string | null => {
@@ -477,15 +645,34 @@ function LoadedComposerForm({
     return editor ? fingerprintOf(editor) : null
   }
 
+  /**
+   * The user, who writes the message of a team mailbox, or on behalf of the
+   * owner of a mailbox delegated to them (`Sender`): the server compares the
+   * address to the user it authenticated, the name comes from the identity
+   * sending from that address
+   */
+  const userAddress = (): EmailAddress => ({
+    name: ownIdentityName(
+      view.kind === 'delegated' ? (ownIdentities.data ?? []) : identities,
+      session.username
+    ),
+    email: session.username
+  })
+
+  const isTeamSenderShown = isTeamIdentity && !options.isAnonymous
+  const messageSender = (): EmailAddress | null =>
+    isTeamSenderShown || isOnBehalf ? userAddress() : null
+
   const composed = (editor: Editor): ComposedMessage => {
     const identity = identities.find(item => item.id === identityId)
     const lists = allRecipients()
     return {
       identityId,
       from: {
-        name: identity?.name === '' ? null : (identity?.name ?? null),
+        name: identity ? identityDisplayName(identity) : null,
         email: identity?.email ?? ''
       },
+      sender: messageSender(),
       to: toAddresses(lists.to),
       cc: toAddresses(lists.cc),
       bcc: toAddresses(lists.bcc),
@@ -494,14 +681,21 @@ function LoadedComposerForm({
       editorHtml: getEditorHtml(editor),
       inReplyTo: content.inReplyTo,
       references: content.references,
-      attachments: uploadedFiles(files.attachments),
+      attachments: uploadedFiles(files.currentAttachments()),
       answering: content.answering,
       draftSession: content.draftSession,
       readReceiptTo: options.requestReadReceipt
         ? (content.readReceiptAddress ?? session.username)
         : null,
       isImportant: options.isImportant,
-      identityReplyTo: identityReplyTo(identity)
+      isRestricted: isRestrictedSent,
+      // Answers to a restricted email go to its conversation only
+      identityReplyTo: isRestrictedLocked ? [] : identityReplyTo(identity),
+      userAgent: mailUserAgent(
+        appConfig?.appVersion ?? 'dev',
+        navigator.userAgent
+      ),
+      language: lang
     }
   }
 
@@ -537,6 +731,11 @@ function LoadedComposerForm({
     }
   }
 
+  /** Said when the user acts on a message whose sending is not answered */
+  const notifyStillSending = (): void => {
+    notify({ message: t('composer.sendingDialog.stillSending') })
+  }
+
   /**
    * Saves the message as a draft, one save at a time (each replaces the
    * previous version, destroyed once the new one exists). An autosave
@@ -547,6 +746,12 @@ function LoadedComposerForm({
     const run = savingRef.current.then(async (): Promise<boolean> => {
       const editor = editorRef.current
       if (!editor) return false
+      // The sending may create the draft or destroy its versions: a save
+      // meanwhile would leave a copy of the message
+      if (isSendingRef.current) {
+        if (kind === 'manual') notifyStillSending()
+        return false
+      }
       const current = fingerprintOf(editor)
       const isUnchanged = current === savedRef.current
       if (isUnchanged && (kind === 'auto' || draftIdRef.current !== null)) {
@@ -556,6 +761,8 @@ function LoadedComposerForm({
       setSaveAnnouncement('')
       await collectStrays()
       try {
+        // The files as they are now: what the save sends, and rebases
+        const sent = files.currentAttachments()
         const email = await buildEmail(composed(editor), images, mailboxIds)
         const result = await saveDraft(
           client,
@@ -567,7 +774,7 @@ function LoadedComposerForm({
         if (draftIdRef.current === null) createdHereRef.current = true
         leftoversRef.current = result.leftovers
         setDraftId(result.emailId)
-        files.rebase(result.attachments)
+        files.rebase(sent, result.attachments)
         savedRef.current = current
         setSaveState('saved')
         if (kind === 'auto') setSaveAnnouncement(t('composer.draft.autosaved'))
@@ -630,7 +837,18 @@ function LoadedComposerForm({
       return
     }
     markChanged()
-  }, [identityId, recipients, subject, options])
+  }, [identityId, recipients, options, isRestrictedSent])
+
+  /**
+   * The subject, the change and the title of the window in one update: set
+   * from effects, each key started more renders, and keys the page delivers
+   * one after the other added them up to React's limit (#1367)
+   */
+  const changeSubject = (value: string): void => {
+    setSubject(value)
+    markChanged()
+    onTitleChange(value)
+  }
 
   // Kept in the browser at once (the window debounces it), on the server
   // once the user stopped changing the message for `DRAFT_IDLE_MS`
@@ -705,6 +923,11 @@ function LoadedComposerForm({
   }
 
   const requestClose = async (): Promise<boolean> => {
+    if (isSendingRef.current) {
+      // Neither saved nor discarded while the server may be sending it
+      notifyStillSending()
+      return false
+    }
     await flush()
     const current = currentFingerprint()
     if (current === null) return true
@@ -736,7 +959,8 @@ function LoadedComposerForm({
       title: t('composer.close.title'),
       message: t('composer.close.message'),
       confirmLabel: t('composer.close.save'),
-      alternativeLabel: t('composer.close.discard')
+      alternativeLabel: t('composer.close.discard'),
+      hasCancelButton: false
     })
     if (choice === 'cancel') return false
     if (choice === 'alternative') return true
@@ -758,7 +982,7 @@ function LoadedComposerForm({
       subject,
       html: getEditorStorageHtml(editor),
       images: images.toJSON(),
-      attachments: uploadedFiles(files.attachments),
+      attachments: uploadedFiles(files.currentAttachments()),
       draftId: draftIdRef.current,
       leftovers: leftoversRef.current,
       savedFingerprint: savedRef.current,
@@ -768,6 +992,7 @@ function LoadedComposerForm({
       draftSession: content.draftSession,
       mayHaveStrays: mayHaveStraysRef.current,
       options,
+      isRestrictedRequired: content.isRestrictedRequired,
       readReceiptAddress: content.readReceiptAddress,
       templateId: templateIdRef.current,
       // The recipients fold once the focus leaves them for the text
@@ -800,9 +1025,11 @@ function LoadedComposerForm({
     onReady({ requestClose, snapshot, isPristine, saveIfUnsaved, focus })
   })
 
+  // The title of the window when it shows; `changeSubject` keeps it
   useEffect(() => {
-    onTitleChange(subject)
-  }, [subject, onTitleChange])
+    onTitleChange(content.subject)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const recipientNames = [...recipients.to, ...recipients.cc, ...recipients.bcc]
     .map(recipient => recipient.name ?? recipient.email)
@@ -839,6 +1066,11 @@ function LoadedComposerForm({
     const previous = identities.find(candidate => candidate.id === identityId)
     const next = identities.find(candidate => candidate.id === id)
     setIdentityId(id)
+    // Another sender: the user's preference again for "Send anonymously"
+    setOptions(current => ({
+      ...current,
+      isAnonymous: isAnonymousByDefault
+    }))
     if (editorRef.current && next) {
       replaceSignature(editorRef.current, signatureHtml(next))
     }
@@ -846,7 +1078,8 @@ function LoadedComposerForm({
     const left = new Set(
       identityBcc(previous).map(recipient => recipient.email.toLowerCase())
     )
-    const added = identityBcc(next)
+    // Nobody is added to the answer to a restricted email
+    const added = isRestrictedLocked ? [] : identityBcc(next)
     if (left.size === 0 && added.length === 0) return
     setRecipients(current => ({
       ...current,
@@ -863,6 +1096,7 @@ function LoadedComposerForm({
   /** A "More" option switched on or off, said in a toast (tmail-flutter) */
   const handleToggleOption = (option: keyof SendOptions): void => {
     setMoreAnchor(null)
+    if (option === 'isRestricted' && isRestrictedLocked) return
     const isOn = !options[option]
     setOptions(current => ({ ...current, [option]: isOn }))
     const messages: Record<
@@ -876,6 +1110,14 @@ function LoadedComposerForm({
       isImportant: [
         'composer.options.importantEnabled',
         'composer.options.importantDisabled'
+      ],
+      isRestricted: [
+        'composer.options.restrictedDistributionEnabled',
+        'composer.options.restrictedDistributionDisabled'
+      ],
+      isAnonymous: [
+        'composer.options.anonymousEnabled',
+        'composer.options.anonymousDisabled'
       ]
     }
     const [enabled, disabled] = messages[option]
@@ -888,9 +1130,16 @@ function LoadedComposerForm({
     added: File[]
   ): Promise<InlineImageAttributes[]> => {
     setInlineUploads(count => count + 1)
-    const stored = await Promise.all(
-      added.map(file => images.add(file))
-    ).finally(() => {
+    const stored = await (async () => {
+      // Checked once resized: a big photo shrinks, a GIF stays as it is
+      const resized = await Promise.all(
+        added.map(async file => ({ file, resize: await resizeImage(file) }))
+      )
+      if (!files.fits(resized.map(({ resize }) => resize.blob.size))) return []
+      return Promise.all(
+        resized.map(({ file, resize }) => images.add(file, resize))
+      )
+    })().finally(() => {
       setInlineUploads(count => count - 1)
     })
     return stored.map(image => ({
@@ -914,7 +1163,16 @@ function LoadedComposerForm({
   }
 
   const handleOpenMore = (event: MouseEvent<HTMLElement>): void => {
+    setFocusField(null)
     setMoreAnchor(event.currentTarget)
+  }
+
+  /** Prints the message as written; remote images when they are shown */
+  const handlePrint = (): void => {
+    setMoreAnchor(null)
+    const editor = editorRef.current
+    if (!editor) return
+    void printDraft(composed(editor), !hasBlockedImages)
   }
 
   const handleSaveDraft = (): void => {
@@ -980,6 +1238,7 @@ function LoadedComposerForm({
         const draftFate = await askAboutDraft()
         if (draftFate === 'cancel') return
         setIsSavingTemplate(true)
+        const sent = files.currentAttachments()
         const email = await buildEmail(
           composed(editor),
           images,
@@ -1004,7 +1263,7 @@ function LoadedComposerForm({
         )
         createdTemplatesRef.current.set(targetKey, result.mailboxId)
         templateIdRef.current = result.emailId
-        files.rebase(result.attachments)
+        files.rebase(sent, result.attachments)
         savedRef.current = fingerprintOf(editor)
         setSaveState('idle')
         onChange?.()
@@ -1034,13 +1293,21 @@ function LoadedComposerForm({
 
   const handleOpenTemplatePicker = (): void => {
     setMoreAnchor(null)
+    isMoreFocusDueRef.current = false
     setIsPickerOpen(true)
   }
 
   const handleClosePicker = (): void => {
     setIsPickerOpen(false)
-    moreButtonRef.current?.focus()
+    isMoreFocusDueRef.current = true
   }
+  // After the render that closes the picker: until then the focus trap of
+  // a phone's sheet pulls the focus back into it
+  useEffect(() => {
+    if (isPickerOpen || !isMoreFocusDueRef.current) return
+    isMoreFocusDueRef.current = false
+    moreButtonRef.current?.focus()
+  }, [isPickerOpen])
 
   /**
    * "Insert template": its subject and body (its files and recipients stay
@@ -1091,9 +1358,9 @@ function LoadedComposerForm({
           candidate => candidate.id === identityId
         )
         replaceSignature(editor, current ? signatureHtml(current) : null)
-        setSubject(loaded.subject)
+        changeSubject(loaded.subject)
       } else {
-        if (subject.trim() === '') setSubject(loaded.subject)
+        if (subject.trim() === '') changeSubject(loaded.subject)
         editor.chain().focus().insertContent(body).run()
       }
       if (loaded.hasBlockedImages) setHasBlockedImages(true)
@@ -1170,10 +1437,42 @@ function LoadedComposerForm({
     markChanged()
   }
 
+  // The failed files stay in the dialog, which says so
+  const handleDriveUploadEnd = ({ links }: DriveUploadEnd): void => {
+    if (links.length === 0) return
+    handleDriveLinks(links)
+    notify({
+      message: t('composer.drive.linked', {
+        smart_count: links.length,
+        name: links[0]?.name ?? ''
+      }),
+      severity: 'success'
+    })
+  }
+  const driveSdk = useDriveSdk()
+  const { isEnabled: isDriveAttachmentEnabled } = useDriveAttachmentPreference()
+  const driveUpload = useDriveUpload(
+    isDriveAttachmentEnabled ? driveSdk : null,
+    t('composer.driveUpload.frameTitle'),
+    handleDriveUploadEnd
+  )
+  const [driveUploadLimit, setDriveUploadLimit] = useState<number | null>(null)
+
+  // Files over the size limit of the server go to Twake Drive, as links,
+  // when it is there (tmail-flutter); the size alert otherwise
+  const addLocalFiles = (picked: File[]): void => {
+    const limit = files.exceededLimit(picked.map(file => file.size))
+    if (limit !== null && driveUpload.start(picked)) {
+      setDriveUploadLimit(limit)
+      return
+    }
+    files.addFiles(picked)
+  }
+
   const handlePickFiles = (event: ChangeEvent<HTMLInputElement>): void => {
     const picked = Array.from(event.target.files ?? [])
     event.target.value = ''
-    if (picked.length > 0) files.addFiles(picked)
+    if (picked.length > 0) addLocalFiles(picked)
   }
 
   /**
@@ -1222,6 +1521,7 @@ function LoadedComposerForm({
       })
       return false
     }
+    if (!(await checkFailedUploads())) return false
     if (
       subject.trim() === '' &&
       !(await confirm({
@@ -1232,18 +1532,60 @@ function LoadedComposerForm({
     ) {
       return false
     }
-    return checkAttachmentReminder()
+    if (!(await checkAttachmentReminder())) return false
+    return checkLargeMessage()
+  }
+
+  /**
+   * More than 10 MB of regular attachments may be refused by the mail
+   * systems of the recipients (tmail-flutter `tf#2644`, `tf#3151`): asks
+   * before sending. Inline images are not counted.
+   */
+  const checkLargeMessage = async (): Promise<boolean> => {
+    if (!isLargeMessage(files.attachments)) return true
+    return confirm({
+      title: t('composer.sendChecks.largeMessageTitle'),
+      message: t('composer.sendChecks.largeMessage'),
+      confirmLabel: t('composer.sendChecks.sendAnyway')
+    })
+  }
+
+  /**
+   * Files whose upload failed would not leave with the message: asks
+   * whether to send without them, or to upload them again
+   */
+  const checkFailedUploads = async (): Promise<boolean> => {
+    const failed = files.attachments.filter(file => file.status === 'failed')
+    if (failed.length === 0) return true
+    const choice = await choose({
+      title: t('composer.sendChecks.failedUploadsTitle', {
+        smart_count: failed.length
+      }),
+      message: t('composer.sendChecks.failedUploads', {
+        smart_count: failed.length,
+        names: failed.map(file => `"${file.name}"`).join(', ')
+      }),
+      confirmLabel: t('composer.sendChecks.sendWithout'),
+      alternativeLabel: t('composer.sendChecks.retryUploads')
+    })
+    if (choice === 'alternative') {
+      failed.forEach(file => {
+        files.retry(file.id)
+      })
+    }
+    return choice === 'confirm'
   }
 
   /**
    * A message saying a file is attached, without any: asks before sending
-   * (tmail-flutter `validateAttachmentReminder`). Inline images are no
-   * attachment; the quote and the signature are not read. A Twake Drive
+   * (tmail-flutter `validateAttachmentReminder`). Inline images and files
+   * whose upload failed are no attachment; the quote and the signature are not read. A Twake Drive
    * card is a file shared: no reminder.
    */
   const checkAttachmentReminder = async (): Promise<boolean> => {
     const editor = editorRef.current
-    if (!editor || files.attachments.length > 0) return true
+    const attached = files.attachments.filter(file => file.status !== 'failed')
+    if (!editor || attached.length > 0) return true
     if (hasDriveCards(getEditorHtml(editor))) return true
     const keywords = findAttachmentKeywords(
       writtenText(subject, getEditorHtml(editor))
@@ -1258,18 +1600,60 @@ function LoadedComposerForm({
     })
   }
 
+  const clearSendSlowTimer = (): void => {
+    if (sendSlowTimerRef.current !== null) {
+      window.clearTimeout(sendSlowTimerRef.current)
+      sendSlowTimerRef.current = null
+    }
+  }
+
+  useEffect(
+    () => () => {
+      if (sendSlowTimerRef.current !== null) {
+        window.clearTimeout(sendSlowTimerRef.current)
+      }
+    },
+    []
+  )
+
   const handleSend = async (): Promise<void> => {
+    if (sendingRef.current) {
+      // Never sent again blindly: the first sending may reach the server
+      if (isSendingDialogClosed) notifyStillSending()
+      return
+    }
+    sendingRef.current = true
+    try {
+      await send()
+    } finally {
+      sendingRef.current = false
+    }
+  }
+
+  const send = async (): Promise<void> => {
+    // Its dialog is up: the message waits for the links of the files
+    if (driveUpload.files.length > 0) return
+    // Whether it may go out as the owner is not known yet
+    if (isDelegationPending) return
     const editor = editorRef.current
     const identity = identities.find(item => item.id === identityId)
-    if (!editor || !identity || isSending) return
+    if (!editor || !identity) return
     setSendError(null)
     setIsSendOverQuota(false)
+    setRefusedRecipients([])
     const lists = allRecipients()
     setRecipients(lists)
     setInputs(EMPTY_INPUTS)
     if (!(await checkBeforeSending(lists))) return
     setSendingStep('creating')
+    isSendingRef.current = true
     setIsSending(true)
+    setIsSendSlow(false)
+    setIsSendingDialogClosed(false)
+    sendSlowTimerRef.current = window.setTimeout(() => {
+      sendSlowTimerRef.current = null
+      setIsSendSlow(true)
+    }, SEND_SLOW_MS)
     try {
       await flush()
       await collectStrays()
@@ -1310,15 +1694,22 @@ function LoadedComposerForm({
         savedRef.current = fingerprintOf(editor)
       }
       setIsSendOverQuota(result.reason === 'overQuota')
-      setSendError(
-        t(SEND_FAILURE_KEYS[result.reason], {
-          invalidRecipients: result.invalidRecipients.join(', ')
-        })
-      )
+      const message = t(SEND_FAILURE_KEYS[result.reason], {
+        invalidRecipients: result.invalidRecipients.join(', ')
+      })
+      setSendError(message)
+      if (result.invalidRecipients.length > 0) {
+        // The refused addresses show in red, in the fields unfolded
+        setRefusedRecipients(result.invalidRecipients)
+        setIsCollapsed(false)
+        notify({ message, severity: 'error' })
+      }
     } catch (error: unknown) {
       console.error(error)
       setSendError(t(sendErrorKey(error)))
     } finally {
+      clearSendSlowTimer()
+      isSendingRef.current = false
       setIsSending(false)
     }
   }
@@ -1333,18 +1724,23 @@ function LoadedComposerForm({
   const saveStateKey = SAVE_STATE_KEYS[saveState]
 
   const gap = isPhone ? undefined : 'u-ml-half'
-  const formattingButton = (
-    <ActionIconButton
-      label={labels.toolbar}
-      aria-pressed={isToolbarShown}
-      onClick={() => {
-        setIsToolbarShown(shown => !shown)
-      }}
-      data-testid="composer-formatting-button"
-    >
-      <Icon icon={FormattingIcon} size={isPhone ? 28 : 24} aria-hidden="true" />
-    </ActionIconButton>
-  )
+  // On a phone the link is in the More menu, as the bar has no room for it
+  const { formattingButton, imageButton, linkButton } = messageEditor
+
+  /** An attachment of an open email dropped on the body (`tf#2172`) */
+  const handleAttachmentDrop = (value: string): void => {
+    const dragged = readAttachmentDrag(value)
+    // A blob of another account (another tab) cannot be attached here
+    if (dragged?.accountId !== accountId) return
+    files.addUploaded({
+      blobId: dragged.blobId,
+      type: dragged.type,
+      name: dragged.name,
+      size: dragged.size,
+      charset: dragged.charset
+    })
+  }
+
   const attachButton = (
     <ActionIconButton
       label={t('composer.attachments.attach')}
@@ -1352,28 +1748,21 @@ function LoadedComposerForm({
       className={gap}
       data-testid="composer-attach-file-button"
     >
-      <Icon icon={Attachment} size={24} aria-hidden="true" />
+      <ActionIcon icon={Attachment} />
     </ActionIconButton>
   )
-  const imageButton = (
+  const emojiButton = (
     <ActionIconButton
-      label={labels.insertImage}
-      onClick={() => editorActions.current?.pickImages()}
+      label={t('composer.emoji.open')}
+      aria-haspopup="dialog"
+      aria-expanded={emojiAnchor !== null}
+      onClick={event => {
+        setEmojiAnchor(event.currentTarget)
+      }}
       className={gap}
-      data-testid={EDITOR_TEST_IDS.toolbarButton?.('image')}
+      data-testid="composer-emoji-button"
     >
-      <Icon icon={ImageIcon} size={24} aria-hidden="true" />
-    </ActionIconButton>
-  )
-  // On a phone the link is in the More menu, as the bar has no room for it
-  const linkButton = (
-    <ActionIconButton
-      label={labels.link}
-      onClick={() => editorActions.current?.openLinkDialog()}
-      className={gap}
-      data-testid={EDITOR_TEST_IDS.toolbarButton?.('link')}
-    >
-      <Icon icon={LinkIcon} size={24} aria-hidden="true" />
+      <EditorIcon name="emoji" fontSize="medium" />
     </ActionIconButton>
   )
   const driveButton = (
@@ -1435,7 +1824,7 @@ function LoadedComposerForm({
       className={gap}
       data-testid="composer-more-button"
     >
-      <Icon icon={Dots} size={24} aria-hidden="true" />
+      <ActionIcon icon={Dots} />
     </ActionIconButton>
   )
   // As tmail-flutter: "Save as draft" beside "Delete", the menu holds it
@@ -1447,12 +1836,13 @@ function LoadedComposerForm({
       className="u-ml-half"
       data-testid="composer-save-draft-button"
     >
-      <Icon icon={SaveDraftIcon} size={24} aria-hidden="true" />
+      <ActionIcon icon={FileOutline} />
     </ActionIconButton>
   )
-  // As tmail-flutter on phones: the arrow up in a blue disc, grey while
+  // As tmail-flutter on phones: the arrow up in a primary disc, grey while
   // there is no recipient (a click still says why it cannot go)
   const canSend =
+    !isDelegationPending &&
     recipients.to.length + recipients.cc.length + recipients.bcc.length > 0
   const sendButton = isPhone ? (
     <ActionIconButton
@@ -1464,8 +1854,13 @@ function LoadedComposerForm({
       data-testid="composer-send-button"
     >
       <Icon
-        icon={canSend ? SendMobileIcon : SendDisabledIcon}
+        icon={SendMobileIcon}
         size={30}
+        color={
+          canSend
+            ? 'var(--twake-palette-primary-main)'
+            : 'var(--twake-palette-text-disabled)'
+        }
         aria-hidden="true"
       />
     </ActionIconButton>
@@ -1476,6 +1871,7 @@ function LoadedComposerForm({
       label={t('composer.send')}
       icon={Paperplane}
       width={128}
+      disabled={isDelegationPending}
       onClick={() => {
         void handleSend()
       }}
@@ -1485,7 +1881,7 @@ function LoadedComposerForm({
   )
   const sendingDialog = (
     <SendingDialog
-      open={isSending}
+      open={isSending && !isSendingDialogClosed}
       title={t('composer.sending')}
       statusLabel={t('composer.sendingDialog.status')}
       status={t(
@@ -1494,6 +1890,11 @@ function LoadedComposerForm({
           : 'composer.sending'
       )}
       progressLabel={t('composer.sendingDialog.progress')}
+      slowMessage={isSendSlow ? t('composer.sendingDialog.slow') : null}
+      closeLabel={t('common.close')}
+      onClose={() => {
+        setIsSendingDialogClosed(true)
+      }}
       data-testid="composer-sending-dialog"
     />
   )
@@ -1511,6 +1912,7 @@ function LoadedComposerForm({
     <Menu
       anchorEl={moreAnchor}
       open={moreAnchor !== null}
+      disableRestoreFocus={focusField !== null}
       onClose={() => {
         setMoreAnchor(null)
       }}
@@ -1523,7 +1925,10 @@ function LoadedComposerForm({
           }}
           data-testid="composer-link-item"
         >
-          <ListItemText inset primary={labels.link} />
+          <ListItemIcon>
+            <Icon icon={Link} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={labels.link} />
         </MenuItem>
       ) : null}
       {isPhone ? (
@@ -1531,35 +1936,98 @@ function LoadedComposerForm({
           onClick={handleSaveDraft}
           data-testid="composer-save-draft-item"
         >
-          <ListItemText inset primary={t('composer.saveAsDraft')} />
+          <ListItemIcon>
+            <Icon icon={FileOutline} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={t('composer.saveAsDraft')} />
         </MenuItem>
       ) : null}
+      {isPhone ? null : (
+        <MenuItem
+          onClick={() => {
+            setMoreAnchor(null)
+            setEmojiAnchor(moreButtonRef.current)
+          }}
+          data-testid="composer-emoji-item"
+        >
+          <ListItemIcon>
+            <EmojiMenuIcon />
+          </ListItemIcon>
+          <MenuItemLabel label={t('composer.emoji.open')} />
+        </MenuItem>
+      )}
+      {isPhone || shown.has('replyTo') || isRestrictedLocked ? null : (
+        <MenuItem
+          onClick={() => {
+            setMoreAnchor(null)
+            setShown(current => new Set([...current, 'replyTo']))
+            setIsCollapsed(false)
+            setFocusField('replyTo')
+          }}
+          data-testid="composer-show-reply-to-item"
+        >
+          <ListItemIcon>
+            <Icon icon={Answer} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={t('composer.fields.replyTo')} />
+        </MenuItem>
+      )}
       <MenuItem
         onClick={handleOpenTemplatePicker}
         data-testid="composer-insert-template-item"
       >
-        <ListItemText inset primary={t('composer.template.insert')} />
+        <ListItemIcon>
+          <Icon icon={Template} aria-hidden="true" />
+        </ListItemIcon>
+        <MenuItemLabel label={t('composer.template.insert')} />
       </MenuItem>
-      <MenuItem
-        onClick={handleSaveTemplate}
-        data-testid="composer-save-template-item"
-      >
-        <ListItemText inset primary={t('composer.template.save')} />
-      </MenuItem>
+      {/* The answer to a restricted email quotes it: no copy of it in
+          Templates, from where it could go to anyone, and no print */}
+      {isRestrictedLocked ? null : (
+        <MenuItem
+          onClick={handleSaveTemplate}
+          data-testid="composer-save-template-item"
+        >
+          <ListItemIcon>
+            <Icon icon={Note} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={t('composer.template.save')} />
+        </MenuItem>
+      )}
+      {isRestrictedLocked ? null : (
+        <MenuItem onClick={handlePrint} data-testid="composer-print-item">
+          <ListItemIcon>
+            <Icon icon={Printer} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={t('composer.print')} />
+        </MenuItem>
+      )}
       {(
         [
           [
             'requestReadReceipt',
+            EmailNotification,
             'composer.options.readReceipt',
             'composer-read-receipt-item'
           ],
           [
             'isImportant',
+            InfoOutlined,
             'composer.options.markAsImportant',
             'composer-mark-important-item'
-          ]
+          ],
+          ...(isTeamIdentity
+            ? ([
+                [
+                  'isAnonymous',
+                  EyeClosed,
+                  'composer.options.sendAnonymously',
+                  'composer-send-anonymously-item'
+                ]
+              ] as const)
+            : [])
         ] as const
-      ).map(([option, label, testId]) => (
+      ).map(([option, icon, label, testId]) => (
         <MenuItem
           key={option}
           role="menuitemcheckbox"
@@ -1569,14 +2037,72 @@ function LoadedComposerForm({
           }}
           data-testid={testId}
         >
+          <ListItemIcon>
+            <Icon icon={icon} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={t(label)} />
           {options[option] ? (
-            <ListItemIcon>
-              <Icon icon={Check} aria-hidden="true" />
-            </ListItemIcon>
+            <Icon
+              icon={Check}
+              aria-hidden="true"
+              className="u-ml-1 u-flex-shrink-0"
+              data-testid={`${testId}-check`}
+            />
           ) : null}
-          <ListItemText inset={!options[option]} primary={t(label)} />
         </MenuItem>
       ))}
+      {offersRestricted ? (
+        <MenuItem
+          role="menuitemcheckbox"
+          aria-checked={isRestrictedSent}
+          // Answering a restricted email, it cannot be turned off; still
+          // reached with the arrows, which read why
+          aria-disabled={isRestrictedLocked || undefined}
+          onClick={() => {
+            handleToggleOption('isRestricted')
+          }}
+          data-testid="composer-restricted-distribution-item"
+        >
+          <ListItemIcon>
+            <Icon icon={Lock} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel
+            label={t('restrictedDistribution.name')}
+            secondary={
+              isRestrictedLocked ? t('restrictedDistribution.required') : null
+            }
+          />
+          {isRestrictedSent ? (
+            <Icon
+              icon={Check}
+              aria-hidden="true"
+              className="u-ml-1 u-flex-shrink-0"
+              data-testid="composer-restricted-distribution-item-check"
+            />
+          ) : null}
+        </MenuItem>
+      ) : null}
+      {canChooseOnBehalf ? (
+        <MenuItem
+          role="menuitemcheckbox"
+          aria-checked={isOnBehalfChosen}
+          onClick={handleToggleOnBehalf}
+          data-testid="composer-send-on-behalf-item"
+        >
+          <ListItemIcon>
+            <Icon icon={FromUser} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={t('composer.options.sendOnBehalf')} />
+          {isOnBehalfChosen ? (
+            <Icon
+              icon={Check}
+              aria-hidden="true"
+              className="u-ml-1 u-flex-shrink-0"
+              data-testid="composer-send-on-behalf-item-check"
+            />
+          ) : null}
+        </MenuItem>
+      ) : null}
       {isPhone ? (
         <MenuItem
           onClick={() => {
@@ -1585,7 +2111,10 @@ function LoadedComposerForm({
           }}
           data-testid="composer-delete-draft-item"
         >
-          <ListItemText inset primary={t('composer.draft.delete')} />
+          <ListItemIcon>
+            <Icon icon={Trash} aria-hidden="true" />
+          </ListItemIcon>
+          <MenuItemLabel label={t('composer.draft.delete')} />
         </MenuItem>
       ) : null}
     </Menu>
@@ -1614,7 +2143,7 @@ function LoadedComposerForm({
                 onClick={onRequestClose}
                 data-testid="composer-close-button"
               >
-                <Icon icon={Cancel} size={24} aria-hidden="true" />
+                <Icon icon={Cross} size={24} aria-hidden="true" />
               </ActionIconButton>
             }
           >
@@ -1641,6 +2170,7 @@ function LoadedComposerForm({
               setInputs(current => ({ ...current, [kind]: value }))
             }}
             shown={shown}
+            focusField={focusField}
             onShow={kind => {
               setShown(current => new Set([...current, kind]))
             }}
@@ -1654,31 +2184,87 @@ function LoadedComposerForm({
               setInputs(current => ({ ...current, [kind]: '' }))
             }}
             fromLine={
-              isFromShown ? (
-                <FieldLine label={t('composer.fields.from')} labelId={fromId}>
-                  <Select
-                    variant="standard"
-                    disableUnderline
-                    fullWidth
-                    labelId={fromId}
-                    value={identityId ?? ''}
-                    onChange={event => {
-                      handleIdentityChange(event.target.value)
-                    }}
-                    SelectDisplayProps={{
-                      // @ts-expect-error data attributes are valid on the display
-                      'data-testid': 'composer-identity-select'
-                    }}
-                  >
-                    {identities.map(identity => (
-                      <MenuItem key={identity.id} value={identity.id}>
-                        {identity.name === ''
-                          ? identity.email
-                          : `${identity.name} <${identity.email}>`}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FieldLine>
+              // Sent on behalf, the user is named even with From folded
+              isFromShown || isTeamIdentity || isOnBehalf ? (
+                <>
+                  {isFromShown || isTeamIdentity ? (
+                    <FieldLine
+                      label={t('composer.fields.from')}
+                      labelId={fromId}
+                    >
+                      <Select
+                        variant="standard"
+                        disableUnderline
+                        fullWidth
+                        labelId={fromId}
+                        value={identityId ?? ''}
+                        onChange={event => {
+                          handleIdentityChange(event.target.value)
+                        }}
+                        SelectDisplayProps={{
+                          // @ts-expect-error data attributes are valid on the display
+                          'data-testid': 'composer-identity-select'
+                        }}
+                      >
+                        {identities.map(identity => (
+                          <MenuItem key={identity.id} value={identity.id}>
+                            {identitySender(identity)}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FieldLine>
+                  ) : null}
+                  {/* Team mailbox: sent anonymously, no one but the team
+                      shows. Delegated mailbox: read only, set by the owner,
+                      or in the More menu */}
+                  {isTeamSenderShown || isOnBehalf ? (
+                    <FieldLine
+                      label={t('composer.fields.sentBy')}
+                      htmlFor={sentById}
+                      endActions={
+                        isTeamSenderShown ? (
+                          // A shortcut for "Send anonymously" of "More"
+                          <Tooltip
+                            title={t('composer.options.sendAnonymously')}
+                          >
+                            <IconButton
+                              size="xsmall"
+                              aria-label={t('composer.options.sendAnonymously')}
+                              onClick={() => {
+                                handleToggleOption('isAnonymous')
+                                // The line goes: the focus to the menu
+                                // holding the option
+                                moreButtonRef.current?.focus()
+                              }}
+                              data-testid="composer-hide-sent-by-button"
+                            >
+                              <Icon icon={Cross} size={16} aria-hidden="true" />
+                            </IconButton>
+                          </Tooltip>
+                        ) : null
+                      }
+                    >
+                      {isTeamSenderShown || isOnBehalfForced ? (
+                        <Icon
+                          icon={Lock}
+                          size={14}
+                          aria-hidden="true"
+                          className="u-mr-half u-flex-shrink-0"
+                        />
+                      ) : null}
+                      <Typography
+                        component="output"
+                        id={sentById}
+                        variant="body2"
+                        color="text.secondary"
+                        noWrap
+                        data-testid="composer-sent-by"
+                      >
+                        {formatAddress(userAddress())}
+                      </Typography>
+                    </FieldLine>
+                  ) : null}
+                </>
               ) : null
             }
             onShowFrom={
@@ -1689,24 +2275,42 @@ function LoadedComposerForm({
                 : null
             }
             isCollapsed={isCollapsed}
+            refused={refusedRecipients}
             onExpand={() => {
+              setFocusField(null)
               setIsCollapsed(false)
             }}
-            autoFocusTo={autoFocus && !opensOnText}
+            autoFocusTo={autoFocus && !opensOnText && !isPrefilled}
+            canAdd={!isRestrictedLocked}
           />
           <FieldLine
             label={t('composer.fields.subject')}
             htmlFor={subjectId}
             isLabelHidden
+            endActions={
+              offersRestricted && isRestrictedSent ? (
+                <Chip
+                  size="small"
+                  icon={<Icon icon={Lock} size={14} aria-hidden="true" />}
+                  label={t(
+                    isRestrictedLocked
+                      ? 'restrictedDistribution.chipRequired'
+                      : 'restrictedDistribution.name'
+                  )}
+                  data-testid="composer-restricted-distribution-chip"
+                />
+              ) : null
+            }
           >
             <InputBase
               id={subjectId}
               value={subject}
               placeholder={t('composer.fields.subject')}
               onChange={event => {
-                setSubject(event.target.value)
+                changeSubject(event.target.value)
               }}
               onFocus={collapseRecipients}
+              autoFocus={autoFocus && opensOnSubject}
               fullWidth
               inputProps={{ 'data-testid': 'composer-subject-input' }}
             />
@@ -1725,7 +2329,9 @@ function LoadedComposerForm({
             dropped in the text go inline) */}
         <FileDropZone
           label={t('composer.attachments.dropHere')}
-          onFiles={files.addFiles}
+          onFiles={addLocalFiles}
+          dataType={ATTACHMENT_DRAG_TYPE}
+          onData={handleAttachmentDrop}
           isForChild={isImageDropOnBody}
           className="u-flex u-flex-column u-flex-auto u-ov-hidden"
           data-testid="composer-drop-zone"
@@ -1749,28 +2355,19 @@ function LoadedComposerForm({
             }}
           >
             <RichTextEditor
-              labels={labels}
+              {...messageEditor.editorProps}
               content={content.html}
-              colors={colors}
-              fontSizes={fontSizes}
-              fontFamilies={fontFamilies}
               onImageFiles={handleImageFiles}
               htmlBlock={{
-                buildFrameDocument: html =>
-                  buildBlockDocument(
-                    `<div data-html-block="quote">${resolveCidSources(
-                      html,
-                      cid => images.urlFor(cid)
-                    )}</div>`
-                  ),
-                frameTitle: () => t('composer.quote.frameTitle'),
-                editLabel: kind =>
-                  kind === 'quote' ? t('composer.quote.edit') : null,
-                editableHtml: (_kind, html) =>
-                  editableQuoteHtml(html, cid => images.urlFor(cid)),
-                editTestId: htmlBlockEditTestId,
-                toggleLabel: kind =>
-                  kind === 'signature' ? t('composer.signature') : null,
+                displayOf: blockDisplay,
+                toggleLabel: (kind, isFolded) =>
+                  kind === 'signature'
+                    ? t(
+                        isFolded
+                          ? 'composer.showSignature'
+                          : 'composer.hideSignature'
+                      )
+                    : null,
                 toggleTestId: kind =>
                   kind === 'signature' ? 'composer-signature-toggle' : undefined
               }}
@@ -1779,23 +2376,18 @@ function LoadedComposerForm({
                   ? {
                       label: t('composer.scribe.assistant'),
                       icon: (
-                        <Icon icon={Sparkle} size={12} aria-hidden="true" />
+                        <Icon icon={Assistant} size={12} aria-hidden="true" />
                       ),
                       onSelect: setScribeAnchor,
                       testId: 'composer-scribe-selection-button'
                     }
                   : undefined
               }
-              footerBlockKinds={['signature', 'quote']}
-              autoFocus={autoFocus && opensOnText}
+              footerBlockKinds={['signature']}
+              autoFocus={autoFocus && opensOnBody}
               fill
-              isToolbarBelow
-              isToolbarShown={isToolbarShown}
-              hasInsertButtons={false}
-              actions={editorActions}
               onReady={handleEditorReady}
               onUpdate={handleEditorUpdate}
-              testIds={EDITOR_TEST_IDS}
             />
           </Box>
         </FileDropZone>
@@ -1810,7 +2402,12 @@ function LoadedComposerForm({
               className="u-ph-1 u-pv-half u-flex u-flex-items-center"
               data-testid="composer-send-error"
             >
-              <Icon icon={Warning} aria-hidden="true" className="u-mr-half" />
+              <Icon
+                icon={Warning}
+                color="var(--twake-palette-error-main)"
+                aria-hidden="true"
+                className="u-mr-half"
+              />
               {sendError}
               {isSendOverQuota ? (
                 <>
@@ -1825,17 +2422,12 @@ function LoadedComposerForm({
           )}
         </Box>
         {isPhone ? null : (
-          <Box className="u-flex u-flex-items-center u-flex-shrink-0 u-flex-wrap u-pv-1 u-ph-2">
+          <Box className="u-flex u-flex-items-center u-flex-shrink-0 u-flex-wrap u-p-1">
             {formattingButton}
             {attachButton}
             {imageButton}
             {linkButton}
-            <EmojiButton
-              onInsert={emoji => {
-                editorActions.current?.insertText(emoji)
-              }}
-              onDismiss={() => editorActions.current?.focus()}
-            />
+            {emojiButton}
             {driveButton}
             {scribeMenu}
             {moreButton}
@@ -1846,15 +2438,26 @@ function LoadedComposerForm({
               onClick={handleDeleteDraft}
               data-testid="composer-delete-draft-button"
             >
-              <Icon icon={Trash} size={24} aria-hidden="true" />
+              <ActionIcon icon={Trash} />
             </ActionIconButton>
             {saveDraftButton}
             <span className="u-ml-1">{sendButton}</span>
           </Box>
         )}
         {moreMenu}
+        <ComposerEmojiPicker
+          anchor={emojiAnchor}
+          onClose={() => {
+            setEmojiAnchor(null)
+          }}
+          onInsert={emoji => {
+            editorActions.current?.insertText(emoji)
+          }}
+          onDismiss={() => editorActions.current?.focus()}
+        />
         {sendingDialog}
         {savingTemplateDialog}
+        <DriveUploadDialog upload={driveUpload} maxSize={driveUploadLimit} />
         <TemplatePicker
           open={isPickerOpen}
           onClose={handleClosePicker}
@@ -1893,6 +2496,7 @@ export function ComposerForm(props: ComposerFormProps): ReactElement {
   const { lang } = useI18n()
   const { quote } = useEditorLabels()
   const serverSettings = useServerSettings()
+  const allowsRemoteContent = useRemoteContentPolicy()
   const { composerId, init } = props
   // The facade of a team mailbox writes from its address
   const teamRoot = useTeamMailboxRoot()
@@ -1911,7 +2515,8 @@ export function ComposerForm(props: ComposerFormProps): ReactElement {
         ...NO_SEND_OPTIONS,
         requestReadReceipt: isAlwaysRequestingReadReceipts(
           serverSettings.settings ?? {}
-        )
+        ),
+        isAnonymous: isSendingAnonymouslyAsTeam(serverSettings.settings ?? {})
       }
       const kept = props.restored ?? null
       if (kept) return restoreSnapshotContent(kept, images)
@@ -1935,7 +2540,7 @@ export function ComposerForm(props: ComposerFormProps): ReactElement {
           init.templateId,
           list,
           images,
-          { isTemplate: true }
+          { isTemplate: true, isAnonymousByDefault: options.isAnonymous }
         )
       }
       if (init.reply !== undefined) {
@@ -1956,6 +2561,7 @@ export function ComposerForm(props: ComposerFormProps): ReactElement {
             session.username,
             ...list.map(identity => identity.email)
           ]),
+          allowsRemoteContent,
           options
         )
       }

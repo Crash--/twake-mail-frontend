@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+New setting: `PRIVACY_NOTICE_URL` (`config.privacyNoticeUrl` in the chart).
+Unset, nothing changes but the texts below.
+
 ### Added
 
 - Settings > Preferences can turn on a system notification (while the page
@@ -23,6 +26,655 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In a frame of Twake Space, a new email in a team mailbox asks Twake Space
   to show a notification (`notify` of `@linagora/twake-embed` 3.5.0, with
   the mailbox as `resourceId`): a click opens the space of that mailbox.
+
+### Changed
+
+- The label categorisation and AI Scribe options of Settings > Preferences
+  say that email content is sent to the AI service of the organisation, and
+  link to the privacy notice of the deployment (`PRIVACY_NOTICE_URL`).
+
+### Fixed
+
+- Removing an attachment while a draft is being saved, or an upload ending
+  meanwhile, no longer gives an attachment the content of another one.
+- The quoted history of an email with misnested formatting is shown unfolded
+  instead of behind an unnamed "Details" button.
+- The CSS of an email with a `[` or a `(` left open is cut where the browser
+  cuts it: the value is dropped, and a style sheet with such a selector is
+  ignored.
+
+### Security
+
+- The CSS of an email can no longer hide declarations from the sanitizer
+  behind a quoted string that spans a newline (#1339).
+
+## [0.20.0] - 2026-12-07
+
+No new setting since 0.19.0. Restricted distribution shows only for an
+account that has a label with the `dr` keyword, which its administrator
+provisions.
+
+### Added
+
+- Restricted distribution: the composer sends an email in restricted
+  distribution, locked when answering one, and such an email cannot be
+  forwarded, printed or edited as new.
+- A message sent from a team mailbox carries `Sender: <user>` and shows a
+  "Sent by" line in the composer; "Send anonymously" and the preference
+  "Always send anonymously as a team mailbox" leave it out. The reading view
+  shows "Sent by" when `Sender` names someone else than the author.
+- The managers of a team mailbox can allow subaddressing on its folders.
+- An existing tag can be published to the beta or stable channel of the
+  registry by hand.
+
+### Changed
+
+- The top bar uses twake-bar 1.4.1.
+
+### Fixed
+
+- Subaddressing is never offered on a Templates folder.
+- The "What's new" dialog shows the notes of this release.
+
+### Security
+
+- A display name hiding an address behind look-alike at signs or dots is
+  caught as spoofing.
+- The composer blocks remote images whose scheme hides a tab or a line break.
+- A style sheet rule after `<!--` or `-->` is read as the browser reads it.
+- Twake Drive download links are scrubbed from the Sentry breadcrumbs.
+
+## [0.19.0] - 2026-12-01
+
+New settings since 0.18.2: `SAVE_TO_DRIVE_ENABLED`
+(`config.saveToDrive.enabled` in the chart) and `DRIVE_VIEWER_ENABLED`
+(`config.driveViewer.enabled`), both off by default. Unset, nothing changes.
+tmail-backend sends its JSON uncompressed: the shipped proxies gzip it, and
+an ingress in front of Mail should too.
+
+### Added
+
+- With `SAVE_TO_DRIVE_ENABLED`, "Save to my Drive" on an attachment and
+  "Save all to Drive" store the files in Twake Drive, server to server, and a
+  saved attachment offers "See in Drive". They need `TDRIVE_ENABLED`, the
+  download tokens of the mail server and Drive on the Workplace.
+- With `DRIVE_VIEWER_ENABLED` as well, "See in Drive" opens the file in the
+  Drive viewer inside Mail.
+
+### Changed
+
+- The switch that keeps the email list beside the open email in Settings >
+  Preferences is named "Reading pane".
+- The sender, subject and date of a read email are grey in the list.
+- The refresh of the list toolbar turns clockwise.
+- Without push from the server, the lists read its states every 5 minutes
+  and when the page comes back to the front.
+- The list, the search, the conversations and the folder actions send fewer
+  JMAP requests, and every request has a deadline.
+
+### Fixed
+
+- In Twake Space, the recipient suggestions open whole under the field.
+- A newsletter button of a fixed height keeps all its text.
+- A read receipt request no longer writes a Return-Path.
+- An inline image is never given a document type.
+- The recipient suggestions list nothing once the typed address is added.
+- The list loads its next page only after a scroll, with its progress in the
+  table footer, and a loading screen shows while the app downloads.
+- Italian names the attachment filter "Con allegati", and Mongolian names the
+  Outbox apart from Sign out.
+
+## [0.18.2] - 2026-11-27
+
+No new setting since 0.18.1. The code of 0.18.1, with release notes of its
+own.
+
+### Changed
+
+- The "What's new in Twake Mail" dialog tells about the Safari 18 fix of the
+  email list, in place of the notes of 0.18.0.
+
+## [0.18.1] - 2026-11-27
+
+No new setting since 0.18.0. The release notes of the dialog stay those of
+0.18.0.
+
+### Changed
+
+- The icon before each preference is a white glyph on a neutral tile, apart
+  from the grey icons of the settings menu.
+- The "From" and "To" filters of a search open twake-mui's dialog, as the
+  folder picker does.
+
+### Fixed
+
+- On Safari 18, a click on a row of the email list opens that email.
+- Under the Workplace bar, one "?" holds the help of the Workplace and the
+  support of the server, in a menu when there are both (twake-bar 1.3.0).
+- A toast in the reader shows above the reply bar instead of covering it.
+- In Twake Space, the link popup of the editor opens above the composer,
+  and a dragged recipient shows as its chip.
+- Recent searches, recipient suggestions and avatar initials handle accents
+  however they are encoded, and never cut a character in two.
+
+### Build
+
+- jmap-client-ts comes from npm (`@linagora/jmap-client-ts`), Jest files are
+  compiled with swc, the code moves to TypeScript 7, and Rslint lints it.
+
+## [0.18.0] - 2026-11-26
+
+New setting since 0.17.0: `RELEASE_NOTES_URL`
+(`config.newVersionCheck.releaseNotesUrl` in the chart). Unset, nothing
+changes.
+
+### Added
+
+- The "What's new in Twake Mail" dialog lists the changes users see, in
+  English or French, under a capture in the theme of the app, from
+  `release-notes/` (the notes written into `/version.json` by the Docker
+  build, the images served under `/release-notes/`, revalidated).
+- Once signed in, the webmail shows that dialog with the release notes this
+  browser has not shown yet, closed with "Got it" (twake-react-new-version
+  1.3.0).
+- `RELEASE_NOTES_URL` links the release notes of the dialog to a page that
+  lists every change ("See everything that's new").
+- An email whose `X-Suspicious-DisplayName` or `X-Suspicious-Domain` header
+  is `true` shows the suspicious sender warning.
+- The warning of an invitation whose sender is not its organizer is
+  translated and names both addresses (`X-Twake-Calendar-Sender-Mismatch`).
+
+### Changed
+
+- While the Drive picker loads, its dialog shows the skeleton Twake Calendar
+  shows.
+- The empty email lists and the empty settings lists draw their icon with
+  twake-mui's `Empty` tile, white with its shadow in dark mode too.
+- The actions of a collapsed message use the small icon buttons of an
+  expanded one.
+- Decorative icons are hidden from screen readers (twake-icons 3.2.3), and
+  twake-mui moves to 21.1.0 and twake-icons to 3.3.0.
+
+### Fixed
+
+- The only message of a conversation stays expanded.
+- In a team mailbox, the spam report counts the Spam of that mailbox, and
+  none in a folder another user shares.
+- A quoted plain-text email keeps its leading and repeated spaces.
+- Saving again a draft reopened from a list gives the focus to "New message".
+- An impossible day in a search URL is ignored instead of rolled over.
+- "Imitating" is spelled right in the suspicious sender warning.
+
+## [0.17.0] - 2026-11-24
+
+No new setting since 0.16.0.
+
+### Added
+
+- "Show the list beside the open email" in Settings > Preferences, off by
+  default and kept in the browser, keeps the email list on the left of the
+  open email on a desktop from 1200 px wide.
+
+### Fixed
+
+- Sending or deleting a draft reopened from a list gives the focus to "New
+  message" instead of the page body.
+- In Mongolian and Vietnamese, Preferences has its own name, apart from
+  Settings.
+- A long sender address no longer pushes the recipients of an expanded
+  message over its date, and wraps inside the pane.
+
+## [0.16.0] - 2026-11-24
+
+No new setting since 0.15.0.
+
+### Added
+
+- On a phone, and at tablet sizes with a touch screen, a long press on a row
+  of the email list selects it. While emails are selected, a tap selects or
+  unselects a row, a selected row shows a round check in place of its
+  avatar, and the selection bar takes the place of the top bar and the
+  search, with "Select all" where the search was.
+- On phones and tablets, the floating Compose button folds to its icon while
+  the email list scrolls and unfolds when it stops (twake-mui's
+  ExtendableFab).
+- An empty email list shows an open envelope in a tile above its title and
+  hint, centred at every width.
+- On desktop, each switch of Preferences starts with its icon.
+
+### Changed
+
+- Emails show their remote images and third-party content by default.
+  "Block remote images and third-party content" in Settings > Preferences
+  turns blocking on, with the banner to show them per email or per sender.
+  The setting keeps its key, so a choice made before stays.
+- The rules are compact grey rows, their first condition in a small chip and
+  their actions as outlined icons.
+- "Starts:" and "Ends:" of the vacation responder are picked in a pill
+  segmented control.
+- The update dialog draws "Not now" as a text button and centres its text
+  (twake-react-new-version 1.2.1), and the other twake libraries move to
+  their latest patch.
+
+### Fixed
+
+- In dark mode, the composer casts the shadow of the search filters panel.
+- The sender and preview of a read collapsed message are Regular.
+- A search scope read from the URL only matches the team folders' own keys,
+  so `in=__proto__` no longer searches every mailbox.
+- After leaving a team mailbox, its identity leaves Settings > Profiles and
+  the composer's From select at once.
+- German and Vietnamese no longer announce a starred email as important.
+
+## [0.15.0] - 2026-11-19
+
+New setting since 0.14.0: `APP_GRID_AVAILABLE`. Set to `supported`, the image
+reads `/assets/configurations/app_dashboard.json` (tmail-flutter's file and
+format; the `linagora/tmail-frontend` chart writes it from `config.appGrid`)
+and lists its apps when the Workplace of the user is out of reach. Unset,
+nothing changes. The production build no longer targets iOS Safari 15 nor UC
+Browser 15.
+
+### Added
+
+- Without the Workplace of the user, the top bar of a desktop lists the apps
+  of `app_dashboard.json` when `APP_GRID_AVAILABLE` is `supported`, as
+  tmail-flutter web (same file, same format; the `linagora/tmail-frontend`
+  chart writes it from `config.appGrid`), before the account menu.
+- Files over the size limits of the mail server go to the Mail folder of
+  Twake Drive, each with its progress and its cancel, and the email gets a
+  read-only public link to each one. The `driveAttachment` section of the
+  server's ecosystem turns Drive in the composer on or off, as in
+  tmail-flutter.
+- The signature of an identity is written with the composer's editor and its
+  formatting bar.
+- Each action of the composer's More menu has an icon.
+
+### Changed
+
+- The answered or forwarded icon of a list row comes first in the subject.
+- The desktop list rows, the search filter chips and the sidebar section
+  actions follow the spacing of the design.
+- The address of an identity is picked in a twake-mui menu.
+- A message opened with hundreds of recipients folds them behind a "+N"
+  chip.
+- A toast goes beside the docked windows instead of over them.
+
+### Fixed
+
+- The sender of a read collapsed message is Medium, not bold.
+- On iPhones and tablets, the fields of the composer, the settings and the
+  drawer are 16 px, so iOS Safari no longer zooms into them.
+- The settings gear stays after a single sign-on without the Workplace.
+- The labels of an email scroll under the reading bar.
+- In dark mode, the composer casts a dark shadow.
+- Selecting the whole folder keeps to the list filter.
+- A list leaves out the emails a stale search index still returns (a read
+  email under "Unread"), and shows an error with Retry when its next page
+  fails.
+- A toast is no longer drawn inside a popover such as the contact card.
+
+## [0.14.0] - 2026-11-18
+
+New setting since 0.13.0: `NEW_VERSION_CHECK_ENABLED` (Helm chart:
+`config.newVersionCheck.enabled`), off by default. Unset, nothing changes.
+
+### Added
+
+- With `NEW_VERSION_CHECK_ENABLED = true` (off by default), a tab opened
+  before a new version was deployed offers to reload the page ("What's new in
+  Twake Mail"). "Not now" declines that version: the dialog comes back with
+  the next one. The image serves `/version.json`, never cached.
+
+### Changed
+
+- The contact card of an address is twake-mui's ContactCard, opened next to
+  the address. It no longer offers "Invite to an event" nor "Chat".
+- The unread spam reminder is the common notice banner.
+- The edit and delete buttons of a profile are smaller outlined icons, shown
+  on hover or focus.
+
+### Fixed
+
+- A delegation granted or taken back while the tab is open shows in the
+  mailbox switcher without a reload.
+- The "N selected" counts agree with the number in French, Spanish, Italian
+  and Russian.
+- Reply is as high as Forward in the reply bar.
+- The remote images and truncated banners keep room above them.
+
+## [0.13.0] - 2026-11-16
+
+No setting changed since 0.12.0.
+
+### Added
+
+- In a mailbox delegated to the user, or a team mailbox picked in the
+  switcher, a banner names whose mailbox it is and whose name emails go out
+  in, with "Back to your mailbox". The list names the owner of a delegated
+  mailbox instead of "Me", and the composer shows the From line at once.
+
+### Changed
+
+- The recipient suggestions of the composer are twake-mui list rows.
+
+### Fixed
+
+- The list keeps its scroll position when coming back from an email.
+- The hover of an expanded message header covers its recipients.
+- A recipient keeps its avatar colour in the folded summary of the composer.
+- Toasts shown while a dialog or the drawer is open are announced and
+  reachable with Tab.
+- A reply whose quote holds a `<pre>` with images no longer changes once
+  reopened.
+- An image attachment named `.constructor` or `.__proto__` gets a plain file
+  type.
+- The demo stack sends a `wss://` push prefix behind https.
+
+## [0.12.0] - 2026-11-13
+
+No setting changed since 0.11.1.
+
+### Added
+
+- The create dialog of a label starts with a colour drawn at random among the
+  ones no label has yet.
+
+### Changed
+
+- The card of a recipient tag in the composer is the contact card of the
+  reading view: twake-mui's dialog on tablets and desktops, its bottom sheet on
+  phones.
+- The colour button of a label without colour shows a palette.
+- The unticked checkbox of a list row is drawn in the hint grey.
+- On a phone, the drawer keeps the spacing of the desktop around "Folders" and
+  "Labels", and both titles sit 12 px above their first row.
+
+### Fixed
+
+- An email leaves the Starred view once it is unstarred.
+- On a phone, a closing email slides down over the list.
+- A double click on New message opens one composer.
+
+### Security
+
+- A quoted style rebuilt for a reply or a forward can no longer carry escaped
+  markup into the composer.
+
+## [0.11.1] - 2026-11-12
+
+No setting changed since 0.11.0.
+
+### Changed
+
+- On phones and tablets, the drawer shows no menu button on its rows nor
+  Clean on Spam: a long press on a folder or a label opens its menu, Clean
+  included.
+- On phones and tablets, the top bar of the list has neither the filter icon
+  nor the help: the search field opens the filters, and the help is in
+  Settings.
+
+## [0.11.0] - 2026-11-12
+
+No setting changed since 0.10.0. The image is built on Node 26.
+
+### Added
+
+- The AI assistant speaks Mongolian, German, Spanish and Italian.
+- Folders another user shares show under "Other users", below the team
+  mailboxes, with the address of their owner, instead of passing for a team
+  mailbox.
+- The card of an invitation tells when it is one occurrence of a series.
+
+### Changed
+
+- The Drive picker is opened by cozy-interapp (0.24.2), in the Space overlay
+  too.
+- A sender has the same avatar in the list, the reading view and the contact
+  card: two initials, the colour drawn from the address.
+- The contact card is twake-mui's dialog on wide screens and its bottom sheet
+  on phones.
+- The notices of Trash, Spam and hidden remote images are grey alerts with
+  text actions.
+- The preview of an unread email is written like its subject.
+- The list toolbar reads "Select all" and "Filter", with the chevron of the
+  design; the composer toolbar icons sit on the grid of the design icons.
+- The close dialog of the composer has no Cancel button: the close button and
+  Escape keep the message open.
+- On a phone, an email opens at once, its labels sit under the subject, the
+  delegation tabs and the settings chevrons are smaller, and Cancel is as high
+  as Search in the advanced search.
+- The empty Email rules page has one button, and the rules and forwarding
+  empty states have the design's illustrations.
+- The vacation and forwarding pages sit in the 628 px column of the other
+  settings, and the vacation date and time fields open their pickers with
+  twake-icons buttons.
+
+### Fixed
+
+- A search scoped to a whole team mailbox no longer fails.
+- A long name or address wraps inside itself, its comma stays beside it, and
+  the recipients chevron stays with the last address.
+- An EML file name cut to its maximum length no longer ends in a dot.
+- An email with a `__proto__` or `constructor` attribute opens instead of
+  crashing the reader.
+- Pasting a styled list or table keeps its items and cells in place, and a
+  reopened reply keeps the colours of its quote.
+- Choosing "Right away" again for a vacation starts it now.
+- An invitation with a UID of "." or ".." has no event link.
+- Accessibility: each message of the reading view has a heading, the name
+  errors of the folder and label dialogs are announced, the focus moves to the
+  warning when a canceled event drops the answers, and the name of an identity
+  can be filled in by the browser.
+
+### Security
+
+- Email bodies are sanitized in standards mode, the way the reader parses
+  them.
+- An `@font-face` source holding a `url()` the checker cannot read is dropped.
+- Drafts, templates and emails edited as new are sanitized when loaded, and
+  the composer never trusts a kept-block marker coming from the content.
+
+## [0.10.0] - 2026-11-10
+
+New settings since 0.9.0: `ALLOWED_LANGUAGES` (Helm chart:
+`config.allowedLanguages`) and the Helm chart's `logotype.configMap`, both
+below.
+
+### Added
+
+- The logotype is a file the image serves at the path of tmail-flutter's
+  (`/usr/share/nginx/html/assets/assets/images/ic_logo_with_text.svg`, plus
+  `ic_logo_with_text_dark.svg` for the dark scheme): mounting another SVG
+  over it changes the logo without a rebuild. Helm chart:
+  `logotype.configMap`. See `docs/deployment.md`.
+- `ALLOWED_LANGUAGES` (tmail-flutter's key, e.g. `mn,en`) limits the
+  languages of Settings > Language and region, in its order; the language of
+  the account, of the browser or the one chosen earlier is skipped when it is
+  not listed (English if listed, else the first one). Unset, every language
+  is offered.
+- On a phone, the rows of the drawer keep their menu button and Clean.
+- The Folders header of the sidebar shows the hidden folders in place, the
+  folder search links to Settings > Folder visibility, and the folder groups
+  of that page fold.
+- The rules settings count the rules above their list.
+
+### Changed
+
+- The composer has its More menu on desktop and tablet again, the emoji
+  button of its footer, the Reply to button on the To line and the Signature
+  pill, which folds the signature (so does its separator line).
+- A desktop row of the list shows up to three labels again.
+- Recipient chips with an avatar are pills, the avatar 4 px from the edge and
+  from the name, as in the design library.
+- The sending dialog leaves 24 px under its progress bar, has a divider under
+  its title, and a close cross beside its Close button when the server is
+  slow.
+
+### Fixed
+
+- Typing in the feedback form no longer triggers the keyboard shortcuts of
+  the mail, and the form stays inside the screen when its button sits at the
+  top (`@linagora/twake-feedback` 1.1.2).
+- A contact's address is suggested once, under the contact's name.
+- On tablets and phones, the top bar cannot be reached under the selection
+  bar.
+- Search results name a team mailbox folder with its team mailbox, and a date
+  bound the server cannot express is dropped from the search.
+- The list stays in place after deleting a selection.
+- "Label as" sends its choice in one request.
+- An invitation tells it was canceled when the server refuses the answer.
+- A team mailbox root is recognised by its namespace.
+- In a reply, a quoted `<pre>` is split around the blocks it holds, and
+  quoted spans without a colour, font or size are dropped.
+- The link dialog refuses a bare host that does not parse as a URL.
+- On a phone, the rows of the drawer stay 36 px high with their actions, and
+  the help of the mail stays under the Workplace in the bar.
+- Saving a vacation keeps a start that has passed.
+
+### Security
+
+- DOMPurify, which cleans every received email, is at least 3.4.17.
+
+## [0.9.0] - 2026-11-06
+
+No setting changed since 0.8.0.
+
+### Added
+
+- On a phone, the drawer opens the menus of a folder or a label on a long
+  press, and its settings sit at its foot. The bar of the mail hides while
+  an email or the settings are open.
+- The folder search of the sidebar takes the focus and has a back button.
+
+### Changed
+
+- The composer follows the Figma: title bar with minimize, full screen and
+  close only, emoji and Reply to in the More menu, filled recipient chips,
+  and the signature in the text after "---".
+- The list rows are 44 px high with 32 px actions, the first label of a row
+  shows with the others behind "+N", and the selection toolbar, the star and
+  the row marks follow the Figma.
+- Every dialog has the frame of the design, and the label, folder, rule and
+  recovery dialogs match the Figma. The label colour is picked from a popover
+  beside its name.
+- The settings menu, its pages (preferences, folders, identities,
+  forwarding, vacation, shortcuts, rules) and the advanced search follow the
+  Figma.
+- The sidebar rows, indents and chevrons are at the design's sizes.
+- Email bodies are set in the Regular text style.
+
+### Fixed
+
+- The initials of a name are taken in any script.
+- The error reporting switch stays while the server settings load.
+- A vacation that has ended shows its status chip off, and a start that has
+  passed can be reopened on "Right away".
+- The sidebar labels come back after the drawer closes during a search.
+
+## [0.8.0] - 2026-11-03
+
+No setting changed since 0.7.0.
+
+### Changed
+
+- The dialogs (confirmations, folder, label, identity and rule editors,
+  recovery, date range and folder picker) are twake-mui's dialogs.
+- The checkboxes are twake-mui's Checkbox, with twake-icons' glyphs for
+  select all.
+- The sidebar, the compose button, the email list, the settings, the
+  vacation and shortcuts switches and the storage card follow the Teammail
+  Figma more closely.
+- The label colour is picked in twake-mui's ColorList, and the advanced
+  search uses twake-mui's fields.
+- twake-mui 19.2.1, twake-sdk 1.2.0 and twake-bar 1.1.2.
+
+### Fixed
+
+- The back chevron of the navigation is drawn at its full size.
+- The swatches of the label colour are named for a screen reader.
+- The toolbar of the list keeps its height when emails are selected.
+
+## [0.7.0] - 2026-10-28
+
+Settings changed since 0.6.0: `TDRIVE_INTENT_URL` (and `config.tdrive.intentUrl`
+of the Helm chart) is no longer read, remove it. `TDRIVE_ENABLED` now needs the
+Drive hosts of the Workplace in `CSP_FRAME_SRC` (`csp.frameSrc`) and the
+Workplace hosts in `CSP_CONNECT_SRC` (`csp.connectSrc`). With an `env.file`
+(the `linagora/tmail-frontend` chart), set `TDRIVE_ENABLED` in the environment
+of the container (`extraEnv`). The AI assistant prompts come from the
+`scribePromptUrl` of the ecosystem document when it has one: add that origin
+to `CSP_CONNECT_SRC`. A server without SSO on another origin whose WebFinger
+404 has no CORS headers needs `AUTH_MODE=basic`.
+
+### Added
+
+- Delegation: manage the delegations of the account, switch to a delegated
+  or team mailbox, and list the team mailboxes in Delegated to me.
+- Italian, German, Mongolian and Spanish, from tmail-flutter.
+- A "Show remote images" preference, with a warning about tracking when the
+  images always show.
+- Rules take header conditions and can be reordered.
+- Sub-addressing can be allowed on a folder from its menu.
+- A folder can be created from the "Move to" and rule folder pickers, and
+  dragged onto another folder to move it.
+- The periods of the recovery pick a custom range on a calendar styled as
+  tmail-flutter's.
+- Forwarding suggests contacts and takes several addresses at once.
+- The composer prints the message, opens or downloads an attached file from
+  its chip, warns before sending more than 10 MB of attachments, and takes
+  the addresses of an open email or of a text file dropped on a field.
+- The S/MIME status of an email shows next to its sender, and its avatar
+  opens the card of the sender.
+- The PDF preview has clickable links, a text layer and Print.
+- A signature editor link button, and SVG signature images accepted as PNG.
+- tmail-flutter's keyboard shortcuts work as aliases.
+- The account menu shows the display name.
+
+### Changed
+
+- The design follows twake-mui 19 and the Teammail Figma, with the
+  twake-icons set updated.
+- "Attach from Drive" (`TDRIVE_ENABLED`) is offered once the app is signed
+  in to the Twake Workplace of the user, with Twake Drive installed there,
+  framed by the Workplace too. The picker creates its intent with the token
+  of the Workplace, without `force_session_id`.
+- Today's emails in the list show their time on the clock of the language
+  (9:33 PM in English, 21:33 in French), as the reading view and the event
+  card do.
+- The advanced search lists and custom range, and the actions menu of an
+  email, follow tmail-flutter.
+- A failed SSO lookup shows an error screen with a Retry button, and the
+  Basic form shows only when the server says it has no SSO.
+- The email list follows the push changes until done, and skips the changes
+  our own requests pushed.
+
+### Fixed
+
+- The borders of each side are kept in the CSS of emails, and a wide email
+  fits the reading pane.
+- Email text, quotes and links render more faithfully: URLs written without
+  a scheme, anchors, Outlook meeting links and the line heights of emails.
+- The composer keeps the text typed after a pasted URL out of its link,
+  sends once when Send is clicked twice, and edits a quote in place.
+- Sync requests stay within `maxObjectsInGet` of the server.
+- A conversation keeps its emails on one side of Trash, Spam and Drafts,
+  and moves every email dropped on a folder.
+- Signing out opens the Inbox rather than the address of the previous user,
+  and forgets the recent searches.
+- Many focus and screen reader fixes across the dialogs, lists and error
+  pages.
+
+### Security
+
+- The regexes that run on email content are linear.
+
+### Removed
+
+- `TDRIVE_INTENT_URL` and `config.tdrive.intentUrl` of the Helm chart are
+  no longer read. The Drive picker and the `/intents` page use the Workplace
+  of the user (the `workplaceFqdn` claim, else `WORKPLACE_FQDN_FALLBACK`).
+
 ## [0.6.0] - 2026-10-11
 
 No setting changes from 0.5.0.

@@ -3,15 +3,17 @@ import {
   queryOptions,
   type InfiniteData
 } from '@tanstack/react-query'
-import type {
-  Email,
-  EmailComparator,
-  EmailFilterCondition,
-  Filter,
-  JmapClient,
-  QueryResponse,
-  SearchSnippet
-} from 'jmap-client-ts'
+import {
+  JmapMethodError,
+  type Email,
+  type EmailComparator,
+  type EmailFilterCondition,
+  type Filter,
+  type JmapClient,
+  type QueryResponse,
+  type SearchSnippet,
+  type Thread
+} from '@linagora/jmap-client-ts'
 
 import {
   CALENDAR_EVENT_HEADER,
@@ -25,7 +27,11 @@ import type {
   InfiniteQueryOptionsFor,
   QueryOptionsFor
 } from '@common/app/queryOptionsTypes'
+import { maxCallsInRequest } from '@common/jmap/maxCallsInRequest'
+import { getInChunks, isRequestTooLarge } from '@common/jmap/maxObjectsInGet'
 import { settle } from '@common/jmap/settle'
+
+import { filterVerdict } from './filterVerdict'
 
 /** Emails fetched per page of the list */
 export const EMAIL_LIST_PAGE_SIZE = 30
@@ -117,6 +123,11 @@ export interface EmailListPage {
    * first, by thread id (`Thread/get`, then `Email/get` of their ids)
    */
   threads?: Readonly<Record<string, readonly ThreadMember[]>>
+  /**
+   * Emails the server could not read (their message is lost): listed with
+   * their metadata only
+   */
+  unavailable?: readonly string[]
 }
 
 /** The highlighted subject and preview of a search result */
@@ -139,7 +150,7 @@ export interface SearchRequest {
   mailboxId?: string
   /**
    * The list is narrowed by a filter of the toolbar (unread, starred,
-   * attachments), or is a label view: an email that stops matching it
+   * attachments), or is a label or the Starred view: an email that stops matching it
    * leaves the list, as tmail-flutter's client-side `filterEmail`. Search
    * results keep it
    */
@@ -220,17 +231,84 @@ export function byReceivedAt<T extends Pick<Email, 'receivedAt'>>(
   return left.receivedAt.localeCompare(right.receivedAt)
 }
 
-/** The members of the threads `ids`, by thread id, the oldest first */
+/**
+ * The members of the threads of `listed`, by thread id, the oldest first.
+ * A listed email missing from its thread stays one of its members:
+ * tmail-backend answers `Thread/get` with `notFound` for some threads whose
+ * emails exist.
+ */
 export function groupThreadMembers(
-  threadIds: readonly string[],
+  listed: readonly ThreadMember[],
   members: readonly ThreadMember[]
 ): Record<string, ThreadMember[]> {
   const threads: Record<string, ThreadMember[]> = Object.fromEntries(
-    threadIds.map(id => [id, []])
+    listed.map(email => [email.threadId, []])
   )
   for (const member of members) threads[member.threadId]?.push(member)
+  for (const email of listed) {
+    const list = threads[email.threadId]
+    if (list?.some(member => member.id === email.id) === false) list.push(email)
+  }
   for (const list of Object.values(threads)) list.sort(byReceivedAt)
   return threads
+}
+
+/**
+ * Emails of a conversation per `Email/get` when the session does not tell
+ * `maxObjectsInGet`, as tmail-flutter (`ThreadConstants.defaultLimit`)
+ */
+export const THREAD_EMAILS_PER_GET = 20
+
+/** The members `emailIds` of threads, in chunks of `maxObjectsInGet` */
+export async function fetchThreadMembersInChunks(
+  client: JmapClient,
+  accountId: string,
+  emailIds: readonly string[],
+  signal?: AbortSignal
+): Promise<{ list: ThreadMember[] }> {
+  return getInChunks(
+    client,
+    emailIds,
+    (builder, chunk) =>
+      builder.call('Email/get', {
+        accountId,
+        ids: chunk,
+        properties: [...THREAD_MEMBER_PROPERTIES]
+      }),
+    { fallbackSize: THREAD_EMAILS_PER_GET, ...(signal ? { signal } : {}) }
+  )
+}
+
+/**
+ * Whether a row `Email/query` returned matches its filter as far as
+ * `Email/get` tells: the search index may lag behind the emails (a missed
+ * flag update lists a read email under "Unread"). On a list of
+ * conversations, one email of the thread matching is enough. `maybe` stays:
+ * only the server knows.
+ */
+export function matchesListFilter(
+  filter: Filter<EmailFilterCondition>,
+  email: EmailListItemData,
+  members: readonly ThreadMember[] | undefined
+): boolean {
+  return (members ?? [email]).some(
+    member => filterVerdict(filter, member) !== 'no'
+  )
+}
+
+/**
+ * Number of results a list shows: the server's total, less the results the
+ * loaded pages cover without listing them (a stale index returned them, see
+ * `matchesListFilter`)
+ */
+export function listedTotal(pages: readonly EmailListPage[]): number | null {
+  const total = pages[0]?.total ?? null
+  if (total === null) return null
+  const hidden = pages.reduce(
+    (sum, page) => sum + Math.max(0, page.count - page.emails.length),
+    0
+  )
+  return Math.max(0, total - hidden)
 }
 
 function toSnippets(
@@ -241,10 +319,103 @@ function toSnippets(
   )
 }
 
+/** What tmail-backend still reads of an email whose message blob is lost */
+const UNAVAILABLE_EMAIL_PROPERTIES = [
+  'id',
+  'threadId',
+  'mailboxIds',
+  'keywords',
+  'receivedAt'
+] as const
+
+function isServerFail(error: unknown): boolean {
+  return error instanceof JmapMethodError && error.type === 'serverFail'
+}
+
+interface ListedEmails {
+  state: string
+  list: EmailListItemData[]
+  unavailable: string[]
+}
+
+/**
+ * tmail-backend fails a whole `Email/get` with `serverFail` when the message
+ * of one email is lost (linagora/tmail-backend#3285), so after that failure
+ * each id gets its own call; the lost ones come back with metadata only, so
+ * the others still list.
+ */
+async function fetchEmailsOneByOne(
+  client: JmapClient,
+  accountId: string,
+  ids: readonly string[],
+  signal?: AbortSignal
+): Promise<ListedEmails> {
+  const options = signal ? { signal } : {}
+  const size = maxCallsInRequest((await client.getSession()).capabilities)
+  const chunks = Array.from({ length: Math.ceil(ids.length / size) }, (_, n) =>
+    ids.slice(n * size, (n + 1) * size)
+  )
+  const settled = await Promise.all(
+    chunks.map(async chunk => {
+      const calls = await client.requestSettled(
+        builder =>
+          chunk.map(id =>
+            builder.call('Email/get', {
+              accountId,
+              ids: [id],
+              properties: [...EMAIL_LIST_PROPERTIES]
+            })
+          ),
+        options
+      )
+      return chunk.flatMap((id, index) => {
+        const result = calls[index]
+        if (result === undefined) return []
+        if (!result.ok && !isServerFail(result.error)) throw result.error
+        return [{ id, result }]
+      })
+    })
+  )
+  const results = settled.flat()
+  const read = results.flatMap(({ result }) => (result.ok ? result.value : []))
+  const unavailable = results.flatMap(({ id, result }) =>
+    result.ok ? [] : [id]
+  )
+  const [lost] =
+    unavailable.length > 0
+      ? await client.request(
+          builder => [
+            builder.call('Email/get', {
+              accountId,
+              ids: unavailable,
+              properties: [...UNAVAILABLE_EMAIL_PROPERTIES]
+            })
+          ],
+          options
+        )
+      : [null]
+  return {
+    state: read[0]?.state ?? lost?.state ?? '',
+    list: [
+      ...read.flatMap(response => response.list),
+      ...(lost?.list ?? []).map(email => ({
+        ...email,
+        subject: null,
+        from: null,
+        to: null,
+        preview: '',
+        hasAttachment: false
+      }))
+    ],
+    unavailable
+  }
+}
+
 interface ListCalls {
   query: PromiseLike<QueryResponse>
   emails: PromiseLike<{ state: string; list: EmailListItemData[] }>
   snippets: PromiseLike<{ list: SearchSnippet[] }> | null
+  threads: PromiseLike<{ list: Pick<Thread, 'emailIds'>[] }> | null
   members: PromiseLike<{ list: ThreadMember[] }> | null
 }
 
@@ -256,11 +427,13 @@ export interface ListPageOptions {
 }
 
 /**
- * One page of an email list, in one JMAP request: `Email/query`, then the
- * `Email/get` of its ids and, through back-references, the
- * `SearchSnippet/get` of a search and, for a list showing one row per
- * conversation, the `Thread/get` of the threads listed and the `Email/get`
- * of all their emails (their members). Snippets and members are optional:
+ * One page of an email list: `Email/query`, then the `Email/get` of its ids
+ * and, through back-references, the `SearchSnippet/get` of a search and,
+ * for a list showing one row per conversation, the `Thread/get` of the
+ * threads listed and the `Email/get` of all their emails (their members,
+ * the `emailIds` of the threads, RFC 8620 section 3.7), in one request.
+ * Members the server refuses in one call (`requestTooLarge`) are fetched
+ * again in chunks of `maxObjectsInGet`. Snippets and members are optional:
  * a server failing on them still lists the emails.
  */
 export async function fetchListPage(
@@ -308,49 +481,86 @@ export async function fetchListPage(
             properties: [...THREAD_MEMBER_PROPERTIES]
           })
         : null
-      calls.current = { query, emails, snippets, members }
+      calls.current = { query, emails, snippets, threads, members }
       return [
         query,
         emails,
         ...(snippets ? [snippets] : []),
-        ...(threads && members ? [threads, members] : [])
+        ...(threads ? [threads] : []),
+        ...(members ? [members] : [])
       ]
     },
     signal ? { signal } : {}
   )
   if (calls.current === null) throw new Error('The list request was not built')
-  const { query, emails, snippets, members } = calls.current
-  const [queryResult, emailsResult, snippetsResult, membersResult] =
-    await Promise.all([
-      settle(query),
-      settle(emails),
-      snippets === null ? null : settle(snippets),
-      members === null ? null : settle(members)
-    ])
+  const { query, emails, snippets, threads, members: inline } = calls.current
+  const [
+    queryResult,
+    emailsResult,
+    snippetsResult,
+    threadsResult,
+    inlineResult
+  ] = await Promise.all([
+    settle(query),
+    settle(emails),
+    snippets === null ? null : settle(snippets),
+    threads === null ? null : settle(threads),
+    inline === null ? null : settle(inline)
+  ])
+  // More members than one call takes: fetched again, in chunks
+  const membersResult =
+    threadsResult?.ok === true &&
+    inlineResult?.ok === false &&
+    isRequestTooLarge(inlineResult.error)
+      ? await settle(
+          fetchThreadMembersInChunks(
+            client,
+            accountId,
+            threadsResult.value.list.flatMap(thread => thread.emailIds),
+            signal
+          )
+        )
+      : inlineResult
   if (!queryResult.ok) throw queryResult.error
-  if (!emailsResult.ok) throw emailsResult.error
   const { ids } = queryResult.value
+  if (!emailsResult.ok && !isServerFail(emailsResult.error)) {
+    throw emailsResult.error
+  }
+  const loaded: ListedEmails = emailsResult.ok
+    ? { ...emailsResult.value, unavailable: [] }
+    : await fetchEmailsOneByOne(client, accountId, ids, signal)
   const total = queryResult.value.total ?? null
   const next = queryResult.value.position + ids.length
-  const listed = orderByIds(emailsResult.value.list, ids)
+  const fetched = orderByIds(loaded.list, ids)
+  const members = membersResult?.ok
+    ? groupThreadMembers(fetched, membersResult.value.list)
+    : null
+  // A stale index may return emails that no longer match: they are not
+  // listed, but still count, so that the next page starts where the
+  // server's results go on
+  const listed = fetched.filter(email =>
+    matchesListFilter(filter, email, members?.[email.threadId])
+  )
   return {
     emails: listed,
     position: queryResult.value.position,
     count: ids.length,
     total,
     isLast: ids.length < limit || (total !== null && next >= total),
-    state: emailsResult.value.state,
+    state: loaded.state,
+    ...(loaded.unavailable.length > 0
+      ? { unavailable: loaded.unavailable }
+      : {}),
     ...(snippetsResult?.ok
       ? { snippets: toSnippets(snippetsResult.value.list) }
       : {}),
-    ...(membersResult?.ok
-      ? {
-          threads: groupThreadMembers(
-            listed.map(email => email.threadId),
-            membersResult.value.list
+    ...(members === null
+      ? {}
+      : {
+          threads: Object.fromEntries(
+            listed.map(email => [email.threadId, members[email.threadId] ?? []])
           )
-        }
-      : {})
+        })
   }
 }
 
@@ -447,9 +657,11 @@ async function fetchOpenedEmail(
 }
 
 /**
- * The emails of a conversation, the oldest first: `Thread/get`, then the
- * `Email/get` of its emails, in one request. Its thread not found, the
- * opened email `emailId` alone. Push keeps it up to date.
+ * The emails of a conversation, the oldest first: `Thread/get` and the
+ * `Email/get` of its emails (by back-reference) in one request; again in
+ * chunks of `maxObjectsInGet`, as tmail-flutter, when the server refuses
+ * them in one call. Its thread not found, the opened email `emailId` alone.
+ * Push keeps it up to date.
  */
 export function conversationQueryOptions(
   client: JmapClient,
@@ -463,24 +675,41 @@ export function conversationQueryOptions(
   return queryOptions({
     queryKey: conversationKeys.detail(accountId, threadId),
     queryFn: async ({ signal }): Promise<ConversationData> => {
-      const [thread, emails] = await client.request(
+      const [thread, inline] = await client.requestSettled(
         builder => {
-          const thread = builder.call('Thread/get', {
+          const threads = builder.call('Thread/get', {
             accountId,
             ids: [threadId]
           })
-          const get = builder.call('Email/get', {
-            accountId,
-            '#ids': thread.ref('/list/*/emailIds'),
-            properties: [...EMAIL_LIST_PROPERTIES]
-          })
-          return [thread, get]
+          return [
+            threads,
+            builder.call('Email/get', {
+              accountId,
+              '#ids': threads.ref('/list/*/emailIds'),
+              properties: [...EMAIL_LIST_PROPERTIES]
+            })
+          ] as const
         },
         { signal }
       )
-      if (thread.list.length === 0) {
+      if (!thread.ok) throw thread.error
+      if (thread.value.list.length === 0) {
         return fetchOpenedEmail(client, accountId, threadId, emailId, signal)
       }
+      if (!inline.ok && !isRequestTooLarge(inline.error)) throw inline.error
+      const emails = inline.ok
+        ? inline.value
+        : await getInChunks(
+            client,
+            thread.value.list.flatMap(found => found.emailIds),
+            (builder, chunk) =>
+              builder.call('Email/get', {
+                accountId,
+                ids: chunk,
+                properties: [...EMAIL_LIST_PROPERTIES]
+              }),
+            { fallbackSize: THREAD_EMAILS_PER_GET, signal }
+          )
       return {
         state: emails.state,
         emails: [...emails.list].sort(byReceivedAt)

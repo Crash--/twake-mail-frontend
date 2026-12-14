@@ -7,17 +7,27 @@ import { mayOnEmail } from '@common/features/emailActions/emailRights'
 import { useEmailActions } from '@common/features/emailActions/useEmailActions'
 import { useRunEmailAction } from '@common/features/emailActions/useRunEmailAction'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
+import { useOnlineStatus } from '@common/features/network/useOnlineStatus'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
 import { useI18n } from '@common/i18n/useI18n'
 
+import {
+  CALENDAR_SENDER_MISMATCH_HEADER,
+  parseCalendarSenderMismatch
+} from './calendarSenderMismatch'
 import { messageMailboxId } from './messageMailbox'
-import { TWP_MESSAGE_HEADER } from './twpWarnings'
+import {
+  SUSPICIOUS_DISPLAY_NAME_HEADER,
+  SUSPICIOUS_DOMAIN_HEADER,
+  TWP_MESSAGE_HEADER
+} from './twpWarnings'
 import {
   isTwpWarningDismissed,
   offersNotSpam,
   parseTwpWarnings,
   twpDismissKeyword,
-  twpWarningCodeText,
+  twpWarningMessage,
+  withSuspiciousSender,
   type TwpWarning
 } from './twpWarnings'
 import type { EmailDetail } from './queries'
@@ -28,13 +38,16 @@ import type { EmailDetail } from './queries'
  */
 export function useVisibleTwpWarnings(email: EmailDetail): TwpWarning[] {
   const values = email[TWP_MESSAGE_HEADER]
+  const displayNameFlag = email[SUSPICIOUS_DISPLAY_NAME_HEADER]
+  const domainFlag = email[SUSPICIOUS_DOMAIN_HEADER]
   const keywords = email.keywords
   return useMemo(
     () =>
-      parseTwpWarnings(values).filter(
-        warning => !isTwpWarningDismissed({ keywords }, warning)
-      ),
-    [values, keywords]
+      withSuspiciousSender(parseTwpWarnings(values), [
+        displayNameFlag,
+        domainFlag
+      ]).filter(warning => !isTwpWarningDismissed({ keywords }, warning)),
+    [values, displayNameFlag, domainFlag, keywords]
   )
 }
 
@@ -49,9 +62,12 @@ export interface TwpWarningBannersProps {
 /**
  * One banner per warning the backend put on the email (`X-TWP-Message`),
  * between its header and its body. Known codes have a localized text, any
- * other warning shows the text of the server as plain text. Dismissing
+ * other warning shows the text of the server as plain text
+ * (`calendar-sender-mismatch` names the addresses of
+ * `X-Twake-Calendar-Sender-Mismatch`). Dismissing
  * sets a keyword, shown at once and put back when the server refuses it;
- * it needs the right to set keywords in the folder. An error-level warning
+ * it needs the right to set keywords in the folder and is disabled offline,
+ * as in tmail-flutter. An error-level warning
  * on an email in Spam offers "Not spam".
  */
 export function TwpWarningBanners({
@@ -65,6 +81,12 @@ export function TwpWarningBanners({
   const { run } = useEmailActions()
   const runAction = useRunEmailAction()
   const { notify } = useNotify()
+  const isOnline = useOnlineStatus()
+  const mismatchValue = email[CALENDAR_SENDER_MISMATCH_HEADER]
+  const mismatch = useMemo(
+    () => parseCalendarSenderMismatch(mismatchValue),
+    [mismatchValue]
+  )
   if (warnings.length === 0) return null
 
   const folderId = messageMailboxId(email, mailboxId, mailboxes)
@@ -98,7 +120,7 @@ export function TwpWarningBanners({
   return (
     <Box className="u-mv-1" data-testid="twp-warnings">
       {warnings.map(warning => {
-        const codeText = twpWarningCodeText(warning.code)
+        const message = twpWarningMessage(warning.code, mismatch)
         return (
           <MessageAlert
             key={warning.index}
@@ -106,7 +128,9 @@ export function TwpWarningBanners({
             level={warning.level}
             levelLabel={t(`email.twpWarning.levels.${warning.level}`)}
             title={t(`email.twpWarning.titles.${warning.level}`)}
-            description={codeText === null ? warning.text : t(codeText)}
+            description={
+              message === null ? warning.text : t(message.key, message.options)
+            }
             action={
               offersNotSpam(warning, isInSpam)
                 ? {
@@ -120,6 +144,7 @@ export function TwpWarningBanners({
               canDismiss
                 ? {
                     label: t('common.dismiss'),
+                    disabled: !isOnline,
                     onClick: () => {
                       handleDismiss(warning)
                     },

@@ -35,7 +35,7 @@ export interface PrintDocumentContent {
   allowRemoteContent: boolean
 }
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -43,6 +43,9 @@ function escapeHtml(text: string): string {
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
 }
+
+/** The element holding the body, to which the CSS of the email is scoped */
+export const PRINT_BODY_SELECTOR = '.content'
 
 const PRINT_CSS = `
 body, td { font-family: Inter, Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 13px; }
@@ -56,10 +59,20 @@ blockquote { margin: 0 0 0 8px; padding-left: 8px; border-left: 2px solid #c4c4c
 .subject { font-size: 1.2em; font-weight: bold; margin: 8px 0; }
 .sender { display: flex; justify-content: space-between; gap: 16px; font-size: 0.9em; }
 .recipient { padding-bottom: 4px; font-size: 0.9em; }
-.content { padding: 12px 0; }
+/* Out of reach of the email CSS, which can style the body itself (:scope) */
+.frame { overflow-y: clip; display: flow-root; }
+${PRINT_BODY_SELECTOR} { padding: 12px 0; }
 .attachments { margin: 8px 0; padding: 0; list-style: none; }
 .attachments li { padding: 4px 0; }
 `
+
+/** "<b>Name</b> <address>", or the address alone when there is no name */
+function formatSender(name: string, address: string): string {
+  const trimmed = name.trim()
+  if (trimmed === '') return escapeHtml(address)
+  if (address === '') return `<b>${escapeHtml(trimmed)}</b>`
+  return `<b>${escapeHtml(trimmed)}</b> &lt;${escapeHtml(address)}&gt;`
+}
 
 /** The whole HTML document to print; every text is escaped */
 export function buildPrintDocument(content: PrintDocumentContent): string {
@@ -94,9 +107,9 @@ export function buildPrintDocument(content: PrintDocumentContent): string {
     `<style>${PRINT_CSS}</style></head><body>`,
     `<div class="user">${escapeHtml(content.userName)}</div><hr>`,
     `<div class="subject">${escapeHtml(content.subject)}</div><hr>`,
-    `<div class="sender"><span>${escapeHtml(content.fromLabel)}: <b>${escapeHtml(content.senderName)}</b> &lt;${escapeHtml(content.senderAddress)}&gt;</span><span>${escapeHtml(content.date)}</span></div>`,
+    `<div class="sender"><span>${escapeHtml(content.fromLabel)}: ${formatSender(content.senderName, content.senderAddress)}</span><span>${escapeHtml(content.date)}</span></div>`,
     recipients,
-    `<div class="content">${content.bodyHtml}</div>`,
+    `<div class="frame"><div class="content">${content.bodyHtml}</div></div>`,
     attachments,
     '</body></html>'
   ].join('')
@@ -110,9 +123,14 @@ const PRINT_FRAME_TIMEOUT_MS = 120_000
  * pop-up is needed. The frame is sandboxed without `allow-scripts`: nothing
  * in the document runs; the app calls `print()` itself. Resolves once the
  * print dialog was shown (and closed, where the browser tells), rejects
- * when the document cannot be loaded.
+ * when the document cannot be loaded. `onRemoved` is called once the frame
+ * is gone: the object URLs of the document can then be revoked. The focus,
+ * which printing moves into the frame, goes back to where it was.
  */
-export function printHtmlDocument(html: string): Promise<void> {
+export function printHtmlDocument(
+  html: string,
+  onRemoved?: () => void
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement('iframe')
     frame.setAttribute('sandbox', 'allow-same-origin allow-modals')
@@ -123,9 +141,36 @@ export function printHtmlDocument(html: string): Promise<void> {
     frame.style.cssText =
       'position:fixed;inset-inline-end:0;bottom:0;width:0;height:0;border:0;'
     let timer: ReturnType<typeof setTimeout> | undefined
+    let opener: Element | null = null
+    // A modal dialog open when printing starts (the PDF viewer) takes
+    // `aria-hidden` off the frame as it closes, as off every sibling of its
+    // own it did not find hidden (issue #708): the frame hides itself again
+    const keepHidden = new MutationObserver(() => {
+      if (frame.getAttribute('aria-hidden') !== 'true') {
+        frame.setAttribute('aria-hidden', 'true')
+      }
+    })
+    keepHidden.observe(frame, { attributeFilter: ['aria-hidden'] })
+    // Out of a modal dialog, the frame lets Escape and Tab out of it
+    const giveFocusBack = (): void => {
+      const focused = document.activeElement
+      if (focused !== null && focused !== frame && focused !== document.body) {
+        return
+      }
+      if (
+        opener instanceof HTMLElement &&
+        opener !== document.body &&
+        opener.isConnected
+      ) {
+        opener.focus()
+      }
+    }
     const cleanup = (): void => {
       clearTimeout(timer)
+      keepHidden.disconnect()
       frame.remove()
+      giveFocusBack()
+      onRemoved?.()
     }
     frame.addEventListener('load', () => {
       const printWindow = frame.contentWindow
@@ -137,8 +182,10 @@ export function printHtmlDocument(html: string): Promise<void> {
       printWindow.addEventListener('afterprint', cleanup, { once: true })
       timer = setTimeout(cleanup, PRINT_FRAME_TIMEOUT_MS)
       try {
+        opener = document.activeElement
         printWindow.focus()
         printWindow.print()
+        giveFocusBack()
         resolve()
       } catch (error: unknown) {
         cleanup()

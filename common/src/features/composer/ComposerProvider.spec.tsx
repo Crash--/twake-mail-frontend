@@ -1,12 +1,13 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactElement } from 'react'
+import { useEffect, type ReactElement } from 'react'
 import { Link, Route, Routes } from 'react-router'
 
 import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
 import {
   FAKE_ACCOUNT_ID,
   FAKE_USERNAME,
+  makeEmailWithBody,
   makeFakeJmapServer,
   makeIdentity,
   type FakeJmapServer
@@ -62,6 +63,36 @@ describe('ComposerProvider', () => {
   afterEach(async () => {
     resetViewport()
     await clearComposerStorage()
+  })
+
+  it('takes keystrokes in the subject that come one after the other, with no render between them (#1367)', async () => {
+    renderComposer()
+    const composer = await openComposer()
+    const subject = within(composer).getByRole('textbox', { name: 'Subject' })
+    const errors: string[] = []
+    const keepError = (event: ErrorEvent): void => {
+      errors.push(event.message)
+    }
+    window.addEventListener('error', keepError)
+
+    // As a busy page delivers queued keys, not one task each
+    for (let index = 1; index <= 80; index += 1) {
+      // The native setter, as a key does: React sees the change
+      Reflect.set(
+        HTMLInputElement.prototype,
+        'value',
+        'x'.repeat(index),
+        subject
+      )
+      subject.dispatchEvent(new Event('input', { bubbles: true }))
+      await Promise.resolve()
+    }
+    window.removeEventListener('error', keepError)
+
+    expect(errors).toEqual([])
+    await waitFor(() => {
+      expect(subject).toHaveValue('x'.repeat(80))
+    })
   })
 
   describe('kept in the browser', () => {
@@ -139,6 +170,201 @@ describe('ComposerProvider', () => {
         expect(
           screen.getByRole('button', { name: 'New message' })
         ).toHaveFocus()
+      })
+    })
+
+    it('gives the focus to "New message" when closing a composer opened with nothing focused (issue #686)', async () => {
+      // A /mailto link, or the "c" shortcut pressed on the page body
+      function OpenAtOnce(): ReactElement {
+        const { openComposer } = useComposer()
+        useEffect(() => {
+          openComposer()
+        }, [openComposer])
+        return (
+          <button type="button" data-testid="compose-email-button">
+            New message
+          </button>
+        )
+      }
+      renderWithProviders(
+        <ComposerProvider>
+          <OpenAtOnce />
+        </ComposerProvider>,
+        { jmapServer: makeFakeJmapServer(), withJmapSession: true }
+      )
+      const composer = await screen.findByRole('dialog', {
+        name: 'New message'
+      })
+
+      await userEvent.click(
+        await within(composer).findByRole('button', { name: 'Close' })
+      )
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBe(null)
+      })
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', { name: 'New message' })
+        ).toHaveFocus()
+      })
+    })
+
+    it('gives the focus to "New message", not to the row of the draft, when deleting a reopened draft (issue #1143)', async () => {
+      // The row of the Drafts list that opened it, which the list drops
+      // once the draft is destroyed
+      function DraftRow(): ReactElement {
+        const { openComposer } = useComposer()
+        return (
+          <>
+            <button type="button" data-testid="compose-email-button">
+              New message
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                openComposer({ draftId: 'draft-1' })
+              }}
+            >
+              Reopened draft
+            </button>
+          </>
+        )
+      }
+      const jmapServer = makeFakeJmapServer({
+        emails: [
+          makeEmailWithBody(
+            {
+              id: 'draft-1',
+              mailboxIds: { 'mailbox-drafts': true },
+              keywords: { $draft: true, $seen: true },
+              subject: 'Reopened'
+            },
+            { html: '<div>Draft body</div>' }
+          )
+        ]
+      })
+      renderWithProviders(
+        <ComposerProvider>
+          <DraftRow />
+        </ComposerProvider>,
+        { jmapServer, withJmapSession: true }
+      )
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Reopened draft' })
+      )
+      const composer = await screen.findByRole('dialog', { name: 'Reopened' })
+
+      await userEvent.click(
+        await within(composer).findByTestId('composer-delete-draft-button')
+      )
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBe(null)
+      })
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', { name: 'New message' })
+        ).toHaveFocus()
+      })
+      expect(jmapServer.emails.map(email => email.id)).not.toContain('draft-1')
+    })
+
+    describe('closing a reopened draft', () => {
+      function DraftRow(): ReactElement {
+        const { openComposer } = useComposer()
+        return (
+          <>
+            <button type="button" data-testid="compose-email-button">
+              New message
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                openComposer({ draftId: 'draft-1' })
+              }}
+            >
+              Reopened draft
+            </button>
+          </>
+        )
+      }
+
+      const openDraft = async (): Promise<{
+        jmapServer: FakeJmapServer
+        composer: HTMLElement
+      }> => {
+        const jmapServer = makeFakeJmapServer({
+          emails: [
+            makeEmailWithBody(
+              {
+                id: 'draft-1',
+                mailboxIds: { 'mailbox-drafts': true },
+                keywords: { $draft: true, $seen: true },
+                subject: 'Reopened'
+              },
+              { html: '<div>Draft body</div>' }
+            )
+          ]
+        })
+        renderWithProviders(
+          <ComposerProvider>
+            <DraftRow />
+          </ComposerProvider>,
+          { jmapServer, withJmapSession: true }
+        )
+        await userEvent.click(
+          await screen.findByRole('button', { name: 'Reopened draft' })
+        )
+        const composer = await screen.findByRole('dialog', {
+          name: 'Reopened'
+        })
+        await within(composer).findByRole('textbox', { name: 'Message body' })
+        return { jmapServer, composer }
+      }
+
+      it('gives the focus to "New message", not to the row of the draft, once saved as a new version (issue #1164)', async () => {
+        const { jmapServer, composer } = await openDraft()
+        await userEvent.type(
+          within(composer).getByRole('textbox', { name: 'Subject' }),
+          ' again'
+        )
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Close' })
+        )
+        await userEvent.click(
+          await screen.findByTestId('confirm-dialog-confirm-button')
+        )
+
+        await waitFor(() => {
+          expect(screen.queryByRole('dialog')).toBe(null)
+        })
+        await waitFor(() => {
+          expect(
+            screen.getByRole('button', { name: 'New message' })
+          ).toHaveFocus()
+        })
+        expect(jmapServer.emails.map(email => email.id)).not.toContain(
+          'draft-1'
+        )
+      })
+
+      it('gives the focus back to the row of the draft when nothing changed', async () => {
+        const { composer } = await openDraft()
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Close' })
+        )
+
+        await waitFor(() => {
+          expect(screen.queryByRole('dialog')).toBe(null)
+        })
+        await waitFor(() => {
+          expect(
+            screen.getByRole('button', { name: 'Reopened draft' })
+          ).toHaveFocus()
+        })
       })
     })
 
@@ -252,7 +478,7 @@ describe('ComposerProvider', () => {
     expect(within(composer).getByRole('combobox', { name: 'Cc' })).toBeVisible()
   })
 
-  it('suggests the contacts of the server, the ones already there ticked, as tmail-flutter', async () => {
+  it('suggests the contacts of the server but not the recipients already in the field', async () => {
     renderComposer(
       makeFakeJmapServer({
         capabilities: {
@@ -282,15 +508,170 @@ describe('ComposerProvider', () => {
     const option = await within(composer).findByRole('option', {
       name: /Zelda Contact/
     })
-    expect(
-      within(composer).getByRole('option', { name: /Zoe.*already added/ })
-    ).toHaveAttribute('aria-disabled', 'true')
+    expect(within(composer).getAllByRole('option')).toEqual([option])
     await userEvent.click(option)
     expect(
       within(composer)
         .getAllByTestId('recipient-chip')
         .map(chip => chip.getAttribute('title'))
     ).toEqual(['zoe@example.com', 'Zelda Contact <zelda@example.com>'])
+
+    // Another field still suggests them, as twake-mui's MemberAutocomplete
+    await userEvent.click(
+      within(composer).getByTestId('composer-show-cc-button')
+    )
+    await userEvent.keyboard('z')
+    await within(composer).findByRole('option', { name: /Zoe Other/ })
+    expect(
+      within(composer).getByRole('option', { name: /Zelda Contact/ })
+    ).toBeVisible()
+  })
+
+  it('suggests a contact collected from a sent email once, by its name (issue #741)', async () => {
+    renderComposer(
+      makeFakeJmapServer({
+        capabilities: {
+          'com:linagora:params:jmap:contact:autocomplete': {
+            minInputLength: 1
+          }
+        },
+        contacts: [
+          {
+            id: 'collected',
+            firstname: 'paul@external.test',
+            surname: '',
+            emailAddress: 'paul@external.test'
+          },
+          {
+            id: 'named',
+            firstname: 'Paul Known',
+            surname: '',
+            emailAddress: 'Paul@external.test'
+          }
+        ]
+      })
+    )
+    const composer = await openComposer()
+    await userEvent.keyboard('paul')
+
+    const option = await within(composer).findByRole('option', {
+      name: /Paul Known/
+    })
+    expect(within(composer).getAllByRole('option')).toHaveLength(1)
+    await userEvent.click(option)
+    expect(
+      within(composer)
+        .getAllByTestId('recipient-chip')
+        .map(chip => chip.getAttribute('title'))
+    ).toEqual(['Paul Known <Paul@external.test>'])
+  })
+
+  describe('beyond the first 8 contacts (issue #551)', () => {
+    const contactServer = (count: number): FakeJmapServer =>
+      makeFakeJmapServer({
+        capabilities: {
+          'com:linagora:params:jmap:contact:autocomplete': {
+            minInputLength: 1
+          }
+        },
+        contacts: Array.from({ length: count }, (_, index) => ({
+          id: `c${index}`,
+          firstname: 'Zed',
+          surname: `Number${index}`,
+          emailAddress: `zed${index}@example.com`
+        }))
+      })
+
+    it('loads all the contacts once the suggestions are scrolled to their end, as tmail-flutter', async () => {
+      const jmapServer = contactServer(12)
+      renderComposer(jmapServer)
+      const composer = await openComposer()
+      await userEvent.keyboard('zed')
+      const listbox = await within(composer).findByTestId(
+        'composer-to-suggestions'
+      )
+      await waitFor(() => {
+        expect(within(listbox).getAllByRole('option')).toHaveLength(8)
+      })
+
+      fireEvent.scroll(listbox.parentElement ?? listbox)
+
+      await waitFor(() => {
+        expect(within(listbox).getAllByRole('option')).toHaveLength(12)
+      })
+      const calls = jmapServer.callsOf('TMailContact/autocomplete')
+      expect(calls.map(call => call.limit)).toEqual([8, undefined])
+    })
+
+    it('loads them when the arrows reach the last suggestion', async () => {
+      renderComposer(contactServer(12))
+      const composer = await openComposer()
+      await userEvent.keyboard('zed')
+      const listbox = await within(composer).findByTestId(
+        'composer-to-suggestions'
+      )
+      await waitFor(() => {
+        expect(within(listbox).getAllByRole('option')).toHaveLength(8)
+      })
+
+      await userEvent.keyboard('{ArrowUp}')
+
+      await waitFor(() => {
+        expect(within(listbox).getAllByRole('option')).toHaveLength(12)
+      })
+    })
+
+    it('asks no more when the first answer holds them all', async () => {
+      const jmapServer = contactServer(5)
+      renderComposer(jmapServer)
+      const composer = await openComposer()
+      await userEvent.keyboard('zed')
+      const listbox = await within(composer).findByTestId(
+        'composer-to-suggestions'
+      )
+      await waitFor(() => {
+        expect(within(listbox).getAllByRole('option')).toHaveLength(5)
+      })
+
+      fireEvent.scroll(listbox.parentElement ?? listbox)
+      await userEvent.keyboard('{ArrowUp}')
+
+      expect(
+        jmapServer.callsOf('TMailContact/autocomplete').map(call => call.limit)
+      ).toEqual([8])
+    })
+  })
+
+  it('adds the address typed with Enter, not a suggestion containing it, as tmail-flutter', async () => {
+    renderComposer(
+      makeFakeJmapServer({
+        capabilities: {
+          'com:linagora:params:jmap:contact:autocomplete': {
+            minInputLength: 1
+          }
+        },
+        contacts: [
+          {
+            id: 'c1',
+            firstname: 'Smtp',
+            surname: 'Newcomer',
+            emailAddress: 'smtp-newcomer@example.com'
+          }
+        ]
+      })
+    )
+    const composer = await openComposer()
+    await userEvent.keyboard('newcomer@example.com')
+
+    await within(composer).findByRole('option', { name: /Smtp Newcomer/ })
+    const options = within(composer).getAllByRole('option')
+    expect(options[0]).toHaveAccessibleName(/^newcomer@example\.com/)
+    await userEvent.keyboard('{Enter}')
+    expect(
+      within(composer)
+        .getAllByTestId('recipient-chip')
+        .map(chip => chip.getAttribute('title'))
+    ).toEqual(['newcomer@example.com'])
   })
 
   it('names the window after the subject', async () => {
@@ -472,7 +853,7 @@ describe('ComposerProvider', () => {
     }
 
     it('lists the composers the dock has no room for, and brings one back', async () => {
-      window.innerWidth = 1300
+      window.innerWidth = 1700
       await restoreComposers(['First', 'Second', 'Third'])
       renderComposer()
 

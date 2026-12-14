@@ -6,7 +6,7 @@ import { useState, type KeyboardEvent, type ReactElement } from 'react'
 
 import { renderDs } from '@/ds/testing/renderDs'
 
-import { RichTextEditor } from './RichTextEditor'
+import { RichTextEditor, TAB_TEXT } from './RichTextEditor'
 import type { RichTextEditorActions, RichTextEditorLabels } from './types'
 
 const LABELS: RichTextEditorLabels = {
@@ -59,7 +59,8 @@ const LABELS: RichTextEditorLabels = {
     url: 'URL',
     apply: 'Apply',
     cancel: 'Cancel',
-    remove: 'Remove link'
+    remove: 'Remove link',
+    invalidUrl: 'This link is not supported'
   },
   image: {
     toolbar: 'Image options',
@@ -153,6 +154,17 @@ function DisabledEditor({
   )
 }
 
+/** Ctrl+Shift+M, with the keyCode the browsers give and ProseMirror reads */
+function pressToggleTab(area: HTMLElement): void {
+  fireEvent.keyDown(area, {
+    key: 'M',
+    code: 'KeyM',
+    keyCode: 77,
+    ctrlKey: true,
+    shiftKey: true
+  })
+}
+
 const IMAGE_WIDTH = 800
 const IMAGE_HEIGHT = 400
 
@@ -240,6 +252,62 @@ describe('RichTextEditor', () => {
     expect(handleEscape).toHaveBeenCalledTimes(1)
     await userEvent.keyboard('{Escape}')
     expect(handleEscape).toHaveBeenCalledTimes(2)
+  })
+
+  it('writes a tab with Tab and leaves with Shift+Tab', async () => {
+    const editor = await renderEditor('<p>Hello</p>')
+    const text = screen.getByRole('textbox', { name: 'Message body' })
+    act(() => {
+      editor.commands.setTextSelection(1)
+      editor.view.focus()
+    })
+
+    await userEvent.keyboard('{Tab}')
+
+    expect(text).toHaveFocus()
+    expect(editor.getText()).toBe(`${TAB_TEXT}Hello`)
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(text).not.toHaveFocus()
+  })
+
+  it('switches Tab to moving the focus with Ctrl+Shift+M, and back', async () => {
+    const editor = await renderEditor('<p>Hello</p>')
+    const text = screen.getByRole('textbox', { name: 'Message body' })
+    act(() => {
+      editor.commands.setTextSelection(1)
+      editor.view.focus()
+    })
+
+    pressToggleTab(text)
+    await userEvent.keyboard('{Tab}')
+
+    expect(text).not.toHaveFocus()
+    expect(editor.getText()).toBe('Hello')
+
+    act(() => {
+      editor.view.focus()
+    })
+    pressToggleTab(text)
+    await userEvent.keyboard('{Tab}')
+
+    expect(text).toHaveFocus()
+    expect(editor.getText()).toBe(`${TAB_TEXT}Hello`)
+  })
+
+  it('still indents a list item with Tab', async () => {
+    const editor = await renderEditor(
+      '<ul><li><p>one</p></li><li><p>two</p></li></ul>'
+    )
+    act(() => {
+      editor.commands.setTextSelection(editor.state.doc.content.size - 3)
+      editor.view.focus()
+    })
+
+    await userEvent.keyboard('{Tab}')
+
+    expect(editor.getHTML()).toBe(
+      '<ul><li><p>one</p><ul><li><p>two</p></li></ul></li></ul>'
+    )
   })
 
   it('puts a caret left between the blocks (a tap on a quote in WebKit) in the paragraph above', async () => {
@@ -520,6 +588,150 @@ describe('RichTextEditor', () => {
     ).toBeVisible()
   })
 
+  it('keeps the link dialog open and says why when the URL is refused', async () => {
+    const editor = await renderEditor()
+    act(() => {
+      editor.commands.setTextSelection({ from: 1, to: 6 })
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Insert link' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Insert link' })
+    const url = within(dialog).getByRole('textbox', { name: 'URL' })
+
+    await userEvent.type(url, 'javascript:alert(1)')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+
+    expect(dialog).toBeVisible()
+    expect(url).toHaveAttribute('aria-invalid', 'true')
+    expect(url).toHaveAccessibleDescription('This link is not supported')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'This link is not supported'
+    )
+    expect(url).toHaveFocus()
+    expect(editor.getHTML()).not.toContain('<a')
+
+    await userEvent.clear(url)
+    expect(url).toHaveAttribute('aria-invalid', 'false')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('')
+
+    await userEvent.type(url, 'https://example.com{Enter}')
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Insert link' })).toBe(null)
+    })
+    expect(editor.getHTML()).toContain('href="https://example.com"')
+  })
+
+  it('refuses a relative address and completes a bare host in the link dialog', async () => {
+    const editor = await renderEditor()
+    act(() => {
+      editor.commands.setTextSelection({ from: 1, to: 6 })
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Insert link' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Insert link' })
+    const url = within(dialog).getByRole('textbox', { name: 'URL' })
+
+    await userEvent.type(url, 'not a url{Enter}')
+
+    expect(dialog).toBeVisible()
+    expect(url).toHaveAttribute('aria-invalid', 'true')
+    expect(editor.getHTML()).not.toContain('<a')
+
+    await userEvent.clear(url)
+    await userEvent.type(url, 'example.org/x{Enter}')
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Insert link' })).toBe(null)
+    })
+    expect(editor.getHTML()).toContain('href="https://example.org/x"')
+  })
+
+  it('fills the URL of the link dialog when the selection is an address', async () => {
+    const editor = await renderEditor('<p>see twake.app now</p>')
+    act(() => {
+      editor.commands.setTextSelection({ from: 5, to: 14 })
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Insert link' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Insert link' })
+
+    expect(within(dialog).getByRole('textbox', { name: 'Text' })).toHaveValue(
+      'twake.app'
+    )
+    expect(within(dialog).getByRole('textbox', { name: 'URL' })).toHaveValue(
+      'twake.app'
+    )
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Insert link' })).toBe(null)
+    })
+    expect(editor.getHTML()).toContain('href="https://twake.app"')
+  })
+
+  it('does not submit the form around the editor when a link is applied', async () => {
+    const onSubmit = jest.fn()
+    const created: { editor: Editor | null } = { editor: null }
+    renderDs(
+      <form
+        aria-label="Identity"
+        onSubmit={event => {
+          event.preventDefault()
+          onSubmit()
+        }}
+      >
+        <RichTextEditor
+          labels={LABELS}
+          content="<p>Our site and more</p>"
+          colors={[{ value: null, label: 'Default' }]}
+          fontSizes={[{ value: null, label: 'Normal' }]}
+          fontFamilies={FONTS}
+          testIds={TEST_IDS}
+          onReady={editor => {
+            created.editor = editor
+          }}
+        />
+      </form>
+    )
+    await screen.findByRole('textbox', { name: 'Message body' })
+    const editor = created.editor
+    if (editor === null) throw new Error('The editor was not created')
+    act(() => {
+      editor.commands.setTextSelection({ from: 1, to: 9 })
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Insert link' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Insert link' })
+
+    await userEvent.type(
+      within(dialog).getByRole('textbox', { name: 'URL' }),
+      'https://example.org'
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Apply' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Insert link' })).toBe(null)
+    })
+    expect(editor.getHTML()).toContain('href="https://example.org"')
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('leaves the URL of the link dialog empty when the selection is plain text', async () => {
+    const editor = await renderEditor('<p>Twake</p>')
+    act(() => {
+      editor.commands.setTextSelection({ from: 1, to: 6 })
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Insert link' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Insert link' })
+    const url = within(dialog).getByRole('textbox', { name: 'URL' })
+
+    expect(within(dialog).getByRole('textbox', { name: 'Text' })).toHaveValue(
+      'Twake'
+    )
+    expect(url).toHaveValue('')
+    await waitFor(() => {
+      expect(url).toHaveFocus()
+    })
+  })
+
   it('hides the toolbar on demand', async () => {
     renderDs(
       <RichTextEditor
@@ -533,5 +745,73 @@ describe('RichTextEditor', () => {
     )
     await screen.findByRole('textbox', { name: 'Message body' })
     expect(screen.queryByRole('toolbar')).toBe(null)
+  })
+})
+
+/** Enter as the browser gives it, through the key bindings of the editor */
+function pressEnter(editor: Editor): void {
+  const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+  editor.view.someProp('handleKeyDown', handle => handle(editor.view, event))
+}
+
+describe('Enter', () => {
+  it('replaces the selected text with a line break (tf#4596)', async () => {
+    const editor = await renderEditor('<p>Hello world</p>')
+    // "llo "
+    editor.commands.setTextSelection({ from: 3, to: 7 })
+
+    pressEnter(editor)
+
+    expect(editor.getHTML()).toBe('<p>He</p><p>world</p>')
+  })
+
+  it('turns the address just typed into a link (tf#3597)', async () => {
+    const editor = await renderEditor('<p></p>')
+    editor.commands.insertContent('See https://example.com')
+
+    pressEnter(editor)
+
+    expect(editor.getHTML()).toContain(
+      'See <a target="_blank" rel="noopener noreferrer nofollow" href="https://example.com">https://example.com</a></p><p></p>'
+    )
+  })
+
+  it('leaves a quote twice on an empty line (tf#3501)', async () => {
+    const editor = await renderEditor(
+      '<blockquote><p>A saying</p></blockquote>'
+    )
+    editor.commands.setTextSelection(10)
+
+    pressEnter(editor)
+    pressEnter(editor)
+    editor.commands.insertContent('Mine')
+
+    expect(editor.getHTML()).toBe(
+      '<blockquote><p>A saying</p></blockquote><p>Mine</p>'
+    )
+  })
+})
+
+describe('Underline and text colour', () => {
+  // The colour wraps the underline, which takes the colour of its text
+  const COLOURED_UNDERLINE =
+    '<p><span style="color: rgb(255, 0, 0);"><u>Hello</u></span></p>'
+
+  it('colours the underline when the text is underlined then coloured (tf#1867)', async () => {
+    const editor = await renderEditor('<p>Hello</p>')
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+
+    editor.chain().toggleUnderline().setColor('#ff0000').run()
+
+    expect(editor.getHTML()).toBe(COLOURED_UNDERLINE)
+  })
+
+  it('colours the underline when the text is coloured then underlined (tf#3119)', async () => {
+    const editor = await renderEditor('<p>Hello</p>')
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+
+    editor.chain().setColor('#ff0000').toggleUnderline().run()
+
+    expect(editor.getHTML()).toBe(COLOURED_UNDERLINE)
   })
 })

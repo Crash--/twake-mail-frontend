@@ -5,6 +5,7 @@ process.env.TZ = 'UTC'
 
 // Packages published as ES modules only, transpiled to CommonJS for Jest
 const ESM_PACKAGES = [
+  '@linagora/twake-app-skeleton',
   '@linagora/twake-bar',
   '@linagora/twake-sdk',
   '@linagora/twake-mui',
@@ -13,14 +14,30 @@ const ESM_PACKAGES = [
   '@linagora/twake-css',
   '@linagora/twake-embed',
   '@linagora/twake-feedback',
+  '@linagora/twake-oidc',
+  '@linagora/twake-react-new-version',
   'openid-client',
   'oauth4webapi',
   'jose',
-  'jmap-client-ts'
+  '@linagora/jmap-client-ts',
+  '@formatjs'
+]
+
+const swc = (parser: object): [string, object] => [
+  '@swc/jest',
+  {
+    jsc: {
+      parser,
+      target: 'es2022',
+      transform: { react: { runtime: 'automatic' } }
+    }
+  }
 ]
 
 const transform: Config['transform'] = {
-  '^.+\\.[cm]?[jt]sx?$': ['ts-jest', { tsconfig: 'tsconfig.jest.json' }]
+  '^.+\\.[cm]?ts$': swc({ syntax: 'typescript' }),
+  '^.+\\.tsx$': swc({ syntax: 'typescript', tsx: true }),
+  '^.+\\.[cm]?jsx?$': swc({ syntax: 'ecmascript', jsx: true })
 }
 
 const transformIgnorePatterns = [
@@ -34,12 +51,16 @@ const moduleNameMapper: Config['moduleNameMapper'] = {
     '<rootDir>/node_modules/@linagora/twake-mui/dist/index.js',
   '^@linagora/twake-utils$':
     '<rootDir>/node_modules/@linagora/twake-utils/dist/index.js',
+  '^@linagora/twake-app-skeleton/drive$':
+    '<rootDir>/node_modules/@linagora/twake-app-skeleton/dist/drive/index.js',
   '^@linagora/twake-bar$':
     '<rootDir>/node_modules/@linagora/twake-bar/dist/index.js',
   '^@linagora/twake-sdk$':
     '<rootDir>/node_modules/@linagora/twake-sdk/dist/index.js',
   '^@linagora/twake-feedback$':
     '<rootDir>/node_modules/@linagora/twake-feedback/dist/index.js',
+  '^@linagora/twake-oidc$':
+    '<rootDir>/node_modules/@linagora/twake-oidc/dist/index.js',
   '^@linagora/twake-feedback/sentry$':
     '<rootDir>/node_modules/@linagora/twake-feedback/dist/sentry.js',
   '^@injected/(.*)$': [
@@ -51,10 +72,13 @@ const moduleNameMapper: Config['moduleNameMapper'] = {
   '^@/ds/(.*)$': '<rootDir>/common/src/ds/$1',
   '^@/(.*)$': '<rootDir>/apps/private/src/$1',
   '\\.css$': '<rootDir>/common/src/testing/styleMock.ts',
+  '\\.(png|jpe?g|gif|webp|svg)$': '<rootDir>/common/src/testing/fileMock.ts',
   // ES modules only, imported by twake-mui for a component the app never
   // renders: a stand-in instead of their whole dependency tree
   '^react-markdown$': '<rootDir>/common/src/testing/markdownMock.ts',
-  '^remark-gfm$': '<rootDir>/common/src/testing/markdownMock.ts'
+  '^remark-gfm$': '<rootDir>/common/src/testing/markdownMock.ts',
+  '^remark-parse$': '<rootDir>/common/src/testing/markdownMock.ts',
+  '^unified$': '<rootDir>/common/src/testing/markdownMock.ts'
 }
 
 const shared = {

@@ -14,6 +14,8 @@ deployment:
       labelSelector:
         matchLabels:
           app.kubernetes.io/name: twake-mail-frontend
+logotype:
+  configMap: twake-mail-logotype
 config:
   serverUrl: /
   authMode: oidc
@@ -35,7 +37,14 @@ config:
   forwardWarningMessage: Do not forward "outside" <example.com>
   tdrive:
     enabled: true
-    intentUrl: https://{workplaceFqdn}
+  saveToDrive:
+    enabled: true
+  driveViewer:
+    enabled: true
+  newVersionCheck:
+    enabled: true
+    releaseNotesUrl: https://chat.example.com/rooms/release
+  privacyNoticeUrl: https://example.com/privacy
   extraEnvJs: |
     var SOME_FUTURE_SETTING = 'value'
 csp:

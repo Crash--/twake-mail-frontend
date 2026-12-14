@@ -1,5 +1,4 @@
 import type { DragEvent } from 'react'
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
 
 /** Type of a chip dragged out of a `RecipientField` */
 export const RECIPIENT_DRAG_TYPE = 'application/x-twake-recipient'
@@ -26,15 +25,21 @@ export function currentRecipientDrag(): RecipientDrag | null {
  * the chip as tmail-flutter draws a dragged tag (blue, white text)
  */
 export function startRecipientDrag(
-  event: DragEvent<HTMLElement>,
+  event: Pick<DragEvent<HTMLElement>, 'currentTarget'> & {
+    dataTransfer: Pick<
+      DataTransfer,
+      'effectAllowed' | 'setData' | 'setDragImage'
+    >
+  },
   drag: RecipientDrag
 ): void {
   current = drag
   event.dataTransfer.effectAllowed = 'move'
   event.dataTransfer.setData(RECIPIENT_DRAG_TYPE, JSON.stringify(drag))
   const chip = event.currentTarget
-  const ghost = chip.cloneNode(true)
-  if (!(ghost instanceof HTMLElement)) return
+  // Not `instanceof`: in TwakeSpace the chip is in the document of the
+  // overlay, whose elements are not this window's HTMLElement
+  const ghost = chip.cloneNode(true) as HTMLElement
   // A picture only: not a second tag for tests or assistive technologies
   ghost.removeAttribute('data-testid')
   ghost.setAttribute('aria-hidden', 'true')
@@ -42,9 +47,9 @@ export function startRecipientDrag(
     position: 'fixed',
     top: '-1000px',
     left: '0',
-    background: TMAIL.primary,
-    borderColor: TMAIL.primary,
-    color: '#FFFFFF'
+    background: 'var(--twake-palette-primary-main)',
+    borderColor: 'var(--twake-palette-primary-main)',
+    color: 'var(--twake-palette-primary-contrastText)'
   })
   chip.ownerDocument.body.appendChild(ghost)
   event.dataTransfer.setDragImage(ghost, 16, 16)
@@ -79,4 +84,64 @@ export function readRecipientDrag(
     // Not a chip
   }
   return null
+}
+
+/**
+ * The last tag moved between the fields of a group (dropped, or Alt + an
+ * arrow), and the field that says so: the move is announced once, by it,
+ * not as an address added by the field it joins
+ */
+export interface RecipientMove {
+  group: string
+  id: string
+  announcer: string
+}
+
+let lastMove: RecipientMove | null = null
+
+/** A tag moves (null: whatever the user does next is not a move) */
+export function noteRecipientMove(move: RecipientMove | null): void {
+  lastMove = move
+}
+
+export function lastRecipientMove(): RecipientMove | null {
+  return lastMove
+}
+
+/** Focuses a tag of a field, false when the field does not have it */
+export type FocusRecipientTag = (id: string) => boolean
+
+/** The fields shown in this page, by group then by field */
+const fieldsByGroup = new Map<string, Map<string, FocusRecipientTag>>()
+
+/** A field of a group is shown: a tag moved to it can take the focus there */
+export function registerRecipientField(
+  group: string,
+  field: string,
+  focusTag: FocusRecipientTag
+): () => void {
+  const fields =
+    fieldsByGroup.get(group) ?? new Map<string, FocusRecipientTag>()
+  fields.set(field, focusTag)
+  fieldsByGroup.set(group, fields)
+  return () => {
+    if (fields.get(field) !== focusTag) return
+    fields.delete(field)
+    if (fields.size === 0) fieldsByGroup.delete(group)
+  }
+}
+
+/**
+ * The focus follows a tag moved from the keyboard to another field of its
+ * group, so the next Alt + arrow still acts on it: false when no other field
+ * has it
+ */
+export function focusMovedRecipient(
+  group: string,
+  from: string,
+  id: string
+): boolean {
+  const fields = fieldsByGroup.get(group)
+  if (fields === undefined) return false
+  return [...fields].some(([field, focusTag]) => field !== from && focusTag(id))
 }

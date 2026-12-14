@@ -1,4 +1,4 @@
-import type { EmailAddress } from 'jmap-client-ts'
+import type { EmailAddress } from '@linagora/jmap-client-ts'
 
 import type { Recipient } from './recipients'
 
@@ -93,7 +93,9 @@ export function listPostRecipients(
 ): ReplyRecipients {
   const result: ReplyRecipients = { to: [], cc: [], bcc: [] }
   for (const url of listPost ?? []) {
-    const match = /^\s*<?mailto:([^?>]*)(?:\?([^>]*))?>?\s*$/i.exec(url)
+    // Trimmed first rather than `\s*$` after `[^>]*`, which made a failing
+    // header quadratic (ReDoS); the addresses are trimmed anyway
+    const match = /^<?mailto:([^?>]*)(?:\?([^>]*))?>?$/i.exec(url.trim())
     if (!match) continue
     result.to.push(...addressesOf(match[1] ?? ''))
     const query = new URLSearchParams(match[2] ?? '')
@@ -206,7 +208,45 @@ export function replyRecipients(
   const bcc = lists.bcc.filter(
     recipient => !taken.has(recipient.email.toLowerCase())
   )
-  return { to: lists.to, cc, bcc }
+  const withName = withKnownName(source)
+  return {
+    to: lists.to.map(withName),
+    cc: cc.map(withName),
+    bcc: bcc.map(withName)
+  }
+}
+
+function hasName(recipient: Recipient): boolean {
+  return (recipient.name ?? '').trim() !== ''
+}
+
+/**
+ * Gives a recipient without a name the one the email answered shows for the
+ * same address in its From, To or Cc (tmail-flutter ADR 0065): Reply-To
+ * often carries the bare address.
+ */
+function withKnownName(
+  source: ReplySource
+): (recipient: Recipient) => Recipient {
+  const named = [
+    ...toRecipients(source.from),
+    ...toRecipients(source.to),
+    ...toRecipients(source.cc)
+  ].filter(hasName)
+  // The first name of an address wins
+  const names = new Map(
+    named
+      .reverse()
+      .map((recipient): [string, string] => [
+        keyOf(recipient.email),
+        recipient.name ?? ''
+      ])
+  )
+  return recipient => {
+    if (hasName(recipient)) return recipient
+    const name = names.get(keyOf(recipient.email))
+    return name === undefined ? recipient : { ...recipient, name }
+  }
 }
 
 function recipientsFor(

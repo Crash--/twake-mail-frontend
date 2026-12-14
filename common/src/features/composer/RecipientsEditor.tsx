@@ -1,4 +1,5 @@
-import { Icon } from '@linagora/twake-icons'
+import { useQueryClient } from '@tanstack/react-query'
+import { Icon, Bottom, Cross } from '@linagora/twake-icons'
 import { Box, IconButton, Tooltip } from '@linagora/twake-mui'
 import {
   useEffect,
@@ -9,7 +10,6 @@ import {
   type ReactNode
 } from 'react'
 
-import { Bottom, Cross } from '@/ds/FlutterIcons/FlutterIcons'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import { FieldTextButton } from '@/ds/FieldTextButton/FieldTextButton'
 import type {
@@ -17,18 +17,30 @@ import type {
   RecipientFieldDnd
 } from '@/ds/RecipientField/RecipientField'
 import { RecipientSummary } from '@/ds/RecipientField/RecipientSummary'
+import {
+  IDENTITY_SORT_ORDER_CAPABILITY,
+  identitiesQueryOptions
+} from '@common/features/identities/queries'
+import { useNotify } from '@common/features/notifications/NotificationsProvider'
 import { fetchEmailSenders } from '@common/features/thread/emailSenders'
 import {
   DRAGGED_EMAILS_TYPE,
   readDraggedEmails
 } from '@common/features/thread/useEmailListActions'
+import {
+  ADDRESS_DRAG_TYPE,
+  readAddressDrag
+} from '@common/features/email/addressDrag'
 import { useI18n } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
+import { isAddressFile, parseAddressFile } from './addressFile'
 import { RecipientInput } from './RecipientInput'
 import { recipientChips } from './recipientChips'
 import { hasRecipient, mergeRecipients, type Recipient } from './recipients'
+import { makeIsSelf } from './replyRecipients'
+import { readText } from './textCharset'
 
 export type RecipientKind = 'to' | 'cc' | 'bcc' | 'replyTo'
 
@@ -37,6 +49,14 @@ export type RecipientLists = Record<RecipientKind, Recipient[]>
 const OPTIONAL_KINDS = ['cc', 'bcc', 'replyTo'] as const
 
 const KINDS: readonly RecipientKind[] = ['to', ...OPTIONAL_KINDS]
+
+/** The invalid lines of a dropped file listed in its notification */
+const MAX_INVALID_LINES_SHOWN = 10
+
+function listLines(lines: readonly number[]): string {
+  const shown = lines.slice(0, MAX_INVALID_LINES_SHOWN).join(', ')
+  return lines.length > MAX_INVALID_LINES_SHOWN ? `${shown}…` : shown
+}
 
 function isRecipientKind(value: string): value is RecipientKind {
   return KINDS.some(kind => kind === value)
@@ -79,6 +99,16 @@ export interface RecipientsEditorProps {
   onExpand: () => void
   /** To takes the focus once shown (a new message) */
   autoFocusTo?: boolean
+  /** The addresses the server refused to send to, flagged as invalid */
+  refused?: readonly string[]
+  /** The field that takes the focus once shown, opened from outside */
+  focusField?: RecipientKind | null
+  /**
+   * False: the recipients can be removed (or moved to another field), none
+   * added: no input, no Cc, Bcc nor Reply to to show, nothing dropped (the
+   * answer to a restricted email, `docs/restricted-distribution.md`)
+   */
+  canAdd?: boolean
 }
 
 /**
@@ -89,7 +119,11 @@ export interface RecipientsEditorProps {
  *
  * As in tmail-flutter, a recipient dragged to another field moves there
  * (Alt + ArrowUp or ArrowDown from the keyboard), and emails dragged from
- * the list add their senders to the field they are dropped on.
+ * the list add their senders to the field they are dropped on, except the
+ * user's own addresses, as when replying. An address of an open email (its
+ * sender, a recipient) dropped on a field is added there. A text file dropped on a field
+ * adds its addresses, one per line (`tf#3268`), and says which lines are
+ * not addresses.
  */
 export function RecipientsEditor({
   recipients,
@@ -103,12 +137,17 @@ export function RecipientsEditor({
   onShowFrom,
   isCollapsed,
   onExpand,
-  autoFocusTo = false
+  autoFocusTo = false,
+  refused = [],
+  focusField = null,
+  canAdd = true
 }: RecipientsEditorProps): ReactElement {
   const { t } = useI18n()
   const isPhone = useScreenSize() === 'mobile'
   const client = useJmapClient()
-  const { accountId } = useJmapSession()
+  const { accountId, session } = useJmapSession()
+  const queryClient = useQueryClient()
+  const { notify } = useNotify()
   /** Fields of this composer only exchange recipients */
   const dragGroup = useId()
   /** The recipients now, for the senders of dropped emails, read later */
@@ -138,11 +177,14 @@ export function RecipientsEditor({
     onShowFrom?.()
   }
 
+  /** The optional fields that can still be shown */
+  const hidden = canAdd ? OPTIONAL_KINDS.filter(kind => !shown.has(kind)) : []
+
   /** On a phone, one chevron shows From, Cc, Bcc and Reply to together */
   const handleShowAll = (): void => {
-    setFocused('cc')
+    if (hidden.length > 0) setFocused('cc')
     onShowFrom?.()
-    OPTIONAL_KINDS.filter(kind => !shown.has(kind)).forEach(onShow)
+    hidden.forEach(onShow)
   }
 
   const handleExpand = (): void => {
@@ -155,11 +197,10 @@ export function RecipientsEditor({
       <>
         {fromLine}
         <RecipientSummary
-          chips={recipientChips([
-            ...recipients.to,
-            ...recipients.cc,
-            ...recipients.bcc
-          ])}
+          chips={recipientChips(
+            [...recipients.to, ...recipients.cc, ...recipients.bcc],
+            refused
+          )}
           label={t('composer.recipients.summary')}
           moreLabel={count =>
             t('composer.recipients.others', { smart_count: count })
@@ -173,15 +214,16 @@ export function RecipientsEditor({
 
   /**
    * tmail-flutter's move: the recipient joins `to` unless already there,
-   * and leaves `from` anyway
+   * and leaves `from` anyway. Says what to announce, null when it did not
+   * move
    */
   const moveRecipient = (
     from: RecipientKind,
     to: RecipientKind,
     email: string
-  ): boolean => {
+  ): string | null => {
     const recipient = recipients[from].find(other => other.email === email)
-    if (from === to || recipient === undefined) return false
+    if (from === to || recipient === undefined) return null
     if (!hasRecipient(recipients[to], email)) {
       onChange(to, [...recipients[to], recipient])
     }
@@ -189,7 +231,10 @@ export function RecipientsEditor({
       from,
       recipients[from].filter(other => other !== recipient)
     )
-    return true
+    return t('composer.recipients.moved', {
+      address: recipient.name ?? recipient.email,
+      field: t(LABEL_KEYS[to])
+    })
   }
 
   const dropEmails = (
@@ -198,14 +243,92 @@ export function RecipientsEditor({
   ): void => {
     const dragged = readDraggedEmails(dataTransfer)
     if (dragged === null) return
-    fetchEmailSenders(client, accountId, dragged.emailIds)
-      .then(senders => {
+    Promise.all([
+      fetchEmailSenders(client, accountId, dragged.emailIds),
+      queryClient.query({
+        ...identitiesQueryOptions(
+          client,
+          accountId,
+          IDENTITY_SORT_ORDER_CAPABILITY in session.capabilities,
+          session.username
+        ),
+        staleTime: Infinity
+      })
+    ])
+      .then(([senders, identities]) => {
+        // The user's own addresses are left out, as when replying
+        const isSelf = makeIsSelf([
+          session.username,
+          ...identities.map(identity => identity.email)
+        ])
+        const others = senders.filter(sender => !isSelf(sender.email))
         // The field as it is once the senders arrived
-        onChange(kind, mergeRecipients(latest.current[kind], senders))
+        onChange(kind, mergeRecipients(latest.current[kind], others))
       })
       .catch((error: unknown) => {
         console.warn('[composer] Cannot read the senders of the emails', error)
       })
+  }
+
+  const dropAddressFiles = (kind: RecipientKind, dropped: File[]): void => {
+    const notes = dropped
+      .filter(file => !isAddressFile(file))
+      .map(file => t('composer.recipients.notAddressFile', { file: file.name }))
+    Promise.all(
+      dropped.filter(isAddressFile).map(async file => ({
+        name: file.name,
+        ...parseAddressFile(await readText(file))
+      }))
+    )
+      .then(files => {
+        const added = files.flatMap(file => file.recipients)
+        // The field as it is once the files are read
+        if (added.length > 0) {
+          onChange(kind, mergeRecipients(latest.current[kind], added))
+        }
+        const said = [
+          ...notes,
+          ...files
+            .filter(file => file.invalidLines.length > 0)
+            .map(file =>
+              t('composer.recipients.invalidLines', {
+                smart_count: file.invalidLines.length,
+                file: file.name,
+                lines: listLines(file.invalidLines)
+              })
+            )
+        ]
+        if (said.length > 0) {
+          notify({ message: said.join(' '), severity: 'error' })
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn('[composer] Cannot read the dropped files', error)
+        notify({
+          message: t('composer.recipients.fileUnreadable'),
+          severity: 'error'
+        })
+      })
+  }
+
+  const dropAddress = (
+    kind: RecipientKind,
+    dataTransfer: DataTransfer
+  ): void => {
+    const address = readAddressDrag(dataTransfer)
+    if (address === null) return
+    onChange(kind, mergeRecipients(recipients[kind], [address]))
+  }
+
+  const dropOn = (kind: RecipientKind, dataTransfer: DataTransfer): void => {
+    const dropped = Array.from(dataTransfer.files)
+    if (dropped.length > 0) {
+      dropAddressFiles(kind, dropped)
+    } else if (dataTransfer.types.includes(ADDRESS_DRAG_TYPE)) {
+      dropAddress(kind, dataTransfer)
+    } else {
+      dropEmails(kind, dataTransfer)
+    }
   }
 
   const dndOf = (
@@ -214,36 +337,32 @@ export function RecipientsEditor({
   ): RecipientFieldDnd => ({
     group: dragGroup,
     field: kind,
-    onMoveIn: (from, email) => {
-      if (isRecipientKind(from)) moveRecipient(from, kind, email)
-    },
+    onMoveIn: (from, email) =>
+      isRecipientKind(from) ? moveRecipient(from, kind, email) : null,
     // Said in the help of the tags only when there is another field
     ...(kinds.length < 2
       ? {}
       : {
           onMoveBy: (email: string, delta: -1 | 1): string | null => {
             const target = kinds[kinds.indexOf(kind) + delta]
-            const recipient = recipients[kind].find(
-              other => other.email === email
-            )
-            if (target === undefined || recipient === undefined) return null
-            moveRecipient(kind, target, email)
-            return t('composer.recipients.moved', {
-              address: recipient.name ?? recipient.email,
-              field: t(LABEL_KEYS[target])
-            })
+            return target === undefined
+              ? null
+              : moveRecipient(kind, target, email)
           }
         }),
-    accepts: types => types.includes(DRAGGED_EMAILS_TYPE),
+    accepts: types =>
+      canAdd &&
+      (types.includes(DRAGGED_EMAILS_TYPE) ||
+        types.includes(ADDRESS_DRAG_TYPE) ||
+        types.includes('Files')),
     onDrop: dataTransfer => {
-      dropEmails(kind, dataTransfer)
+      dropOn(kind, dataTransfer)
     }
   })
 
   const hideLabel = (kind: RecipientKind): string =>
     t('composer.fields.hide', { field: t(LABEL_KEYS[kind]) })
 
-  const hidden = OPTIONAL_KINDS.filter(kind => !shown.has(kind))
   const kinds: RecipientKind[] = [
     'to',
     ...OPTIONAL_KINDS.filter(kind => shown.has(kind))
@@ -265,9 +384,11 @@ export function RecipientsEditor({
           onInputChange={value => {
             onInputChange(kind, value)
           }}
-          autoFocus={focused === kind}
+          autoFocus={focused === kind || focusField === kind}
           actions={kind === 'to' ? toRef : undefined}
           dnd={dndOf(kind, kinds)}
+          refused={refused}
+          canAdd={canAdd}
           endActions={
             kind === 'to' ? (
               isPhone ? (

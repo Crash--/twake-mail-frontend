@@ -1,10 +1,10 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import type { JmapClient, Session } from 'jmap-client-ts'
+import type { JmapClient, Session } from '@linagora/jmap-client-ts'
 import {
   LINAGORA_CAPABILITIES,
   type KnownSettingKey,
   type SettingsCapability
-} from 'jmap-client-ts/linagora'
+} from '@linagora/jmap-client-ts/linagora'
 
 import type { QueryOptionsFor } from '@common/app/queryOptionsTypes'
 import { isSingletonUpdated } from '@common/jmap/isSingletonUpdated'
@@ -15,7 +15,26 @@ import { useJmapSession } from '@common/jmap/JmapSessionProvider'
  * The settings of the account the client reads or writes: the ones the
  * library knows, and the ones of tmail-flutter it does not list yet
  */
-export type ServerSettingKey = KnownSettingKey | 'sentry.user-opt-in'
+export type ServerSettingKey =
+  | KnownSettingKey
+  | 'sentry.user-opt-in'
+  | typeof REMOTE_IMAGES_SETTING_KEY
+  | typeof TEAM_MAILBOX_ANONYMOUS_SETTING_KEY
+
+/**
+ * Whether the remote content of every email shows without asking ("Block
+ * remote images" is its opposite; not in tmail-flutter, which always shows
+ * them)
+ */
+export const REMOTE_IMAGES_SETTING_KEY = 'display.remote.images'
+
+/**
+ * Whether the messages sent from a team mailbox leave out the `Sender`
+ * header naming the user (not in tmail-flutter): the composer starts with
+ * "Send anonymously" on
+ */
+export const TEAM_MAILBOX_ANONYMOUS_SETTING_KEY =
+  'team-mailbox.send.anonymously'
 
 /** The settings of the account kept by the server (Linagora `Settings`) */
 export type ServerSettings = Readonly<Record<string, string>>
@@ -67,27 +86,32 @@ export interface ServerSettingsState {
   settings: ServerSettings | null
   /** Read, failed, or not offered: what to use is known */
   isSettled: boolean
-  /** The settings were read from the server (not failed, not unsupported) */
+  /**
+   * The settings were read from the server (not failed, not unsupported);
+   * a read again that fails keeps the ones read last
+   */
   isRead: boolean
 }
 
-/** The server settings of the account, when the server offers them */
+/**
+ * The server settings of the user's own account, when the server offers
+ * them: the ones of the user, even in a mailbox delegated to them
+ */
 export function useServerSettings(): ServerSettingsState {
   const client = useJmapClient()
-  const { accountId, session } = useJmapSession()
+  const { ownAccountId, session } = useJmapSession()
   const isOffered = LINAGORA_CAPABILITIES.settings in session.capabilities
   const query = useQuery({
-    ...serverSettingsQueryOptions(client, accountId),
+    ...serverSettingsQueryOptions(client, ownAccountId),
     enabled: isOffered
   })
+  if (query.data !== undefined) {
+    return { settings: query.data, isSettled: true, isRead: true }
+  }
   if (!isOffered || query.isError) {
     return { settings: {}, isSettled: true, isRead: false }
   }
-  return {
-    settings: query.data ?? null,
-    isSettled: query.data !== undefined,
-    isRead: query.data !== undefined
-  }
+  return { settings: null, isSettled: false, isRead: false }
 }
 
 /**
@@ -124,6 +148,29 @@ export function isLabelCategorizationOn(settings: ServerSettings): boolean {
 export function useShowsSenderPriority(): boolean {
   const { settings } = useServerSettings()
   return isShowingSenderPriority(settings ?? {})
+}
+
+/**
+ * "Always send anonymously as a team mailbox" (off by default): a message
+ * sent from a team mailbox does not name the user in `Sender`
+ */
+export function isSendingAnonymouslyAsTeam(settings: ServerSettings): boolean {
+  return readBooleanSetting(settings, TEAM_MAILBOX_ANONYMOUS_SETTING_KEY, false)
+}
+
+/** Remote images show unless the user chose to block them */
+export function isShowingRemoteImages(settings: ServerSettings): boolean {
+  return readBooleanSetting(settings, REMOTE_IMAGES_SETTING_KEY, true)
+}
+
+/**
+ * Whether to show the remote content of every email without asking: the
+ * default while the user's choice is unknown (not read yet, the read failed,
+ * no settings on the server)
+ */
+export function useShowsRemoteImages(): boolean {
+  const { settings } = useServerSettings()
+  return isShowingRemoteImages(settings ?? {})
 }
 
 /**

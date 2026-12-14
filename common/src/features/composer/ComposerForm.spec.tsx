@@ -1,9 +1,15 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactElement } from 'react'
 
+import { writeMailboxView } from '@common/jmap/mailboxView'
+import {
+  FAKE_DELEGATION_CAPABILITIES,
+  FAKE_DELEGATION_CAPABILITIES_WITHOUT_SEND_AS,
+  installFakeDelegation
+} from '@common/testing/fakeDelegation'
 import {
   FAKE_ACCOUNT_ID,
+  FAKE_USERNAME,
   makeBodyPart,
   makeEmailWithBody,
   makeFakeJmapServer,
@@ -13,12 +19,21 @@ import {
   makeTeamMailboxes,
   type FakeJmapServer
 } from '@common/testing/fakeJmapServer'
-import {
-  installFakeUploads,
-  type FakeUploads
-} from '@common/testing/fakeUploads'
 import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
-import { renderWithProviders } from '@common/testing/renderWithProviders'
+import { printHtmlDocument } from '@common/features/email/printDocument'
+import { trustedSendersStorageKey } from '@common/features/email/trustedSenders'
+import { REMOTE_IMAGES_SETTING_KEY } from '@common/features/settings/serverSettings'
+import {
+  FAKE_LINAGORA_CAPABILITIES,
+  installFakeSettings
+} from '@common/testing/fakeLinagora'
+import {
+  draftsOf,
+  fill,
+  MAILTO_RECIPIENTS,
+  openComposer,
+  renderComposer
+} from '@common/testing/composerHarness'
 
 import { parseSnapshot, type ComposerSnapshot } from './composerContent'
 import {
@@ -27,69 +42,14 @@ import {
   putComposer,
   resumeComposerStorage
 } from './composerStorage'
-import { ComposerProvider, useComposer } from './ComposerProvider'
 
-function Opener(): ReactElement {
-  const { openComposer } = useComposer()
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => {
-          openComposer()
-        }}
-      >
-        Compose
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          openComposer({ draftId: 'draft-1' })
-        }}
-      >
-        Open draft
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          openComposer({ templateId: 'template-1' })
-        }}
-      >
-        Open template
-      </button>
-      {(['reply', 'replyAll', 'forward'] as const).map(action => (
-        <button
-          key={action}
-          type="button"
-          onClick={() => {
-            openComposer({ reply: { emailId: 'source-1', action } })
-          }}
-        >
-          {`Answer ${action}`}
-        </button>
-      ))}
-    </>
-  )
-}
-
-function renderComposer(
-  jmapServer: FakeJmapServer = makeFakeJmapServer()
-): ReturnType<typeof renderWithProviders> {
-  return renderWithProviders(
-    <ComposerProvider>
-      <Opener />
-    </ComposerProvider>,
-    { jmapServer, withJmapSession: true }
-  )
-}
-
-async function openComposer(name = 'Compose'): Promise<HTMLElement> {
-  await userEvent.click(await screen.findByRole('button', { name }))
-  const editor = await screen.findByRole('textbox', { name: 'Message body' })
-  const composer = editor.closest('[role="dialog"]')
-  if (!(composer instanceof HTMLElement)) throw new Error('No composer')
-  return composer
-}
+// The real delay, unless a test shortens it
+let mockSendSlowMs = 20_000
+jest.mock('./sendPolicy', () => ({
+  get SEND_SLOW_MS(): number {
+    return mockSendSlowMs
+  }
+}))
 
 /** Opens the identity selector, which a new message shows on request */
 async function showFrom(composer: HTMLElement): Promise<void> {
@@ -104,29 +64,23 @@ async function showFrom(composer: HTMLElement): Promise<void> {
   )
 }
 
-async function fill(
-  composer: HTMLElement,
-  { to, subject }: { to?: string; subject?: string }
-): Promise<void> {
-  if (to !== undefined) {
-    await userEvent.type(
-      within(composer).getByRole('combobox', { name: 'To' }),
-      `${to},`
-    )
-  }
-  if (subject !== undefined) {
-    // Pasted: typing it costs about 40 ms a character (a render of the composer each), which
-    // a loaded CI runner multiplies
-    await userEvent.click(
-      within(composer).getByRole('textbox', { name: 'Subject' })
-    )
-    await userEvent.paste(subject)
-  }
+/** The labels of the menu items that do not start with an icon */
+function itemsWithoutLeadingIcon(menu: HTMLElement): (string | null)[] {
+  return [
+    ...within(menu).getAllByRole('menuitem'),
+    ...within(menu).getAllByRole('menuitemcheckbox')
+  ]
+    .filter(item => {
+      const first = item.firstElementChild
+      return first?.querySelector('svg') === null || first?.textContent !== ''
+    })
+    .map(item => item.textContent)
 }
 
-function draftsOf(server: FakeJmapServer): typeof server.emails {
-  return server.emails.filter(email => 'mailbox-drafts' in email.mailboxIds)
-}
+jest.mock('@common/features/email/printDocument', () => ({
+  ...jest.requireActual<object>('@common/features/email/printDocument'),
+  printHtmlDocument: jest.fn().mockResolvedValue(undefined)
+}))
 
 // The saves are tested with the real delay in draftPolicy.spec.tsx
 jest.mock('./draftPolicy', () => ({
@@ -140,12 +94,9 @@ jest.mock('./draftPolicy', () => ({
 jest.setTimeout(15_000)
 
 describe('ComposerForm', () => {
-  let uploads: FakeUploads | null = null
-
   afterEach(() => {
-    uploads?.restore()
-    uploads = null
     void clearComposerStorage()
+    window.sessionStorage.clear()
   })
 
   /** A composer the browser kept, as a reload leaves it */
@@ -233,12 +184,27 @@ describe('ComposerForm', () => {
           'Insert template',
           'Save as draft',
           'Save as template',
+          'Print',
           'Request read receipt',
           'Mark as important',
           'Delete draft'
         ].sort()
       )
+      expect(itemsWithoutLeadingIcon(menu)).toEqual([])
     })
+  })
+
+  it('puts an icon before every item of the More menu', async () => {
+    renderComposer()
+    const composer = await openComposer()
+
+    await userEvent.click(
+      within(composer).getByRole('button', { name: 'More' })
+    )
+
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getAllByRole('menuitem').length).toBeGreaterThan(1)
+    expect(itemsWithoutLeadingIcon(menu)).toEqual([])
   })
 
   describe('sending', () => {
@@ -278,10 +244,13 @@ describe('ComposerForm', () => {
         name: 'Sending message'
       })
       expect(within(dialog).getByRole('progressbar')).toBeVisible()
+      // Beside the region of the toasts, drawn in the dialog while it is open
       await waitFor(() => {
-        expect(within(dialog).getByRole('status')).toHaveTextContent(
-          'Sending message...'
-        )
+        expect(
+          within(dialog)
+            .getAllByRole('status')
+            .map(region => region.textContent)
+        ).toContain('Sending message...')
       })
       // Behind the modal dialog: hidden from the accessibility tree
       const send = within(composer).getByTestId('composer-send-button')
@@ -296,6 +265,76 @@ describe('ComposerForm', () => {
           null
         )
       })
+    })
+
+    it('lets the user close the dialog of a sending that does not answer, never sending it again', async () => {
+      mockSendSlowMs = 0
+      const { jmapServer } = renderComposer()
+      const composer = await openComposer()
+      await fill(composer, { to: 'bob@example.com', subject: 'Slow' })
+      const release = jmapServer.holdRequests('EmailSubmission/set')
+
+      try {
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        const dialog = await screen.findByRole('dialog', {
+          name: 'Sending message'
+        })
+        expect(
+          await within(dialog).findByText(
+            /The server is taking longer than usual to answer\./
+          )
+        ).toHaveAttribute('role', 'alert')
+        await userEvent.click(
+          within(dialog).getByTestId('composer-sending-dialog-close-button')
+        )
+        await waitFor(() => {
+          expect(
+            screen.queryByRole('dialog', { name: 'Sending message' })
+          ).toBe(null)
+        })
+
+        // Sent once: a second Send says it is still sending
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        expect(await screen.findByTestId('toast')).toHaveTextContent(
+          'The message is still being sent.'
+        )
+        expect(jmapServer.callsOf('EmailSubmission/set')).toHaveLength(1)
+      } finally {
+        mockSendSlowMs = 20_000
+        release()
+      }
+      await waitFor(() => {
+        expect(screen.getByTestId('toast')).toHaveTextContent(
+          'Message has been sent successfully'
+        )
+      })
+      expect(jmapServer.submitted).toHaveLength(1)
+    })
+
+    it('sends once when Send is clicked twice and Ctrl+Enter pressed in a row', async () => {
+      const { jmapServer } = renderComposer()
+      const composer = await openComposer()
+      await fill(composer, { to: 'bob@example.com', subject: 'Once' })
+      const release = jmapServer.holdRequests('EmailSubmission/set')
+      const send = within(composer).getByTestId('composer-send-button')
+
+      fireEvent.click(send)
+      fireEvent.click(send)
+      fireEvent.keyDown(
+        within(composer).getByRole('textbox', { name: 'Subject' }),
+        { key: 'Enter', ctrlKey: true }
+      )
+      await screen.findByRole('dialog', { name: 'Sending message' })
+      release()
+
+      expect(await screen.findByTestId('toast')).toHaveTextContent(
+        'Message has been sent successfully'
+      )
+      expect(jmapServer.submitted).toHaveLength(1)
     })
 
     it('says the user is offline when the sending fails without network, and keeps the message', async () => {
@@ -338,15 +377,20 @@ describe('ComposerForm', () => {
         )
         const item = screen.getByRole('menuitemcheckbox', { name })
         expect(item).toHaveAttribute('aria-checked', 'false')
+        expect(within(item).queryByTestId(/-check$/)).toBe(null)
         await userEvent.click(item)
         expect(await screen.findByTestId('toast')).toHaveTextContent(toast)
       }
       await userEvent.click(
         within(composer).getByRole('button', { name: 'More' })
       )
+      const important = screen.getByRole('menuitemcheckbox', {
+        name: 'Mark as important'
+      })
+      expect(important).toHaveAttribute('aria-checked', 'true')
       expect(
-        screen.getByRole('menuitemcheckbox', { name: 'Mark as important' })
-      ).toHaveAttribute('aria-checked', 'true')
+        within(important).getByTestId('composer-mark-important-item-check')
+      ).toBeInTheDocument()
       await userEvent.keyboard('{Escape}')
 
       await userEvent.click(
@@ -386,6 +430,52 @@ describe('ComposerForm', () => {
       expect(
         screen.getByRole('menuitemcheckbox', { name: 'Request read receipt' })
       ).toHaveAttribute('aria-checked', 'true')
+    })
+
+    it('shows and sends an identity named after its address as its bare address', async () => {
+      // As James creates them: named after their address
+      const { jmapServer } = renderComposer(
+        makeFakeJmapServer({
+          identities: [
+            makeIdentity({
+              id: 'identity-alice',
+              name: 'alice@example.com',
+              mayDelete: false
+            }),
+            makeIdentity({
+              id: 'identity-support',
+              name: 'Support',
+              email: 'support@example.com'
+            })
+          ]
+        })
+      )
+      const composer = await openComposer()
+      await fill(composer, { to: 'bob@example.com', subject: 'Bare from' })
+      await showFrom(composer)
+
+      expect(
+        within(composer).getByTestId('composer-identity-select')
+      ).toHaveTextContent(/^alice@example\.com$/)
+      await userEvent.click(
+        within(composer).getByTestId('composer-identity-select')
+      )
+      expect(
+        screen.getAllByRole('option').map(option => option.textContent)
+      ).toEqual(['alice@example.com', 'Support <support@example.com>'])
+      await userEvent.keyboard('{Escape}')
+
+      await userEvent.click(
+        within(composer).getByRole('button', { name: 'Send' })
+      )
+      expect(await screen.findByTestId('toast')).toHaveTextContent(
+        'Message has been sent successfully'
+      )
+      const sent = jmapServer.emails.find(
+        email => email.id === jmapServer.submitted[0]
+      )
+      // From: alice@example.com, not "alice@example.com" <alice@example.com>
+      expect(sent?.from).toEqual([{ name: null, email: 'alice@example.com' }])
     })
 
     describe('as a team mailbox', () => {
@@ -428,6 +518,164 @@ describe('ComposerForm', () => {
           email => email.id === jmapServer.submitted[0]
         )
         expect(sent?.mailboxIds).toEqual({ 'team-sent': true })
+      })
+
+      async function sendAndGet(
+        composer: HTMLElement,
+        jmapServer: FakeJmapServer
+      ): Promise<(typeof jmapServer.emails)[number] | undefined> {
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        await waitFor(() => {
+          expect(jmapServer.submitted).toHaveLength(1)
+        })
+        return jmapServer.emails.find(
+          email => email.id === jmapServer.submitted[0]
+        )
+      }
+
+      it('names the user in Sender, shown read only under From', async () => {
+        const { jmapServer } = renderComposer(makeTeamServer())
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Signed' })
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+        await chooseTeam(composer)
+
+        expect(
+          within(composer).getByRole('status', { name: 'Sent by' })
+        ).toHaveTextContent('Alice Martin <alice@example.com>')
+        const sent = await sendAndGet(composer, jmapServer)
+
+        expect(sent?.from).toEqual([
+          { name: 'Team', email: 'team@example.com' }
+        ])
+        expect(sent?.sender).toEqual([
+          { name: 'Alice Martin', email: 'alice@example.com' }
+        ])
+      })
+
+      it('names an extra sender in Sender, though the folder list hides the team mailbox', async () => {
+        // An extra sender sees the root of the team mailbox alone
+        const { jmapServer } = renderComposer(
+          makeFakeJmapServer({
+            mailboxes: [
+              ...makeDefaultMailboxes(),
+              ...makeTeamMailboxes().filter(mailbox => mailbox.id === 'team')
+            ],
+            identities: [
+              makeIdentity({ id: 'identity-alice', mayDelete: false }),
+              makeIdentity({
+                id: 'identity-team',
+                name: 'Team',
+                email: 'team@example.com'
+              })
+            ]
+          })
+        )
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Extra' })
+        await chooseTeam(composer)
+
+        expect(
+          within(composer).getByRole('status', { name: 'Sent by' })
+        ).toHaveTextContent('Alice Martin <alice@example.com>')
+        const sent = await sendAndGet(composer, jmapServer)
+
+        expect(sent?.sender).toEqual([
+          { name: 'Alice Martin', email: 'alice@example.com' }
+        ])
+      })
+
+      it('leaves Sender out when sent anonymously from "More"', async () => {
+        const { jmapServer } = renderComposer(makeTeamServer())
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Anonymous' })
+        await chooseTeam(composer)
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        const item = screen.getByRole('menuitemcheckbox', {
+          name: 'Send anonymously'
+        })
+        expect(item).toHaveAttribute('aria-checked', 'false')
+        await userEvent.click(item)
+
+        expect(await screen.findByTestId('toast')).toHaveTextContent(
+          'Send anonymously is enabled'
+        )
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+        const sent = await sendAndGet(composer, jmapServer)
+        expect(sent?.sender ?? null).toBe(null)
+      })
+
+      it('sends anonymously from the cross of the Sent by line', async () => {
+        const { jmapServer } = renderComposer(makeTeamServer())
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Cross' })
+        await chooseTeam(composer)
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send anonymously' })
+        )
+
+        expect(await screen.findByTestId('toast')).toHaveTextContent(
+          'Send anonymously is enabled'
+        )
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+        expect(
+          within(composer).getByRole('button', { name: 'More' })
+        ).toHaveFocus()
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        expect(
+          screen.getByRole('menuitemcheckbox', { name: 'Send anonymously' })
+        ).toHaveAttribute('aria-checked', 'true')
+        await userEvent.keyboard('{Escape}')
+        const sent = await sendAndGet(composer, jmapServer)
+        expect(sent?.sender ?? null).toBe(null)
+      })
+
+      it('starts anonymous when the user always sends so as a team', async () => {
+        const jmapServer = makeFakeJmapServer({
+          mailboxes: [...makeDefaultMailboxes(), ...makeTeamMailboxes()],
+          identities: [
+            makeIdentity({ id: 'identity-alice', mayDelete: false }),
+            makeIdentity({
+              id: 'identity-team',
+              name: 'Team',
+              email: 'team@example.com'
+            })
+          ],
+          capabilities: { 'com:linagora:params:jmap:settings': {} },
+          settings: { 'team-mailbox.send.anonymously': 'true' }
+        })
+        renderComposer(jmapServer)
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Default' })
+        await chooseTeam(composer)
+
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+        const sent = await sendAndGet(composer, jmapServer)
+        expect(sent?.sender ?? null).toBe(null)
+      })
+
+      it("offers no anonymous sending from the user's own address", async () => {
+        const { jmapServer } = renderComposer(makeTeamServer())
+        const composer = await openComposer()
+        await fill(composer, { to: 'bob@example.com', subject: 'Own' })
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        expect(
+          screen.queryByRole('menuitemcheckbox', { name: 'Send anonymously' })
+        ).toBe(null)
+        await userEvent.keyboard('{Escape}')
+        const sent = await sendAndGet(composer, jmapServer)
+        expect(sent?.sender ?? null).toBe(null)
       })
 
       it('saves the draft in the Drafts of the team mailbox', async () => {
@@ -497,7 +745,11 @@ describe('ComposerForm', () => {
         makeFakeJmapServer({
           identities: [
             makeIdentity({ id: 'identity-alice', mayDelete: false }),
-            makeIdentity({ id: 'identity-work', name: 'Work', mayDelete: true })
+            makeIdentity({
+              id: 'identity-work',
+              name: 'Work',
+              mayDelete: true
+            })
           ]
         })
       )
@@ -514,6 +766,261 @@ describe('ComposerForm', () => {
       expect(within(composer).queryByTestId('composer-show-from-button')).toBe(
         null
       )
+    })
+
+    it('shows the From line at once in a mailbox delegated to the user (#698)', async () => {
+      writeMailboxView(FAKE_USERNAME, {
+        kind: 'delegated',
+        accountId: 'account-boss'
+      })
+      renderComposer(
+        makeFakeJmapServer({
+          delegatedAccounts: [
+            { accountId: 'account-boss', name: 'boss@example.com' }
+          ],
+          identities: [
+            makeIdentity({
+              id: 'identity-boss',
+              name: 'Boss',
+              email: 'boss@example.com',
+              mayDelete: false
+            })
+          ]
+        })
+      )
+      const composer = await openComposer()
+
+      expect(
+        within(composer).getByTestId('composer-identity-select')
+      ).toHaveTextContent('Boss <boss@example.com>')
+    })
+
+    describe('in a mailbox whose owner lets the user send only on their behalf', () => {
+      const delegatedServer = (
+        onBehalfOf: string[],
+        capabilities: Record<string, unknown> = FAKE_DELEGATION_CAPABILITIES
+      ): FakeJmapServer => {
+        writeMailboxView(FAKE_USERNAME, {
+          kind: 'delegated',
+          accountId: 'account-boss'
+        })
+        const server = makeFakeJmapServer({
+          capabilities,
+          delegatedAccounts: [
+            { accountId: 'account-boss', name: 'boss@example.com' }
+          ],
+          identities: [
+            makeIdentity({
+              id: 'identity-boss',
+              name: 'Boss',
+              email: 'boss@example.com',
+              mayDelete: false
+            })
+          ]
+        })
+        installFakeDelegation(server, { onBehalfOf })
+        return server
+      }
+      const createdSenders = (server: FakeJmapServer): unknown[] =>
+        server
+          .callsOf('Email/set')
+          .flatMap(args =>
+            Object.values((args.create ?? {}) as Record<string, unknown>)
+          )
+          .map(email => (email as { sender?: unknown }).sender)
+
+      it('names the user in Sender, read only', async () => {
+        const server = delegatedServer(['boss@example.com'])
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        await fill(composer, { to: 'carol@example.com', subject: 'Hi' })
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        await waitFor(() => {
+          expect(server.callsOf('EmailSubmission/set')).toHaveLength(1)
+        })
+        expect(createdSenders(server)).toContainEqual([
+          { name: null, email: FAKE_USERNAME }
+        ])
+      })
+
+      it('lets the user choose to send on behalf of an owner they may send as, and remembers it', async () => {
+        window.localStorage.clear()
+        const server = delegatedServer([])
+        renderComposer(server)
+        let composer = await openComposer()
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        const item = await screen.findByRole('menuitemcheckbox', {
+          name: 'Send on behalf'
+        })
+        expect(item).toHaveAttribute('aria-checked', 'false')
+        await userEvent.click(item)
+        expect(await screen.findByTestId('toast')).toHaveTextContent(
+          'Your address will show as the sender'
+        )
+        expect(
+          within(composer).getByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        await fill(composer, { to: 'carol@example.com', subject: 'Hi' })
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        await waitFor(() => {
+          expect(server.callsOf('EmailSubmission/set')).toHaveLength(1)
+        })
+        expect(createdSenders(server)).toContainEqual([
+          { name: null, email: FAKE_USERNAME }
+        ])
+
+        // The next message from this mailbox keeps the choice
+        await waitFor(() => {
+          expect(screen.queryByRole('dialog', { name: /Hi/ })).toBe(null)
+        })
+        composer = await openComposer()
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        expect(
+          screen.getByRole('menuitemcheckbox', { name: 'Send on behalf' })
+        ).toHaveAttribute('aria-checked', 'true')
+        window.localStorage.clear()
+      })
+
+      it('offers no choice when the owner already makes the user send on their behalf', async () => {
+        renderComposer(delegatedServer(['boss@example.com']))
+        const composer = await openComposer()
+        await within(composer).findByTestId('composer-sent-by')
+
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'More' })
+        )
+        await screen.findByRole('menu')
+        expect(
+          screen.queryByRole('menuitemcheckbox', { name: 'Send on behalf' })
+        ).toBe(null)
+      })
+
+      it('leaves Sender out on a server without sendAs, as before', async () => {
+        const server = delegatedServer(
+          ['boss@example.com'],
+          FAKE_DELEGATION_CAPABILITIES_WITHOUT_SEND_AS
+        )
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          within(composer).getByTestId('composer-identity-select')
+        ).toHaveTextContent('Boss <boss@example.com>')
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+        expect(server.callsOf('DelegatedAccount/get')).toEqual([])
+      })
+
+      it('names the user in Sender even without a From line', async () => {
+        const server = delegatedServer(['boss@example.com'])
+        server.identities = []
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        expect(within(composer).queryByTestId('composer-identity-select')).toBe(
+          null
+        )
+      })
+
+      it('names the user by the name of their own identity', async () => {
+        const server = delegatedServer(['boss@example.com'])
+        server.identities = [
+          ...server.identities,
+          makeIdentity({
+            id: 'identity-alice',
+            name: 'Alice Martin',
+            email: FAKE_USERNAME,
+            mayDelete: true
+          })
+        ]
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(`Alice Martin <${FAKE_USERNAME}>`)
+        await fill(composer, { to: 'carol@example.com', subject: 'Hi' })
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        await waitFor(() => {
+          expect(server.callsOf('EmailSubmission/set')).toHaveLength(1)
+        })
+        expect(createdSenders(server)).toContainEqual([
+          { name: 'Alice Martin', email: FAKE_USERNAME }
+        ])
+      })
+
+      it('cannot send until the server tells whether the user may send as the owner', async () => {
+        const server = delegatedServer(['boss@example.com'])
+        const release = server.holdRequests('DelegatedAccount/get')
+        renderComposer(server)
+        const composer = await openComposer()
+
+        await fill(composer, { to: 'carol@example.com', subject: 'Hi' })
+        const send = within(composer).getByRole('button', { name: 'Send' })
+        expect(send).toBeDisabled()
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+
+        release()
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        await waitFor(() => {
+          expect(send).toBeEnabled()
+        })
+      })
+
+      it('sends on behalf of the owner when the server cannot tell', async () => {
+        const server = delegatedServer([])
+        server.methodErrors.set('DelegatedAccount/get', 'serverFail')
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          await within(composer).findByTestId('composer-sent-by')
+        ).toHaveTextContent(FAKE_USERNAME)
+        await fill(composer, { to: 'carol@example.com', subject: 'Hi' })
+        await userEvent.click(
+          within(composer).getByRole('button', { name: 'Send' })
+        )
+        await waitFor(() => {
+          expect(server.callsOf('EmailSubmission/set')).toHaveLength(1)
+        })
+        expect(createdSenders(server)).toContainEqual([
+          { name: null, email: FAKE_USERNAME }
+        ])
+      })
+
+      it('leaves Sender out when the user may send as the owner', async () => {
+        const server = delegatedServer([])
+        renderComposer(server)
+        const composer = await openComposer()
+
+        expect(
+          within(composer).getByTestId('composer-identity-select')
+        ).toHaveTextContent('Boss <boss@example.com>')
+        expect(within(composer).queryByTestId('composer-sent-by')).toBe(null)
+      })
     })
 
     it('swaps the Bcc of the identity when another one is chosen', async () => {
@@ -713,6 +1220,64 @@ describe('ComposerForm', () => {
       expect(draftsOf(jmapServer).map(email => email.subject)).toEqual([
         'Refused'
       ])
+    })
+
+    it('explains that sending waits for the domain activation', async () => {
+      const jmapServer = makeFakeJmapServer()
+      jmapServer.setErrors.set('submission', 'forbiddenToSend')
+      jmapServer.setErrorProperties.set('submission', {
+        description:
+          'Domain activation is pending: mail DNS configuration is not validated'
+      })
+      renderComposer(jmapServer)
+      const composer = await openComposer()
+      await fill(composer, { to: 'bob@example.com', subject: 'Pending' })
+
+      await userEvent.click(
+        within(composer).getByRole('button', { name: 'Send' })
+      )
+
+      expect(await within(composer).findByRole('alert')).toHaveTextContent(
+        'your domain is still being activated'
+      )
+      expect(draftsOf(jmapServer).map(email => email.subject)).toEqual([
+        'Pending'
+      ])
+    })
+
+    it('flags the recipients the server refused and names them in a toast', async () => {
+      const jmapServer = makeFakeJmapServer()
+      jmapServer.setErrors.set('submission', 'invalidRecipients')
+      jmapServer.setErrorProperties.set('submission', {
+        invalidRecipients: ['bob@example.com']
+      })
+      renderComposer(jmapServer)
+      const composer = await openComposer()
+      await fill(composer, {
+        to: 'alice@example.com,bob@example.com',
+        subject: 'Refused recipient'
+      })
+
+      await userEvent.click(
+        within(composer).getByRole('button', { name: 'Send' })
+      )
+
+      expect(await screen.findByTestId('toast')).toHaveTextContent(
+        'Failure to send your message, because these recipients are invalid: bob@example.com'
+      )
+      const chips = within(composer).getAllByTestId('recipient-chip')
+      expect(
+        chips.map(chip => [
+          chip.getAttribute('aria-label'),
+          chip.getAttribute('data-invalid')
+        ])
+      ).toEqual([
+        ['alice@example.com', null],
+        ['bob@example.com, invalid address', 'true']
+      ])
+      expect(
+        screen.getByRole('dialog', { name: 'Refused recipient' })
+      ).toBeVisible()
     })
   })
 
@@ -1000,7 +1565,8 @@ describe('ComposerForm', () => {
         images: [],
         attachments: [],
         draftId: null,
-        savedFingerprint: null
+        savedFingerprint: null,
+        opensOn: 'recipients'
       }
       await keepComposer('Before the reload', snapshot)
       renderComposer()
@@ -1069,6 +1635,56 @@ describe('ComposerForm', () => {
       await new Promise(resolve => setTimeout(resolve, 100))
 
       expect(await kept()).toEqual([])
+    })
+  })
+
+  describe('print', () => {
+    beforeEach(() => {
+      jest.mocked(printHtmlDocument).mockClear()
+    })
+
+    it('prints the message as written: sender, recipients, subject and body', async () => {
+      renderComposer()
+      const composer = await openComposer()
+      await fill(composer, { to: 'bob@example.com', subject: 'Printed draft' })
+      await userEvent.click(
+        within(composer).getByRole('textbox', { name: 'Message body' })
+      )
+      await userEvent.paste('Hello <Bob>')
+
+      await userEvent.click(
+        within(composer).getByRole('button', { name: 'More' })
+      )
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Print' }))
+
+      await waitFor(() => {
+        expect(printHtmlDocument).toHaveBeenCalledTimes(1)
+      })
+      const document = jest.mocked(printHtmlDocument).mock.calls[0]?.[0] ?? ''
+      expect(document).toContain('<title>Twake Mail - Printed draft</title>')
+      expect(document).toContain('<b>Alice Martin</b> &lt;')
+      expect(document).toContain('To: bob@example.com')
+      expect(document).toContain('Hello &lt;Bob&gt;')
+      expect(screen.queryByRole('menu')).toBe(null)
+    })
+
+    it('says so when printing failed', async () => {
+      jest
+        .mocked(printHtmlDocument)
+        .mockRejectedValueOnce(new Error('No frame'))
+      jest.spyOn(console, 'error').mockImplementation(() => undefined)
+      renderComposer()
+      const composer = await openComposer()
+
+      await userEvent.click(
+        within(composer).getByRole('button', { name: 'More' })
+      )
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Print' }))
+
+      await waitFor(() => {
+        expect(screen.getByTestId('toast')).toHaveTextContent('Printing failed')
+      })
+      jest.mocked(console.error).mockRestore()
     })
   })
 
@@ -1351,7 +1967,9 @@ describe('ComposerForm', () => {
 
         await saveAsTemplate(composer)
         await userEvent.click(
-          await screen.findByRole('button', { name: 'Save and keep the draft' })
+          await screen.findByRole('button', {
+            name: 'Save and keep the draft'
+          })
         )
 
         await waitFor(() => {
@@ -1416,10 +2034,22 @@ describe('ComposerForm', () => {
         })
       }
 
+      /**
+       * A control of the composer by its role and name, even while the sheet
+       * or the dialog over it is leaving: until its exit transition ends, a
+       * timer that a busy CI runner can stretch past the wait of `waitFor`,
+       * the composer stays hidden from the accessibility tree
+       */
+      function control(
+        composer: HTMLElement,
+        role: 'button' | 'textbox',
+        name: string
+      ): HTMLElement {
+        return within(composer).getByRole(role, { name, hidden: true })
+      }
+
       async function openPicker(composer: HTMLElement): Promise<HTMLElement> {
-        await userEvent.click(
-          within(composer).getByRole('button', { name: 'More' })
-        )
+        await userEvent.click(control(composer, 'button', 'More'))
         await userEvent.click(
           screen.getByRole('menuitem', { name: 'Insert template' })
         )
@@ -1448,9 +2078,11 @@ describe('ComposerForm', () => {
         await userEvent.type(field, 'welc')
 
         expect(within(picker).getAllByRole('option')).toHaveLength(1)
-        expect(within(picker).getByRole('status')).toHaveTextContent(
-          '1 template found'
-        )
+        expect(
+          within(picker)
+            .getAllByRole('status')
+            .map(region => region.textContent)
+        ).toContain('1 template found')
       })
 
       it('inserts the subject and the body of the template, with the keyboard, into an empty message', async () => {
@@ -1465,16 +2097,21 @@ describe('ComposerForm', () => {
         await userEvent.keyboard('{Enter}')
 
         await waitFor(() => {
-          expect(
-            within(composer).getByRole('textbox', { name: 'Subject' })
-          ).toHaveValue('Weekly report')
+          expect(control(composer, 'textbox', 'Subject')).toHaveValue(
+            'Weekly report'
+          )
         })
-        expect(
-          within(composer).getByRole('textbox', { name: 'Message body' })
-        ).toHaveTextContent('Done this week:')
-        expect(
-          screen.queryByRole('dialog', { name: 'Insert a template' })
-        ).toBe(null)
+        expect(control(composer, 'textbox', 'Message body')).toHaveTextContent(
+          'Done this week:'
+        )
+        expect(control(composer, 'textbox', 'Message body')).toHaveFocus()
+        // Gone once its exit transition ends
+        await waitFor(() => {
+          expect(
+            screen.queryByRole('dialog', { name: 'Insert a template' })
+          ).toBe(null)
+        })
+        // Then the composer is back in the accessibility tree
         expect(
           within(composer).getByRole('textbox', { name: 'Message body' })
         ).toHaveFocus()
@@ -1495,13 +2132,13 @@ describe('ComposerForm', () => {
 
         await waitFor(() => {
           expect(
-            within(composer).getByRole('textbox', { name: 'Message body' })
+            control(composer, 'textbox', 'Message body')
           ).toHaveTextContent('Done this week:')
         })
         // The subject of a message that has one stays
-        expect(
-          within(composer).getByRole('textbox', { name: 'Subject' })
-        ).toHaveValue('My own subject')
+        expect(control(composer, 'textbox', 'Subject')).toHaveValue(
+          'My own subject'
+        )
 
         picker = await openPicker(composer)
         await userEvent.click(
@@ -1512,13 +2149,11 @@ describe('ComposerForm', () => {
         )
 
         await waitFor(() => {
-          expect(
-            within(composer).getByRole('textbox', { name: 'Subject' })
-          ).toHaveValue('Welcome aboard')
+          expect(control(composer, 'textbox', 'Subject')).toHaveValue(
+            'Welcome aboard'
+          )
         })
-        const body = within(composer).getByRole('textbox', {
-          name: 'Message body'
-        })
+        const body = control(composer, 'textbox', 'Message body')
         expect(body).toHaveTextContent('Glad to have you')
         expect(body).not.toHaveTextContent('Done this week:')
       })
@@ -1578,7 +2213,7 @@ describe('ComposerForm', () => {
 
           await waitFor(() => {
             expect(
-              within(composer).getByRole('textbox', { name: 'Message body' })
+              control(composer, 'textbox', 'Message body')
             ).toHaveTextContent('Done this week:')
           })
           expect(within(composer).getAllByText(/The sales team/)).toHaveLength(
@@ -1603,7 +2238,7 @@ describe('ComposerForm', () => {
 
           await waitFor(() => {
             expect(
-              within(composer).getByRole('textbox', { name: 'Message body' })
+              control(composer, 'textbox', 'Message body')
             ).toHaveTextContent('Glad to have you')
           })
           expect(within(composer).getAllByText(/The sales team/)).toHaveLength(
@@ -1621,6 +2256,21 @@ describe('ComposerForm', () => {
         expect(
           await within(picker).findByTestId('template-picker-none')
         ).toBeVisible()
+      })
+
+      it('gives the focus back to More when Escape closes the sheet', async () => {
+        renderComposer(serverWithTemplates())
+        const composer = await openComposer()
+        const picker = await openPicker(composer)
+        await within(picker).findByRole('combobox', {
+          name: 'Search templates'
+        })
+
+        await userEvent.keyboard('{Escape}')
+
+        await waitFor(() => {
+          expect(control(composer, 'button', 'More')).toHaveFocus()
+        })
       })
     })
   })
@@ -1756,7 +2406,13 @@ describe('ComposerForm', () => {
           within(composer).getByRole('textbox', { name: 'Message body' })
         ).toHaveFocus()
       })
-      expect(within(composer).getByTitle('Quoted message')).toBeVisible()
+      // The quote is text of the message, edited as the rest
+      const body = within(composer).getByRole('textbox', {
+        name: 'Message body'
+      })
+      expect(within(body).getByText('plans').closest('blockquote')).not.toBe(
+        null
+      )
       expect(
         within(composer).queryAllByTestId('composer-attachment-item')
       ).toEqual([])
@@ -1781,12 +2437,48 @@ describe('ComposerForm', () => {
         .map(value => value.value)
         .join('')
       expect(html).toContain('On ')
-      expect(html).toContain('<b>plans</b>')
+      expect(html).toContain('The original <strong>plans</strong>')
       await waitFor(() => {
         expect(
           jmapServer.emails.find(email => email.id === 'source-1')?.keywords
         ).toEqual({ $answered: true })
       })
+    })
+
+    it('quotes a plain-text email with its line breaks inline, for other mail clients', async () => {
+      const jmapServer = makeFakeJmapServer({
+        emails: [
+          makeEmailWithBody(
+            {
+              id: 'source-1',
+              subject: 'Plans',
+              from: [{ name: 'Emma', email: 'emma@example.com' }]
+            },
+            { text: 'First line\n  Second  line' }
+          )
+        ]
+      })
+      renderComposer(jmapServer)
+      const composer = await openComposer('Answer reply')
+
+      await userEvent.click(
+        within(composer).getByRole('button', { name: 'Send' })
+      )
+      expect(await screen.findByTestId('toast')).toHaveTextContent(
+        'Message has been sent successfully'
+      )
+      const sent = jmapServer.emails.find(
+        email => email.id === jmapServer.submitted[0]
+      )
+      const html = Object.values(sent?.bodyValues ?? {})
+        .map(value => value.value)
+        .join('')
+      // Not the reader's stylesheet: other mail clients never get it
+      expect(html).toMatch(
+        /<blockquote[^>]*><div>First line<br>&nbsp;&nbsp;Second &nbsp;line<\/div>/
+      )
+      // The text/plain alternative keeps them too
+      expect(html).toContain('>   Second  line')
     })
 
     it('brings back the answer already open instead of a second one', async () => {
@@ -1854,6 +2546,7 @@ describe('ComposerForm', () => {
       )
       expect(sent?.inReplyTo).toEqual(['plans@example.com'])
       expect(sent?.headers?.['X-Twake-Answering']).toBeUndefined()
+      expect(sent?.headers?.['X-JMAP-Identity']).toBeUndefined()
     })
 
     describe('back after a reload', () => {
@@ -1933,6 +2626,32 @@ describe('ComposerForm', () => {
       })
     })
 
+    it('opens a new message given its recipients folded, on the subject; unfolded, To lists them all from the first', async () => {
+      renderComposer()
+      const composer = await openComposer('Open mailto')
+
+      await waitFor(() => {
+        expect(
+          within(composer).getByRole('textbox', { name: 'Subject' })
+        ).toHaveFocus()
+      })
+      expect(
+        within(composer).getByTestId('composer-recipients-summary')
+      ).toBeVisible()
+      expect(within(composer).queryByRole('combobox', { name: 'To' })).toBe(
+        null
+      )
+
+      await userEvent.click(
+        within(composer).getByTestId('composer-recipients-summary')
+      )
+      const to = within(composer).getByRole('combobox', { name: 'To' })
+      expect(to).toHaveFocus()
+      const chips = within(composer).getAllByTestId('recipient-chip')
+      expect(chips).toHaveLength(MAILTO_RECIPIENTS.length)
+      expect(chips[0]).toHaveTextContent('guest1@example.com')
+    })
+
     it('replies to all but the user, Cc kept', async () => {
       renderComposer(serverWithSource())
       const composer = await openComposer('Answer replyAll')
@@ -1986,8 +2705,117 @@ describe('ComposerForm', () => {
     })
   })
 
+  describe('the remote images of the quote', () => {
+    const TRACKED =
+      '<p>News <img src="https://tracker.example/p.png" alt="pixel"></p>'
+
+    /** The source of the answer, its reader blocking remote content unless `isShown` */
+    function serverWithSource(email: string, isShown = false): FakeJmapServer {
+      const server = makeFakeJmapServer({
+        capabilities: FAKE_LINAGORA_CAPABILITIES,
+        emails: [
+          makeEmailWithBody(
+            {
+              id: 'source-1',
+              subject: 'News',
+              from: [{ name: 'Sender', email }]
+            },
+            { html: TRACKED }
+          )
+        ]
+      })
+      if (!isShown) {
+        installFakeSettings(server, { [REMOTE_IMAGES_SETTING_KEY]: 'false' })
+      }
+      return server
+    }
+
+    const quotedImage = (composer: HTMLElement): Element | null =>
+      composer.querySelector('img[alt="pixel"]')
+
+    afterEach(() => {
+      window.localStorage.clear()
+    })
+
+    it('shows them when the user does not block remote content, as the reader', async () => {
+      renderComposer(serverWithSource('news@newsletter.example.org', true))
+      const composer = await openComposer('Answer forward')
+
+      expect(quotedImage(composer)).toHaveAttribute(
+        'src',
+        'https://tracker.example/p.png'
+      )
+      expect(within(composer).queryByTestId('remote-content-banner')).toBe(null)
+    })
+
+    it('waits for the user for an outside sender, as the reader', async () => {
+      renderComposer(serverWithSource('news@newsletter.example.org'))
+      const composer = await openComposer('Answer forward')
+
+      expect(quotedImage(composer)?.getAttribute('src') ?? '').toBe('')
+      expect(
+        within(composer).getByTestId('remote-content-banner')
+      ).toHaveTextContent('hidden')
+    })
+
+    it('shows them for a sender of the domain of the user, as the reader', async () => {
+      renderComposer(serverWithSource('bob@example.com'))
+      const composer = await openComposer('Answer forward')
+
+      expect(quotedImage(composer)).toHaveAttribute(
+        'src',
+        'https://tracker.example/p.png'
+      )
+      expect(within(composer).queryByTestId('remote-content-banner')).toBe(null)
+    })
+
+    it('shows them for a trusted sender', async () => {
+      window.localStorage.setItem(
+        trustedSendersStorageKey(FAKE_ACCOUNT_ID),
+        JSON.stringify(['news@newsletter.example.org'])
+      )
+      renderComposer(serverWithSource('news@newsletter.example.org'))
+      const composer = await openComposer('Answer reply')
+
+      expect(quotedImage(composer)).toHaveAttribute(
+        'src',
+        'https://tracker.example/p.png'
+      )
+      expect(within(composer).queryByTestId('remote-content-banner')).toBe(null)
+    })
+
+    it('shows them once the user showed them in the reader', async () => {
+      const { queryClient } = renderComposer(
+        serverWithSource('news@newsletter.example.org')
+      )
+      queryClient.setQueryData(
+        ['remoteContentConsent', FAKE_ACCOUNT_ID, 'source-1'],
+        true
+      )
+      const composer = await openComposer('Answer replyAll')
+
+      expect(quotedImage(composer)).toHaveAttribute(
+        'src',
+        'https://tracker.example/p.png'
+      )
+    })
+
+    it('shows them when the user wants remote images always', async () => {
+      const jmapServer = serverWithSource('news@newsletter.example.org')
+      installFakeSettings(jmapServer, { [REMOTE_IMAGES_SETTING_KEY]: 'true' })
+      renderComposer(jmapServer)
+      const composer = await openComposer('Answer forward')
+
+      expect(quotedImage(composer)).toHaveAttribute(
+        'src',
+        'https://tracker.example/p.png'
+      )
+      expect(within(composer).queryByTestId('remote-content-banner')).toBe(null)
+    })
+  })
+
   describe('signature', () => {
-    it('is a card under a "Signature" pill that folds it and unfolds it', async () => {
+    it('folds and unfolds from the button of its --- line, which keeps the focus', async () => {
       renderComposer(
         makeFakeJmapServer({
           identities: [
@@ -2001,216 +2829,24 @@ describe('ComposerForm', () => {
       )
       const composer = await openComposer()
 
-      const pill = await within(composer).findByRole('button', {
-        name: 'Signature'
+      const toggle = await within(composer).findByRole('button', {
+        name: 'Hide signature'
       })
-      expect(pill).toHaveAttribute('aria-expanded', 'true')
+      expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      const separator = within(composer).getByText('---')
       const text = within(composer).getByText(/The sales team/)
       expect(text).toBeVisible()
 
-      await userEvent.click(pill)
-      expect(pill).toHaveAttribute('aria-expanded', 'false')
+      await userEvent.click(toggle)
+      expect(toggle).toHaveAccessibleName('Show signature')
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
       expect(text).not.toBeVisible()
+      expect(separator).toBeVisible()
 
-      await userEvent.click(pill)
+      expect(toggle).toHaveFocus()
+      await userEvent.keyboard('{Enter}')
       expect(text).toBeVisible()
-    })
-  })
-
-  describe('attachments', () => {
-    it('uploads the files picked, which go with the draft, and removes them', async () => {
-      const jmapServer = makeFakeJmapServer()
-      uploads = installFakeUploads(jmapServer)
-      renderComposer(jmapServer)
-      const composer = await openComposer()
-
-      await userEvent.upload(
-        within(composer).getByTestId('composer-file-input'),
-        new File(['report'], 'report.pdf', { type: 'application/pdf' })
-      )
-
-      const list = await within(composer).findByRole('list', {
-        name: 'Attachments (1)'
-      })
-      await waitFor(() => {
-        expect(
-          within(list).getByTestId('composer-attachment-item')
-        ).toHaveAttribute('data-status', 'done')
-      })
-      // As tmail-flutter: a button beside "Delete", not in "More"
-      await userEvent.click(
-        within(composer).getByRole('button', { name: 'Save as draft' })
-      )
-      await waitFor(() => {
-        expect(draftsOf(jmapServer)[0]?.attachments).toEqual([
-          expect.objectContaining({
-            name: 'report.pdf',
-            disposition: 'attachment'
-          })
-        ])
-      })
-
-      await userEvent.click(
-        within(composer).getByRole('button', { name: 'Remove report.pdf' })
-      )
-      expect(
-        within(composer).queryByRole('list', { name: /Attachments/ })
-      ).toBe(null)
-    })
-
-    it('cancels an upload removed while it runs', async () => {
-      const jmapServer = makeFakeJmapServer()
-      uploads = installFakeUploads(jmapServer)
-      uploads.hold()
-      renderComposer(jmapServer)
-      const composer = await openComposer()
-
-      await userEvent.upload(
-        within(composer).getByTestId('composer-file-input'),
-        new File(['big'], 'big.zip', { type: 'application/zip' })
-      )
-      expect(
-        await within(composer).findByRole('progressbar', {
-          name: 'Uploading big.zip'
-        })
-      ).toBeInTheDocument()
-      await userEvent.click(
-        within(composer).getByRole('button', { name: 'Remove big.zip' })
-      )
-
-      expect(uploads.held[0]?.isAborted()).toBe(true)
-    })
-
-    it('uploads a failed file again', async () => {
-      jest.spyOn(console, 'error').mockImplementation(() => undefined)
-      const jmapServer = makeFakeJmapServer()
-      uploads = installFakeUploads(jmapServer)
-      uploads.hold()
-      renderComposer(jmapServer)
-      const composer = await openComposer()
-
-      await userEvent.upload(
-        within(composer).getByTestId('composer-file-input'),
-        new File(['zip'], 'big.zip', { type: 'application/zip' })
-      )
-      await within(composer).findByRole('progressbar', {
-        name: 'Uploading big.zip'
-      })
-      act(() => {
-        uploads?.held[0]?.fail(500)
-      })
-      const item = await within(composer).findByTestId(
-        'composer-attachment-item'
-      )
-      await waitFor(() => {
-        expect(item).toHaveAttribute('data-status', 'failed')
-      })
-      expect(item).toHaveTextContent('Upload failed')
-
-      await userEvent.click(
-        within(composer).getByRole('button', { name: 'Retry big.zip' })
-      )
-      await within(composer).findByRole('progressbar', {
-        name: 'Uploading big.zip'
-      })
-      act(() => {
-        uploads?.held[1]?.finish()
-      })
-      await waitFor(() => {
-        expect(item).toHaveAttribute('data-status', 'done')
-      })
-    })
-
-    it('folds a long list of files, and shows the rest again', async () => {
-      const jmapServer = makeFakeJmapServer()
-      uploads = installFakeUploads(jmapServer)
-      renderComposer(jmapServer)
-      const composer = await openComposer()
-
-      await userEvent.upload(
-        within(composer).getByTestId('composer-file-input'),
-        ['a', 'b', 'c', 'd'].map(
-          name => new File([name], `${name}.txt`, { type: 'text/plain' })
-        )
-      )
-      await waitFor(() => {
-        expect(
-          within(composer)
-            .getAllByTestId('composer-attachment-item')
-            .every(item => item.getAttribute('data-status') === 'done')
-        ).toBe(true)
-      })
-      expect(
-        within(composer).getAllByTestId('composer-attachment-item')
-      ).toHaveLength(4)
-
-      await userEvent.click(
-        within(composer).getByRole('button', { name: 'Show less' })
-      )
-      expect(
-        within(composer).getAllByTestId('composer-attachment-item')
-      ).toHaveLength(2)
-      await userEvent.click(
-        within(composer).getByRole('button', { name: 'Show more (+2)' })
-      )
-      expect(
-        within(composer).getAllByTestId('composer-attachment-item')
-      ).toHaveLength(4)
-    })
-
-    it('lists more than 9 uploads at once in a popup, until they end', async () => {
-      const jmapServer = makeFakeJmapServer()
-      uploads = installFakeUploads(jmapServer)
-      uploads.hold()
-      renderComposer(jmapServer)
-      const composer = await openComposer()
-
-      await userEvent.upload(
-        within(composer).getByTestId('composer-file-input'),
-        Array.from(
-          { length: 10 },
-          (_, index) =>
-            new File(['x'], `file-${String(index)}.txt`, { type: 'text/plain' })
-        )
-      )
-
-      const popup = await screen.findByRole('region', {
-        name: 'Uploading 10 files'
-      })
-      expect(within(popup).getAllByRole('progressbar')).toHaveLength(10)
-      expect(
-        within(composer).queryAllByTestId('composer-attachment-item')
-      ).toHaveLength(0)
-
-      act(() => {
-        uploads?.held.forEach(held => {
-          held.finish()
-        })
-      })
-      await waitFor(() => {
-        expect(screen.queryByRole('region', { name: /Uploading/ })).toBe(null)
-      })
-      expect(
-        within(composer).getAllByTestId('composer-attachment-item')
-      ).toHaveLength(10)
-    })
-
-    it('refuses a file above the size limit of the server', async () => {
-      const jmapServer = makeFakeJmapServer()
-      uploads = installFakeUploads(jmapServer)
-      renderComposer(jmapServer)
-      const composer = await openComposer()
-
-      await userEvent.upload(
-        within(composer).getByTestId('composer-file-input'),
-        new File([new Uint8Array(20_000_001)], 'huge.bin')
-      )
-
-      const dialog = await screen.findByRole('dialog', {
-        name: 'Maximum files size'
-      })
-      expect(dialog).toHaveTextContent('20 MB')
-      expect(uploads.received).toEqual([])
+      expect(toggle).toHaveFocus()
     })
   })
 })

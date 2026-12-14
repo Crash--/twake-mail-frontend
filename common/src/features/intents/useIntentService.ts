@@ -1,4 +1,4 @@
-import { Intents, type IntentService } from 'cozy-interapp'
+import { Intents, type IntentServiceAPI } from 'cozy-interapp'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useAppConfig } from '@common/config/AppConfigProvider'
@@ -9,9 +9,9 @@ import {
 import type { OidcAuthService } from '@common/features/auth/types'
 import {
   exchangeDriveToken,
-  resolveDriveUrl,
   type DriveResult
 } from '@common/features/drive/driveApi'
+import { resolvePlatformUrl } from '@common/features/platform/platformUrl'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
 import { CozyStackError, makeIntentsFetch } from './intentsFetch'
@@ -35,7 +35,7 @@ export const CLIENT_ANSWER_TIMEOUT_MS = 30_000
 
 export type IntentServiceState =
   | { status: 'loading' }
-  | { status: 'ready'; service: IntentService }
+  | { status: 'ready'; service: IntentServiceAPI }
   | { status: 'failed'; error: IntentServiceError }
 
 /** The ID token traded for a token of the stack, once more after a refresh */
@@ -90,19 +90,15 @@ export function useIntentService(intentId: string): IntentServiceState {
   const startedRef = useRef(false)
   const workplaceFqdn =
     authState.status === 'authenticated' ? authState.user.workplaceFqdn : null
+  // The Twake Workplace of the user, as the platform bar
   const cozyStackUrl = useMemo(
     () =>
-      resolveDriveUrl(config?.cozyStackUrl ?? null, {
+      resolvePlatformUrl({
         username: session.username,
         workplaceFqdn,
         workplaceFqdnFallback: config?.workplaceFqdnFallback ?? null
       }),
-    [
-      config?.cozyStackUrl,
-      config?.workplaceFqdnFallback,
-      session.username,
-      workplaceFqdn
-    ]
+    [config?.workplaceFqdnFallback, session.username, workplaceFqdn]
   )
   // Out of a frame there is no client to answer
   const isAvailable =
@@ -132,7 +128,6 @@ export function useIntentService(intentId: string): IntentServiceState {
         fetch: makeIntentsFetch(cozyStackUrl, token.value)
       })
       try {
-        // The id given: cozy-interapp would read the first parameter only
         const intentService = await withTimeout(
           intents.createService(intentId, window),
           CLIENT_ANSWER_TIMEOUT_MS

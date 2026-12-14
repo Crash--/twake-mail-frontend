@@ -115,6 +115,25 @@ function userInboxOption(picker: HTMLElement): HTMLElement {
   return found
 }
 
+/** What a drag carries, as the browser gives it to the handlers */
+function makeDataTransfer(): Pick<
+  DataTransfer,
+  'setData' | 'getData' | 'types' | 'effectAllowed' | 'dropEffect'
+> {
+  const data = new Map<string, string>()
+  return {
+    setData: (type: string, value: string): void => {
+      data.set(type, value)
+    },
+    getData: (type: string): string => data.get(type) ?? '',
+    get types(): string[] {
+      return [...data.keys()]
+    },
+    effectAllowed: 'none',
+    dropEffect: 'none'
+  }
+}
+
 function mailbox(
   server: FakeJmapServer,
   id: string
@@ -139,8 +158,26 @@ describe('Folder actions', () => {
     expect(field).toHaveAccessibleDescription(
       'This folder name is already taken'
     )
+    const announcement = within(dialog).getByTestId('mailbox-name-announcement')
+    expect(announcement).toHaveAttribute('role', 'status')
+    expect(announcement).toHaveTextContent('This folder name is already taken')
+    // A refused submit puts the message in again, for it to be said again
+    const announced = announcement.firstElementChild
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Create folder' })
+    )
+    expect(screen.getByRole('dialog', { name: 'Create a New Folder' })).toBe(
+      dialog
+    )
+    expect(field).toHaveFocus()
+    expect(announcement).toHaveTextContent('This folder name is already taken')
+    expect(announcement.firstElementChild).not.toBe(announced)
     await userEvent.clear(field)
-    await userEvent.type(field, 'Projects{Enter}')
+    await userEvent.type(field, 'Projects')
+    expect(announcement).toHaveTextContent('')
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Create folder' })
+    )
 
     expect(
       await screen.findByText(/^Open folder mailbox-created-/)
@@ -166,8 +203,10 @@ describe('Folder actions', () => {
       })
     )
     const dialog = screen.getByRole('dialog', { name: 'Create a New Folder' })
-    const location = within(dialog).getByRole('button', { name: 'Work' })
-    expect(location).toHaveAccessibleDescription('Select the folder location')
+    const location = within(dialog).getByRole('combobox', {
+      name: 'Select the folder location'
+    })
+    expect(location).toHaveTextContent('Work')
     await userEvent.click(location)
     await userEvent.click(
       within(
@@ -175,12 +214,15 @@ describe('Folder actions', () => {
       ).getByRole('option', { name: 'All folders' })
     )
     // Once the picker went
-    expect(
-      await within(dialog).findByRole('button', { name: 'All folders' })
-    ).toBeVisible()
+    await waitFor(() => {
+      expect(location).toHaveTextContent('All folders')
+    })
     await userEvent.type(
-      within(dialog).getByRole('textbox', { name: 'Folder Name' }),
-      'Top{Enter}'
+      await within(dialog).findByRole('textbox', { name: 'Folder Name' }),
+      'Top'
+    )
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Create folder' })
     )
 
     await waitFor(() => {
@@ -244,6 +286,174 @@ describe('Folder actions', () => {
     })
   })
 
+  it('does not offer to move a folder where one has its name already', async () => {
+    const server = makeFakeJmapServer({
+      mailboxes: [
+        ...makeDefaultMailboxes(),
+        makeMailbox({ id: 'work', name: 'Work' }),
+        makeMailbox({ id: 'work-archive', name: 'Archive', parentId: 'work' }),
+        makeMailbox({ id: 'archive', name: 'archive' }),
+        makeMailbox({ id: 'projects', name: 'Projects' }),
+        makeMailbox({
+          id: 'projects-archive',
+          name: 'ARCHIVE',
+          parentId: 'projects'
+        })
+      ]
+    })
+    await renderTree(server, '/mailbox/work-archive')
+    await userEvent.click(
+      within(await openMenu('Archive')).getByRole('menuitem', {
+        name: 'Move folder'
+      })
+    )
+
+    const picker = screen.getByRole('dialog', { name: 'Move To' })
+    expect(
+      within(picker).getByRole('option', { name: 'All folders' })
+    ).toHaveAttribute('aria-disabled', 'true')
+    expect(
+      within(picker).getByRole('option', { name: 'Projects' })
+    ).toHaveAttribute('aria-disabled', 'true')
+    expect(userInboxOption(picker)).not.toHaveAttribute('aria-disabled')
+    await userEvent.click(
+      within(picker).getByRole('option', { name: 'All folders' })
+    )
+    expect(mailbox(server, 'work-archive')?.parentId).toBe('work')
+  })
+
+  it('moves a folder dropped onto another under it, and back with Undo', async () => {
+    const server = makeServer()
+    await renderTree(server, '/mailbox/clients')
+    const dataTransfer = makeDataTransfer()
+
+    expect(folder('Clients')).toHaveAttribute('draggable', 'true')
+    fireEvent.dragStart(folder('Clients'), { dataTransfer })
+    const target = within(folder('Inbox')).getByRole('link')
+    fireEvent.dragEnter(target, { dataTransfer })
+    expect(folder('Inbox').querySelector('[data-drop-over]')).not.toBe(null)
+    fireEvent.dragOver(target, { dataTransfer })
+    fireEvent.drop(target, { dataTransfer })
+    fireEvent.dragEnd(folder('Clients'), { dataTransfer })
+
+    await waitFor(() => {
+      expect(mailbox(server, 'clients')?.parentId).toBe('mailbox-inbox')
+    })
+    const toast = await screen.findByTestId('toast')
+    expect(toast).toHaveTextContent('Moved to Inbox')
+    await userEvent.click(
+      await within(toast).findByRole('button', { name: 'Undo' })
+    )
+    await waitFor(() => {
+      expect(mailbox(server, 'clients')?.parentId).toBe('work')
+    })
+  })
+
+  it('expands the collapsed folder a folder is dropped onto, to show it', async () => {
+    const server = makeFakeJmapServer({
+      mailboxes: [
+        ...makeDefaultMailboxes(),
+        makeMailbox({ id: 'work', name: 'Work' }),
+        makeMailbox({ id: 'old', name: 'Old', parentId: 'work' }),
+        makeMailbox({ id: 'projects', name: 'Projects' })
+      ]
+    })
+    await renderTree(server)
+    expect(folder('Work')).toHaveAttribute('aria-expanded', 'false')
+    const dataTransfer = makeDataTransfer()
+
+    fireEvent.dragStart(folder('Projects'), { dataTransfer })
+    const target = within(folder('Work')).getByRole('link')
+    fireEvent.dragEnter(target, { dataTransfer })
+    fireEvent.dragOver(target, { dataTransfer })
+    fireEvent.drop(target, { dataTransfer })
+    fireEvent.dragEnd(folder('Projects'), { dataTransfer })
+
+    await waitFor(() => {
+      expect(mailbox(server, 'projects')?.parentId).toBe('work')
+    })
+    expect(await screen.findByTestId('toast')).toHaveTextContent(
+      'Moved to Work'
+    )
+    expect(folder('Work')).toHaveAttribute('aria-expanded', 'true')
+    expect(folder('Projects')).toBeVisible()
+  })
+
+  it('expands the collapsed folder a folder moves under from its menu', async () => {
+    const server = makeFakeJmapServer({
+      mailboxes: [
+        ...makeDefaultMailboxes(),
+        makeMailbox({ id: 'work', name: 'Work' }),
+        makeMailbox({ id: 'old', name: 'Old', parentId: 'work' }),
+        makeMailbox({ id: 'projects', name: 'Projects' })
+      ]
+    })
+    await renderTree(server)
+
+    await userEvent.click(
+      within(await openMenu('Projects')).getByRole('menuitem', {
+        name: 'Move folder'
+      })
+    )
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Move To' })).getByRole(
+        'option',
+        { name: 'Work' }
+      )
+    )
+
+    await waitFor(() => {
+      expect(mailbox(server, 'projects')?.parentId).toBe('work')
+    })
+    expect(await screen.findByTestId('toast')).toHaveTextContent(
+      'Moved to Work'
+    )
+    expect(folder('Work')).toHaveAttribute('aria-expanded', 'true')
+    expect(folder('Old')).toBeVisible()
+  })
+
+  it('refuses a folder dropped onto itself, a subfolder of its own, its parent or a folder with its name', async () => {
+    const server = makeFakeJmapServer({
+      mailboxes: [
+        ...makeDefaultMailboxes(),
+        makeMailbox({ id: 'work', name: 'Work' }),
+        makeMailbox({ id: 'clients', name: 'Clients', parentId: 'work' }),
+        makeMailbox({ id: 'projects', name: 'Projects' }),
+        makeMailbox({ id: 'other', name: 'clients', parentId: 'projects' })
+      ]
+    })
+    await renderTree(server, '/mailbox/clients')
+    const isDropOver = (
+      name: string,
+      dataTransfer: ReturnType<typeof makeDataTransfer>
+    ): boolean => {
+      const target = within(folder(name)).getByRole('link')
+      fireEvent.dragEnter(target, { dataTransfer })
+      const isOver = folder(name).querySelector('[data-drop-over]') !== null
+      fireEvent.dragLeave(target, { dataTransfer })
+      return isOver
+    }
+
+    // System folders do not move, as their menu says
+    expect(folder('Inbox')).not.toHaveAttribute('draggable')
+    const workDrag = makeDataTransfer()
+    fireEvent.dragStart(folder('Work'), { dataTransfer: workDrag })
+    expect(isDropOver('Work', workDrag)).toBe(false)
+    expect(isDropOver('Clients', workDrag)).toBe(false)
+    expect(isDropOver('Projects', workDrag)).toBe(true)
+    fireEvent.dragEnd(folder('Work'), { dataTransfer: workDrag })
+
+    const clientsDrag = makeDataTransfer()
+    fireEvent.dragStart(folder('Clients'), { dataTransfer: clientsDrag })
+    expect(isDropOver('Work', clientsDrag)).toBe(false)
+    expect(isDropOver('Projects', clientsDrag)).toBe(false)
+    fireEvent.drop(within(folder('Projects')).getByRole('link'), {
+      dataTransfer: clientsDrag
+    })
+    fireEvent.dragEnd(folder('Clients'), { dataTransfer: clientsDrag })
+    expect(mailbox(server, 'clients')?.parentId).toBe('work')
+  })
+
   it('deletes a folder with its subfolders and emails, and leaves it for the Inbox', async () => {
     const server = makeServer()
     await renderTree(server, '/mailbox/work')
@@ -276,7 +486,7 @@ describe('Folder actions', () => {
     const server = makeServer()
     await renderTree(server)
     // Not pushed: the tree does not know it
-    server.mailboxes.push(
+    server.addMailbox(
       makeMailbox({ id: 'fresh', name: 'Fresh', parentId: 'clients' })
     )
 
@@ -351,7 +561,7 @@ describe('Folder actions', () => {
     ).toBeEmptyDOMElement()
   })
 
-  it('hides a folder and its subfolders, then shows it on demand', async () => {
+  it('hides a folder and its subfolders, then shows it from the folder search', async () => {
     const server = makeServer()
     await renderTree(server)
 
@@ -366,9 +576,8 @@ describe('Folder actions', () => {
     expect(mailbox(server, 'work')?.isSubscribed).toBe(false)
     expect(mailbox(server, 'clients')?.isSubscribed).toBe(false)
 
-    const toggle = screen.getByRole('button', { name: 'Show hidden folders' })
-    await userEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByTestId('mailbox-search-button'))
+    await userEvent.type(screen.getByTestId('mailbox-search-input'), 'Work')
     expect(
       within(folder('Work')).getByTestId('mailbox-item-hidden')
     ).toHaveTextContent('hidden')
@@ -410,7 +619,7 @@ describe('Folder actions', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map(item => item.textContent)
-    ).toEqual(['Open in new tab', 'Hide folder'])
+    ).toEqual(['Hide folder'])
   })
 
   it('moves the content of a folder to another, and back with Undo', async () => {
@@ -524,5 +733,315 @@ describe('Folder actions', () => {
         name: 'Create filter'
       })
     ).toBeNull()
+  })
+
+  describe('sub-addressing', () => {
+    function makeSubaddressingServer(isSupported = true): FakeJmapServer {
+      return makeFakeJmapServer({
+        capabilities: {
+          'urn:apache:james:params:jmap:mail:shares': {
+            subaddressingSupported: isSupported
+          }
+        },
+        mailboxes: [
+          ...makeDefaultMailboxes(),
+          makeMailbox({ id: 'projects', name: 'Projects' }),
+          makeMailbox({
+            id: 'mongolia',
+            name: 'Mongolia',
+            parentId: 'projects',
+            rights: { anyone: ['l'] }
+          })
+        ]
+      })
+    }
+
+    function rightsOf(
+      server: FakeJmapServer,
+      id: string
+    ): Record<string, string[]> | undefined {
+      return mailbox(server, id)?.rights
+    }
+
+    // Two round trips and a dialog: past 5 s on a loaded machine
+    it('allows it after showing the subaddress, which can be copied', async () => {
+      const user = userEvent.setup()
+      const server = makeSubaddressingServer()
+      await renderTree(server)
+      if (!screen.queryAllByText('Mongolia').length) {
+        await user.click(
+          within(folder('Projects')).getByTestId('mailbox-expand-button')
+        )
+      }
+
+      const menu = await openMenu('Mongolia')
+      expect(
+        await within(menu).findByRole('menuitem', {
+          name: 'Allow subaddressing'
+        })
+      ).toBeVisible()
+      expect(
+        within(menu).queryByRole('menuitem', { name: 'Copy subaddress' })
+      ).toBe(null)
+      await user.click(
+        within(menu).getByRole('menuitem', { name: 'Allow subaddressing' })
+      )
+
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Allow subaddressing'
+      })
+      expect(dialog).toHaveTextContent(
+        'You are about to allow anyone to send emails directly to your folder "Mongolia" using:'
+      )
+      // The path from the top, with dots
+      expect(
+        within(dialog).getByTestId('subaddressing-address')
+      ).toHaveTextContent('alice+Projects.Mongolia@example.com')
+      await user.click(
+        within(dialog).getByRole('button', { name: 'Copy subaddress' })
+      )
+      expect(await navigator.clipboard.readText()).toBe(
+        'alice+Projects.Mongolia@example.com'
+      )
+      await user.click(within(dialog).getByRole('button', { name: 'Allow' }))
+
+      // The other rights of anyone stay
+      await waitFor(() => {
+        expect(rightsOf(server, 'mongolia')).toEqual({ anyone: ['l', 'p'] })
+      })
+      expect(await screen.findByTestId('toast')).toHaveTextContent(
+        'You have successfully allowed subaddressing for this folder'
+      )
+    }, 15_000)
+
+    it('disallows it, keeping the other rights of anyone', async () => {
+      const user = userEvent.setup()
+      const server = makeSubaddressingServer()
+      const projects = server.mailboxes.find(({ id }) => id === 'projects')
+      if (projects) projects.rights = { anyone: ['l', 'p'] }
+      await renderTree(server)
+
+      const menu = await openMenu('Projects')
+      await user.click(
+        await within(menu).findByRole('menuitem', {
+          name: 'Disallow subaddressing'
+        })
+      )
+
+      await waitFor(() => {
+        expect(rightsOf(server, 'projects')).toEqual({ anyone: ['l'] })
+      })
+      expect(await screen.findByTestId('toast')).toHaveTextContent(
+        'You have successfully disallowed subaddressing for this folder'
+      )
+    })
+
+    it('copies the subaddress of a folder that takes it, from its menu', async () => {
+      const user = userEvent.setup()
+      const server = makeSubaddressingServer()
+      const projects = server.mailboxes.find(({ id }) => id === 'projects')
+      if (projects) projects.rights = { anyone: ['p'] }
+      await renderTree(server)
+
+      const menu = await openMenu('Projects')
+      await user.click(
+        await within(menu).findByRole('menuitem', { name: 'Copy subaddress' })
+      )
+
+      expect(await navigator.clipboard.readText()).toBe(
+        'alice+Projects@example.com'
+      )
+      expect(await screen.findByTestId('toast')).toHaveTextContent(
+        'Email subaddress copied to clipboard'
+      )
+    })
+
+    it('reads the rights of a folder once, however often its menu opens', async () => {
+      const user = userEvent.setup()
+      const server = makeSubaddressingServer()
+      await renderTree(server)
+      const rightsReads = (): Record<string, unknown>[] =>
+        server
+          .callsOf('Mailbox/get')
+          .filter(({ ids }) => Array.isArray(ids) && ids.includes('projects'))
+
+      for (let opening = 0; opening < 3; opening++) {
+        const menu = await openMenu('Projects')
+        await within(menu).findByRole('menuitem', {
+          name: 'Allow subaddressing'
+        })
+        await user.keyboard('{Escape}')
+        await waitFor(() => {
+          expect(screen.queryByRole('menu')).toBe(null)
+        })
+      }
+
+      expect(rightsReads()).toHaveLength(1)
+    })
+
+    it('leaves the folder as it was when the allowing is cancelled', async () => {
+      const user = userEvent.setup()
+      const server = makeSubaddressingServer()
+      await renderTree(server)
+
+      const menu = await openMenu('Projects')
+      await user.click(
+        await within(menu).findByRole('menuitem', {
+          name: 'Allow subaddressing'
+        })
+      )
+      await user.click(
+        within(
+          await screen.findByRole('dialog', { name: 'Allow subaddressing' })
+        ).getByRole('button', { name: 'Cancel' })
+      )
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBe(null)
+      })
+      expect(server.callsOf('Mailbox/set')).toEqual([])
+    })
+
+    describe('in a team mailbox', () => {
+      function makeTeamServer(
+        teamRights: Record<string, string[]>
+      ): FakeJmapServer {
+        const server = makeSubaddressingServer()
+        server.mailboxes.push(
+          makeMailbox({ id: 'team', name: 'team', namespace: TEAM }),
+          makeMailbox({
+            id: 'team-inbox',
+            name: 'INBOX',
+            parentId: 'team',
+            namespace: TEAM,
+            rights: teamRights
+          }),
+          makeMailbox({
+            id: 'team-projects',
+            name: 'Campaigns',
+            parentId: 'team',
+            namespace: TEAM,
+            rights: teamRights
+          })
+        )
+        return server
+      }
+
+      async function openTeamMenu(
+        server: FakeJmapServer,
+        name: string
+      ): Promise<HTMLElement> {
+        await renderTree(server)
+        if (!screen.queryAllByText(name).length) {
+          await userEvent.click(
+            within(folder('team')).getByTestId('mailbox-expand-button')
+          )
+        }
+        return openMenu(name)
+      }
+
+      const MANAGER = ['l', 'r', 'w', 'i', 'p', 'a']
+
+      it('lets a manager allow it, on the address of the team mailbox', async () => {
+        const user = userEvent.setup()
+        const server = makeTeamServer({ 'alice@example.com': MANAGER })
+
+        const menu = await openTeamMenu(server, 'Campaigns')
+        await user.click(
+          await within(menu).findByRole('menuitem', {
+            name: 'Allow subaddressing'
+          })
+        )
+
+        const dialog = await screen.findByRole('dialog', {
+          name: 'Allow subaddressing'
+        })
+        // The path under the root of the team mailbox
+        expect(
+          within(dialog).getByTestId('subaddressing-address')
+        ).toHaveTextContent('team+Campaigns@example.com')
+        await user.click(within(dialog).getByRole('button', { name: 'Allow' }))
+
+        await waitFor(() => {
+          expect(rightsOf(server, 'team-projects')).toEqual({
+            'alice@example.com': MANAGER,
+            anyone: ['p']
+          })
+        })
+      }, 15_000)
+
+      it('lets a manager disallow it, and copy the subaddress while it is on', async () => {
+        const user = userEvent.setup()
+        const server = makeTeamServer({
+          'alice@example.com': MANAGER,
+          anyone: ['p']
+        })
+
+        const menu = await openTeamMenu(server, 'Campaigns')
+        await user.click(
+          await within(menu).findByRole('menuitem', {
+            name: 'Copy subaddress'
+          })
+        )
+        expect(await navigator.clipboard.readText()).toBe(
+          'team+Campaigns@example.com'
+        )
+
+        await user.click(
+          await within(await openMenu('Campaigns')).findByRole('menuitem', {
+            name: 'Disallow subaddressing'
+          })
+        )
+        await waitFor(() => {
+          expect(rightsOf(server, 'team-projects')).toEqual({
+            'alice@example.com': MANAGER
+          })
+        })
+      }, 15_000)
+
+      it('offers a member, who sees only their own rights, nothing to change', async () => {
+        const server = makeTeamServer({
+          'alice@example.com': ['l', 'r', 'w', 'i', 'p']
+        })
+
+        const menu = await openTeamMenu(server, 'Campaigns')
+
+        await waitFor(() => {
+          expect(
+            server
+              .callsOf('Mailbox/get')
+              .some(
+                ({ ids }) => Array.isArray(ids) && ids.includes('team-projects')
+              )
+          ).toBe(true)
+        })
+        expect(
+          within(menu).getByRole('menuitem', { name: 'Open in new tab' })
+        ).toBeVisible()
+        expect(within(menu).queryByText(/subaddress/i)).toBe(null)
+      })
+
+      it('offers nothing of it on the system folders of a team mailbox', async () => {
+        const server = makeTeamServer({
+          'alice@example.com': MANAGER,
+          anyone: ['p']
+        })
+
+        const menu = await openTeamMenu(server, 'Inbox')
+
+        expect(within(menu).queryByText(/subaddress/i)).toBe(null)
+      })
+    })
+
+    it('offers nothing of it on a server that does not deliver subaddresses', async () => {
+      await renderTree(makeSubaddressingServer(false))
+
+      const menu = await openMenu('Projects')
+
+      expect(
+        within(menu).getByRole('menuitem', { name: 'Rename folder' })
+      ).toBeVisible()
+      expect(within(menu).queryByText(/subaddress/i)).toBe(null)
+    })
   })
 })

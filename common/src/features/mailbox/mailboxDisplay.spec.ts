@@ -1,8 +1,4 @@
-import {
-  DefaultFolderIcon,
-  SentFolderIcon,
-  TrashFolderIcon
-} from '@/ds/FolderIcons/FolderIcons'
+import { FolderOutlined, Paperplane, Trash } from '@linagora/twake-icons'
 
 import { makeMailbox, makeTeamMailboxes } from '@common/testing/fakeJmapServer'
 
@@ -22,21 +18,21 @@ describe('getMailboxIcon', () => {
   }
 
   it('gives the system folders of a team mailbox the icon of their role, by name', () => {
-    expect(getMailboxIcon(folder('Trash'))).toBe(TrashFolderIcon)
-    expect(getMailboxIcon(folder('Sent'))).toBe(SentFolderIcon)
+    expect(getMailboxIcon(folder('Trash'))).toBe(Trash)
+    expect(getMailboxIcon(folder('Sent'))).toBe(Paperplane)
   })
 
   it('gives its root and its own folders the folder icon', () => {
-    expect(getMailboxIcon(folder('team'))).toBe(DefaultFolderIcon)
+    expect(getMailboxIcon(folder('team'))).toBe(FolderOutlined)
     expect(
       getMailboxIcon({
         ...folder('Trash'),
         name: 'Trash',
         myRights: { ...folder('Trash').myRights, mayDelete: true }
       })
-    ).toBe(DefaultFolderIcon)
+    ).toBe(FolderOutlined)
     expect(getMailboxIcon(makeMailbox({ id: 'f', name: 'Trash' }))).toBe(
-      DefaultFolderIcon
+      FolderOutlined
     )
   })
 })
@@ -51,6 +47,23 @@ describe('getRoleNameKey', () => {
 
   it('translates the Inbox of a team mailbox, which has no role, by its name', () => {
     expect(getRoleNameKey(folder('INBOX'))).toBe('mailbox.roles.inbox')
+  })
+
+  it('translates the other system folders of a team mailbox, like their icon', () => {
+    expect(getRoleNameKey(folder('Drafts'))).toBe('mailbox.roles.drafts')
+    expect(getRoleNameKey(folder('Sent'))).toBe('mailbox.roles.sent')
+    expect(getRoleNameKey(folder('Trash'))).toBe('mailbox.roles.trash')
+    expect(getRoleNameKey(folder('Templates'))).toBe('mailbox.roles.templates')
+    expect(getRoleNameKey(folder('Outbox'))).toBe('mailbox.roles.outbox')
+  })
+
+  it('keeps the name of a team folder that can be deleted', () => {
+    expect(
+      getRoleNameKey({
+        ...folder('Trash'),
+        myRights: { ...folder('Trash').myRights, mayDelete: true }
+      })
+    ).toBe(null)
   })
 
   it('translates the system folders of the user by their role', () => {

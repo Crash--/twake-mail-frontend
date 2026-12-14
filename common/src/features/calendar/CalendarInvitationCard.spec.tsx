@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { CalendarEvent } from 'jmap-client-ts/linagora'
+import type { CalendarEvent } from '@linagora/jmap-client-ts/linagora'
 import { Route } from 'react-router'
 
 import { EmailView } from '@common/features/email/EmailView'
@@ -115,6 +115,34 @@ function renderView(server: FakeJmapServer): void {
 
 describe('CalendarInvitationCard', () => {
   listEmailsOneByOne()
+
+  it('nests the headings of the event under the heading of its message', async () => {
+    renderView(makeServer(INVITATION))
+
+    await screen.findByRole('region', { name: 'Event: Weekly sync' })
+    await screen.findByText('Agenda: roadmap', { exact: false })
+
+    const levels = screen
+      .getAllByRole('heading')
+      .map(heading => Number(heading.tagName.slice(1)))
+    expect(levels[0]).toBe(1)
+    expect(levels.filter(level => level === 1)).toHaveLength(1)
+    const messages = screen.getAllByRole('heading', { level: 2 })
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toHaveTextContent('Olivia')
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Weekly sync' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'Description' })
+    ).toBeVisible()
+    // No level is skipped
+    expect(
+      levels.every(
+        (level, index) => index === 0 || level - (levels[index - 1] ?? 0) < 2
+      )
+    ).toBe(true)
+  })
 
   it('shows the event of the .ics attachment', async () => {
     const server = makeServer({
@@ -262,6 +290,126 @@ describe('CalendarInvitationCard', () => {
     jest.restoreAllMocks()
   })
 
+  it('tells an answer given elsewhere and reads the answer again', async () => {
+    const server = makeServer(INVITATION)
+    server.handlers.set('CalendarEvent/accept', args => {
+      // Answered from another client after the card loaded
+      server.handlers.set('CalendarEventAttendance/get', attendanceArgs => ({
+        accountId: attendanceArgs.accountId,
+        list: [
+          { blobId: 'b-ics', eventAttendanceStatus: 'accepted', isFree: true }
+        ]
+      }))
+      return {
+        accountId: args.accountId,
+        notAccepted: { 'b-ics': { type: 'invalidPatch', description: null } }
+      }
+    })
+    renderView(server)
+
+    const yes = await screen.findByRole('button', { name: 'Yes' })
+    expect(yes).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(yes)
+
+    expect(await screen.findByTestId('toast')).toHaveTextContent(
+      'You have already given this answer to the invitation'
+    )
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Yes' })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+    })
+  })
+
+  it('reads the answer again after a failure', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const server = makeServer(INVITATION)
+    server.handlers.set('CalendarEvent/maybe', args => {
+      server.handlers.set('CalendarEventAttendance/get', attendanceArgs => ({
+        accountId: attendanceArgs.accountId,
+        list: [
+          { blobId: 'b-ics', eventAttendanceStatus: 'rejected', isFree: true }
+        ]
+      }))
+      return {
+        accountId: args.accountId,
+        notMaybe: { 'b-ics': { type: 'serverFail', description: 'No CalDAV' } }
+      }
+    })
+    renderView(server)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Maybe' }))
+
+    expect(await screen.findByTestId('toast')).toHaveTextContent(
+      'Event reply was sent unsuccessfully!'
+    )
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'No' })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+    })
+    jest.restoreAllMocks()
+  })
+
+  it('tells the event was canceled and drops the answers', async () => {
+    const server = makeServer(INVITATION)
+    server.handlers.set('CalendarEvent/maybe', args => {
+      // tmail-backend reports the refused answer as given
+      server.handlers.set('CalendarEventAttendance/get', attendanceArgs => ({
+        accountId: attendanceArgs.accountId,
+        list: [
+          {
+            blobId: 'b-ics',
+            eventAttendanceStatus: 'tentativelyAccepted',
+            isFree: true
+          }
+        ]
+      }))
+      return {
+        accountId: args.accountId,
+        notMaybe: {
+          'b-ics': {
+            type: 'eventCancelled',
+            description: 'The event you reply to has been cancelled'
+          }
+        }
+      }
+    })
+    renderView(server)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Maybe' }))
+
+    expect(await screen.findByTestId('toast')).toHaveTextContent(
+      'This event was canceled'
+    )
+    expect(screen.getByTestId('calendar-event-canceled')).toHaveTextContent(
+      'This event was canceled'
+    )
+    expect(screen.queryByRole('group', { name: 'Attending?' })).toBe(null)
+    expect(screen.queryByRole('button', { name: 'Maybe' })).toBe(null)
+    expect(server.callsOf('CalendarEventAttendance/get')).toHaveLength(1)
+  })
+
+  it('moves the focus to the warning when the answer it held goes away', async () => {
+    const server = makeServer(INVITATION)
+    server.handlers.set('CalendarEvent/accept', args => ({
+      accountId: args.accountId,
+      notAccepted: { 'b-ics': { type: 'eventCancelled' } }
+    }))
+    renderView(server)
+
+    const yes = await screen.findByRole('button', { name: 'Yes' })
+    yes.focus()
+    await userEvent.keyboard('{Enter}')
+
+    const warning = await screen.findByTestId('calendar-event-canceled')
+    await waitFor(() => {
+      expect(warning).toHaveFocus()
+    })
+  })
+
   it('offers only Yes on a counter proposal, which accepts it', async () => {
     const server = makeServer({ ...INVITATION, method: 'COUNTER' })
     server.handlers.set('CalendarEventCounter/accept', args => ({
@@ -321,6 +469,112 @@ describe('CalendarInvitationCard', () => {
       await screen.findByTestId('calendar-event-not-invited')
     ).toHaveTextContent('You are not invited to this event.')
     expect(screen.queryByRole('group', { name: 'Attending?' })).toBe(null)
+  })
+
+  it.each([
+    ['plain text', 'Join online meeting<https://join.skype.com/x>'],
+    ['HTML', '<p>Join online meeting<https://join.skype.com/x></p>']
+  ])(
+    'shows the meeting link Outlook writes in angle brackets, in %s (tf#3347)',
+    async (_, description) => {
+      renderView(makeServer({ ...INVITATION, description }))
+
+      const text = await screen.findByTestId('calendar-event-description')
+      expect(text).toHaveTextContent(
+        'Join online meeting<https://join.skype.com/x>'
+      )
+      expect(
+        within(text).getByRole('link', { name: 'https://join.skype.com/x' })
+      ).toHaveAttribute('href', 'https://join.skype.com/x')
+    }
+  )
+
+  it('leaves out the video conference block of the old marker (tf#4819)', async () => {
+    const marker =
+      '-::~:~::~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~:~::~:~::-'
+    renderView(
+      makeServer({
+        ...INVITATION,
+        description: `Agenda: roadmap\n\n${marker}\nVisio: https://meet.example.com/x\n\nPlease do not edit this section.\n${marker}`
+      })
+    )
+
+    const text = await screen.findByTestId('calendar-event-description')
+    expect(text).toHaveTextContent(/^Description\s*Agenda: roadmap$/)
+  })
+
+  it('tells an update of one occurrence of a recurring event', async () => {
+    const server = makeServer({
+      ...INVITATION,
+      title: 'Weekly sync (moved once)',
+      method: 'REQUEST',
+      sequence: 1,
+      utcStart: '2026-11-03T10:00:00Z',
+      utcEnd: '2026-11-03T11:00:00Z',
+      timeZone: 'Europe/Paris',
+      recurrenceRules: []
+    })
+    server.blobs.set(
+      'b-ics',
+      [
+        'BEGIN:VCALENDAR',
+        'METHOD:REQUEST',
+        'BEGIN:VEVENT',
+        'UID:weekly-sync',
+        'RECURRENCE-ID;TZID=Europe/Paris:20261103T090000',
+        'DTSTART;TZID=Europe/Paris:20261103T110000',
+        'END:VEVENT',
+        'END:VCALENDAR'
+      ].join('\r\n')
+    )
+    renderView(server)
+
+    const occurrence = await screen.findByTestId('calendar-event-occurrence')
+    // 09:00 in Paris, in the UTC of the tests
+    expect(occurrence).toHaveTextContent(
+      'This occurrence only (originally Tuesday, November 3, 2026 at 8:00 AM)'
+    )
+    expect(screen.queryByTestId('calendar-event-recurrence')).toBe(null)
+  })
+
+  it('says nothing of an occurrence for a one-off event', async () => {
+    const server = makeServer({ ...INVITATION, recurrenceRules: [] })
+    server.blobs.set(
+      'b-ics',
+      'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:weekly-sync\r\nEND:VEVENT\r\nEND:VCALENDAR'
+    )
+    renderView(server)
+
+    expect(await screen.findByTestId('calendar-event-card')).toBeVisible()
+    expect(screen.queryByTestId('calendar-event-occurrence')).toBe(null)
+  })
+
+  it('takes a recurring event for the whole series', async () => {
+    const server = makeServer(INVITATION)
+    server.blobs.set(
+      'b-ics',
+      'BEGIN:VEVENT\r\nRECURRENCE-ID:20261012T080000Z\r\nEND:VEVENT'
+    )
+    renderView(server)
+
+    expect(await screen.findByTestId('calendar-event-recurrence')).toBeVisible()
+    expect(screen.queryByTestId('calendar-event-occurrence')).toBe(null)
+  })
+
+  it('reads the recurrence id the server gives', async () => {
+    renderView(
+      makeServer({
+        ...INVITATION,
+        recurrenceRules: [],
+        recurrenceId: '20261012T080000Z'
+      })
+    )
+
+    expect(
+      await screen.findByTestId('calendar-event-occurrence')
+    ).toHaveTextContent(
+      'This occurrence only (originally Monday, October 12, 2026 at 8:00 AM)'
+    )
   })
 
   it('reads no event without the capability', async () => {

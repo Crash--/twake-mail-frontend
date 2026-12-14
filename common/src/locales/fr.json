@@ -7,6 +7,7 @@
     "retry": "Réessayer",
     "loading": "Chargement... Veuillez patienter !",
     "errorOccurred": "Erreur ! Une erreur s'est produite. Veuillez réessayer plus tard.",
+    "errorTitle": "Erreur",
     "unknownError": "Une erreur s'est produite, veuillez réessayer",
     "reconnect": "Se reconnecter",
     "back": "Retour",
@@ -43,6 +44,7 @@
     "newMessage": "Rédiger",
     "folders": "Dossiers",
     "teamMailboxes": "Team-mailboxes",
+    "otherUsers": "Autres utilisateurs",
     "version": "version %{version}",
     "personalFolders": "Dossiers personnels"
   },
@@ -72,7 +74,7 @@
     "emptyFilter": "Aucun message ne correspond à votre filtre actuel."
   },
   "email": {
-    "star": "Marquer comme favori",
+    "star": "Ajouter aux favoris",
     "unstar": "Retirer des favoris",
     "unread": "Non lu",
     "attachment": "Pièce jointe",
@@ -85,6 +87,8 @@
     "content": "Contenu du message",
     "showTrimmedContent": "Afficher le contenu masqué",
     "notFound": "Ce message n'existe plus",
+    "bodyLoadFailed": "Le contenu de ce message n'a pas pu être chargé.",
+    "bodyTruncated": "Ce message est trop long pour être affiché en entier.",
     "markAsRead": "Marquer comme lu",
     "markAsUnread": "Marquer comme non lu",
     "starred": "Favoris",
@@ -108,7 +112,10 @@
       "codes": {
         "suspiciousSender": "Cet e-mail provient d'un expéditeur externe qui imite des utilisateurs connus, vérifiez bien l'adresse e-mail.",
         "virus": "Les pièces jointes de cet e-mail contiennent un virus !",
-        "virusRemoved": "Cet e-mail contenait un virus dans une pièce jointe, que nous avons supprimée pour votre sécurité."
+        "virusRemoved": "Cet e-mail contenait un virus dans une pièce jointe, que nous avons supprimée pour votre sécurité.",
+        "calendarSenderMismatch": "Cette invitation prétend être organisée par %{organizer} mais a été envoyée par %{sender}. Acceptez-la seulement si vous faites confiance à l'expéditeur.",
+        "calendarSenderMismatchNoOrganizer": "Cette invitation a été envoyée par %{sender}, qui n'en est pas l'organisateur. Acceptez-la seulement si vous faites confiance à l'expéditeur.",
+        "calendarSenderMismatchUnknown": "Cette invitation n'a pas été envoyée par son organisateur. Acceptez-la seulement si vous faites confiance à l'expéditeur."
       },
       "notSpam": "Pas un indésirable",
       "dangerousMessage": "Message dangereux"
@@ -126,11 +133,8 @@
     "address": {
       "createRule": "Créer une règle à partir de ce message",
       "compose": "Rédiger un message",
-      "invite": "Inviter à un évènement",
-      "chat": "Discuter",
       "copy": "Copier l'adresse e-mail",
-      "copied": "Adresse e-mail copiée",
-      "close": "Fermer"
+      "copied": "Adresse e-mail copiée"
     },
     "actionRequired": "Action requise",
     "removeActionRequired": "Retirer l’étiquette Action requise",
@@ -149,11 +153,28 @@
       "passwordProtected": "Ce PDF est protégé par un mot de passe",
       "password": "Mot de passe",
       "wrongPassword": "Mot de passe incorrect, réessayez.",
-      "openPdf": "Ouvrir"
+      "openPdf": "Ouvrir",
+      "print": "Imprimer",
+      "printTooLong": "Ce PDF a plus de %{count} pages : téléchargez-le pour l'imprimer."
     },
     "attachmentsMore": "Afficher les %{count} autres pièces jointes",
     "attachmentsHide": "Cacher les %{count} pièces jointes",
     "attachmentsTitle": "%{smart_count} pièce jointe (%{size}) |||| %{smart_count} pièces jointes (%{size})",
+    "drive": {
+      "saveToDrive": "Enregistrer dans mon Drive",
+      "saving": "Enregistrement dans le Drive…",
+      "seeInDrive": "Voir dans le Drive",
+      "fileSaved": "Fichier enregistré dans votre Drive",
+      "saveAll": "Tout enregistrer dans le Drive",
+      "savedOne": "« %{name} » enregistré dans votre Drive",
+      "saved": "%{smart_count} fichier enregistré dans votre Drive |||| %{smart_count} fichiers enregistrés dans votre Drive",
+      "organize": "Organiser",
+      "saveTo": "Enregistrer dans",
+      "movedTo": "Déplacé vers %{path}",
+      "saveFailed": "Impossible de confirmer l’enregistrement du fichier. Vérifiez votre Drive avant de réessayer. |||| Impossible de confirmer l’enregistrement de %{smart_count} fichiers. Vérifiez votre Drive avant de réessayer.",
+      "frameTitle": "Enregistrement dans Twake Drive",
+      "moveFrameTitle": "Sélecteur de dossier de Twake Drive"
+    },
     "replyTo": "Répondre à",
     "backTo": "Retour à %{name}",
     "previousEmail": "Message précédent",
@@ -162,7 +183,12 @@
     "hideRecipients": "Masquer les adresses",
     "replied": "Message répondu",
     "forwardedState": "Message transféré",
-    "repliedAndForwarded": "Message répondu et transféré"
+    "repliedAndForwarded": "Message répondu et transféré",
+    "smime": {
+      "good": "L'authenticité de ce message a été vérifiée via la signature SMIME.",
+      "bad": "La vérification de la signature SMIME de ce message a échoué."
+    },
+    "sentBy": "Envoyé par"
   },
   "login": {
     "title": "Se connecter",
@@ -172,6 +198,9 @@
     "requiredPassword": "Mot de passe requis",
     "badCredentials": "Identifiants invalides",
     "connectionError": "Erreur de connexion",
+    "startErrorTitle": "Erreur",
+    "ssoUnreachableTitle": "Impossible de joindre le service de connexion",
+    "ssoUnreachableDescription": "Vérifiez votre connexion, puis réessayez.",
     "email": "E-mail",
     "password": "Mot de passe",
     "pitch": {
@@ -206,11 +235,13 @@
     "messageActions": "Actions sur le message de %{name}, %{date}",
     "newMessage": "Nouveau message de %{name}",
     "empty": "Cette conversation n'existe plus",
-    "archive": "Archiver la conversation",
-    "moveToTrash": "Mettre la conversation à la corbeille",
-    "markAsSpam": "Marquer la conversation comme indésirable",
+    "archive": "Archiver",
+    "moveToTrash": "Mettre à la corbeille",
+    "markAsSpam": "Marquer comme indésirable",
+    "deletePermanently": "Supprimer définitivement la conversation",
+    "notSpam": "Retirer la conversation des indésirables",
     "selection": {
-      "count": "%{count} sélectionnés",
+      "count": "%{smart_count} sélectionné |||| %{smart_count} sélectionnés",
       "selectAll": "Tout sélectionner",
       "selectPage": "Sélectionnez tous les messages de cette page",
       "select": "Sélectionner %{subject}",
@@ -221,9 +252,10 @@
     },
     "toolbar": {
       "label": "Actions de la liste",
-      "filter": "Filtrer les messages",
+      "filter": "Filtrer",
       "clearFilter": "Effacer le filtre",
-      "selectPage": "Sélectionner tous les messages de cette page",
+      "selectPage": "Tout sélectionner",
+      "selectPageTooltip": "Sélectionner tous les messages de cette page",
       "filterOn": "Vous avez filtré les messages par « %{name} »",
       "filterOff": "Vous avez désactivé les messages filtrés",
       "filters": {
@@ -242,8 +274,11 @@
       "deleteTo": "Supprimer le brouillon pour %{recipients}"
     },
     "row": {
-      "openInNewTab": "Ouvrir dans un nouvel onglet"
-    }
+      "openInNewTab": "Ouvrir dans un nouvel onglet",
+      "noRecipient": "Aucun destinataire",
+      "noSender": "Aucun expéditeur"
+    },
+    "unavailable": "Ce message n'est pas disponible"
   },
   "push": {
     "newMessages": "Vous avez de nouveaux messages"
@@ -272,7 +307,7 @@
       "blockquote": "Citation",
       "clearFormatting": "Effacer la mise en forme",
       "name": "Corps du message",
-      "keyboardHelp": "Tab indente un élément de liste ou quitte l'éditeur. Alt+F10 va à la barre de mise en forme. Ctrl+K insère un lien. Sur une image sélectionnée avec les flèches, Entrée affiche ses options de taille.",
+      "keyboardHelp": "Tab insère une tabulation, ou indente un élément de liste. Maj+Tab quitte l'éditeur. Ctrl+Maj+M fait passer Tab au champ suivant, ou de nouveau écrire une tabulation. Alt+F10 va à la barre de mise en forme. Ctrl+K insère un lien. Sur une image sélectionnée avec les flèches, Entrée affiche ses options de taille.",
       "colors": {
         "black": "Noir",
         "darkGrey": "Gris foncé",
@@ -334,10 +369,12 @@
       "apply": "Appliquer",
       "cancel": "Annuler",
       "remove": "Supprimer le lien",
-      "title": "Insérer un lien"
+      "title": "Insérer un lien",
+      "invalidUrl": "Ce lien n'est pas pris en charge. Utilisez une adresse web (https://…), mailto: ou tel:."
     },
     "quote": {
-      "replyHeader": "Le %{sentDate}, de %{emailAddress}",
+      "replyHeader": "Le %{sentDate}, %{emailAddress} a écrit :",
+      "dateTime": "%{date} à %{time}",
       "forwarded": "Message transféré",
       "subject": "Sujet",
       "from": "De",
@@ -345,13 +382,11 @@
       "cc": "Copie à",
       "bcc": "Copie cachée à",
       "replyTo": "Répondre à",
-      "frameTitle": "Message cité",
-      "edit": "Modifier le message cité",
       "date": "Date"
     },
     "send": "Envoyer",
     "saveAsDraft": "Enregistrer comme brouillon",
-    "signature": "Signature",
+    "print": "Imprimer",
     "fields": {
       "to": "À",
       "cc": "Copie à",
@@ -360,7 +395,8 @@
       "from": "De",
       "subject": "Sujet",
       "hide": "Masquer %{field}",
-      "more": "Autres champs de destinataires"
+      "more": "Autres champs de destinataires",
+      "sentBy": "Envoyé par"
     },
     "window": {
       "minimize": "Minimiser",
@@ -398,14 +434,19 @@
       "removed": "%{address} retiré",
       "added": "%{address} ajouté",
       "addedMany": "%{smart_count} destinataire ajouté |||| %{smart_count} destinataires ajoutés",
+      "count": "%{smart_count} destinataire |||| %{smart_count} destinataires",
+      "showAll": "+%{smart_count}, afficher l'autre destinataire |||| +%{smart_count}, afficher les %{smart_count} autres destinataires",
       "suggestionCount": "%{smart_count} suggestion |||| %{smart_count} suggestions",
       "summary": "Afficher tous les destinataires :",
       "others": "+%{smart_count}",
-      "alreadyAdded": "déjà ajouté",
       "editEmail": "Modifier l’adresse",
       "createRule": "Créer une règle",
       "moveHelp": "Alt+Haut ou Alt+Bas la déplace dans le champ du dessus ou du dessous.",
-      "moved": "%{address} déplacé dans %{field}"
+      "moved": "%{address} déplacé dans %{field}",
+      "invalidLines": "%{file} : la ligne %{lines} n'est pas une adresse valide. |||| %{file} : les lignes %{lines} ne sont pas des adresses valides.",
+      "notAddressFile": "%{file} n'est pas un fichier texte d'adresses.",
+      "fileUnreadable": "Le fichier déposé ne peut pas être lu.",
+      "chipHelpLocked": "Entrée ouvre la fiche de l’adresse, Suppr la retire."
     },
     "limit": "Vous pouvez écrire %{smart_count} messages à la fois. Fermez-en un pour en commencer un autre.",
     "sent": "Le message a bien été envoyé",
@@ -419,7 +460,13 @@
       "emptySubjectTitle": "Sujet vide",
       "emptySubject": "Voulez-vous vraiment envoyer des messages sans sujet ?",
       "sendAnyway": "Envoyer quand même",
-      "uploading": "Votre message n'a pas pu être envoyé car une pièce jointe est en cours de téléversement"
+      "uploading": "Votre message n'a pas pu être envoyé car une pièce jointe est en cours de téléversement",
+      "failedUploadsTitle": "Pièce jointe non envoyée |||| Pièces jointes non envoyées",
+      "failedUploads": "%{names} n'a pas pu être joint. Envoyer le message sans ce fichier, ou réessayer ? |||| %{names} n'ont pas pu être joints. Envoyer le message sans ces fichiers, ou réessayer ?",
+      "sendWithout": "Envoyer sans",
+      "retryUploads": "Réessayer",
+      "largeMessageTitle": "Message volumineux",
+      "largeMessage": "Votre message dépasse la taille généralement acceptée pour un email. Si vous confirmez l'envoi il y a un risque que le mail soit rejeté par le système de votre interlocuteur."
     },
     "gotIt": "Compris",
     "sendErrors": {
@@ -428,6 +475,7 @@
       "invalidRecipients": "Échec de l'envoi de votre message, car ces destinataires sont invalides : %{invalidRecipients}",
       "generic": "L'envoi du message a échoué.\nUne erreur s'est produite lors de l'envoi du message.",
       "forbiddenFrom": "Échec de l'envoi de votre message, car vous ne pouvez pas envoyer depuis cette adresse.",
+      "forbiddenToSend": "Votre message ne peut pas encore être envoyé : votre domaine est en cours d'activation. L'envoi sera possible une fois sa configuration DNS de messagerie validée. Votre message est conservé dans les brouillons.",
       "offline": "Vous êtes hors ligne. Veuillez vérifier votre connexion."
     },
     "attachments": {
@@ -459,7 +507,15 @@
       "importantDisabled": "Marquer comme important est désactivé",
       "readReceipt": "Demander un accusé de lecture",
       "readReceiptEnabled": "L'accusé de lecture a été activé",
-      "readReceiptDisabled": "L'accusé de lecture a été désactivé"
+      "readReceiptDisabled": "L'accusé de lecture a été désactivé",
+      "restrictedDistributionEnabled": "La diffusion restreinte est activée",
+      "restrictedDistributionDisabled": "La diffusion restreinte est désactivée",
+      "sendAnonymously": "Envoyer anonymement",
+      "anonymousEnabled": "L'envoi anonyme est activé",
+      "anonymousDisabled": "L'envoi anonyme est désactivé",
+      "sendOnBehalf": "Envoyer de sa part",
+      "sendOnBehalfEnabled": "Votre adresse apparaîtra comme expéditeur",
+      "sendOnBehalfDisabled": "Le message partira au nom du propriétaire de la boîte"
     },
     "attachmentReminder": {
       "title": "Vous avez oublié la pièce jointe ?",
@@ -508,6 +564,13 @@
       "tooLarge": "%{name} est trop volumineux pour être joint",
       "linked": "Lien vers %{name} inséré |||| Liens vers %{smart_count} fichiers insérés"
     },
+    "driveUpload": {
+      "title": "Ajout du fichier en pièce jointe",
+      "description": "Votre fichier dépasse %{maxSize}. Il sera téléversé dans Twake Drive et joint sous forme de lien.",
+      "cancelFile": "Annuler %{name}",
+      "failed": "Certains fichiers n'ont pas pu être téléversés dans Drive.",
+      "frameTitle": "Téléversement vers Twake Drive"
+    },
     "scribe": {
       "assistant": "Assistant IA",
       "correct": "Corriger",
@@ -526,6 +589,10 @@
       "english": "Anglais",
       "russian": "Russe",
       "vietnamese": "Vietnamien",
+      "mongolian": "Mongol",
+      "german": "Allemand",
+      "spanish": "Espagnol",
+      "italian": "Italien",
       "helpMeWrite": "Aidez-moi à écrire",
       "failed": "Échec de la génération de la réponse IA",
       "generating": "Génération de la réponse",
@@ -558,14 +625,19 @@
     "sendingDialog": {
       "status": "Statut",
       "progress": "Progression",
-      "creating": "Création du message"
+      "creating": "Création du message",
+      "slow": "Le serveur met plus de temps que d'habitude à répondre. Vous pouvez fermer cette fenêtre : le message n'est pas renvoyé, et vous serez prévenu à la fin de l'envoi.",
+      "stillSending": "Le message est toujours en cours d'envoi. Attendez la réponse du serveur."
     },
     "images": {
       "inserting": "Insertion de l’image"
-    }
+    },
+    "hideSignature": "Cacher la signature",
+    "showSignature": "Afficher la signature"
   },
   "layout": {
-    "navigation": "Navigation"
+    "navigation": "Navigation",
+    "resizeList": "Redimensionner la liste des e-mails"
   },
   "search": {
     "placeholder": "Rechercher des messages",
@@ -595,8 +667,6 @@
       "notWords": "Ne contient pas",
       "date": "Date",
       "sort": "Trier par",
-      "startDate": "Date de début",
-      "endDate": "Date de fin",
       "folder": "Dossier"
     },
     "scope": {
@@ -612,9 +682,6 @@
     },
     "clearFilter": "Effacer les filtres",
     "advanced": "Recherche avancée",
-    "errors": {
-      "endBeforeStart": "La date de fin doit être supérieure à la date de début"
-    },
     "sort": {
       "mostRecent": "Le plus récent",
       "oldest": "Le plus ancien",
@@ -643,11 +710,11 @@
     "wordsHint": "Séparez les mots par des virgules",
     "loading": "Chargement des suggestions",
     "suggestionCount": "%{smart_count} suggestion |||| %{smart_count} suggestions",
-    "searchWithFilters": "Rechercher avec ces filtres",
     "quickFiltersOnly": "Aucune suggestion. Les filtres rapides suivent le champ de recherche.",
     "labels": {
       "all": "Tous les libellés",
-      "label": "Libellé"
+      "label": "Libellé",
+      "unknown": "Libellé inconnu"
     },
     "addresses": {
       "chipHelp": "Entrée ou F2 la modifie, Suppr la retire.",
@@ -713,6 +780,7 @@
       "label": "Actions de réponse"
     },
     "noRights": "Vous n’avez pas le droit de faire cela dans ce dossier.",
+    "notInTeamMailbox": "Cette action n’est pas disponible dans une boîte mail d’équipe.",
     "noRightsDestination": "Vous ne pouvez pas ajouter de messages dans ce dossier."
   },
   "shortcuts": {
@@ -721,6 +789,7 @@
       "compose": "Ouvrir un nouveau mail",
       "archive": "Archiver le message",
       "delete": "Supprimer le message",
+      "markAsRead": "Marquer comme lu",
       "markAsUnread": "Marquer comme non lu",
       "search": "Rechercher",
       "next": "Message suivant",
@@ -732,6 +801,7 @@
     },
     "enable": "Activer les raccourcis clavier",
     "description": "Les raccourcis d'une seule touche fonctionnent hors des champs de saisie. Désactivez-les s'ils gênent votre aide technique.",
+    "or": "ou",
     "key": "Touche",
     "action": "Action",
     "composerTitle": "Dans un message en cours de rédaction",
@@ -746,7 +816,7 @@
     "categories": {
       "navigation": "Navigation & Fermeture",
       "reading": "Lecture & Réponse",
-      "management": "Gestion des messages & Sélection",
+      "management": "Messages & Sélection",
       "label": "Catégories de raccourcis",
       "navigationShort": "Navigation",
       "readingShort": "Lecture",
@@ -756,6 +826,7 @@
   "settings": {
     "title": "Paramètres",
     "manageAccount": "Gérer le compte",
+    "more": "Plus",
     "sections": {
       "profiles": {
         "title": "Profils",
@@ -792,25 +863,27 @@
       "storage": {
         "title": "Stockage",
         "description": "Gérer votre espace disponible."
+      },
+      "delegation": {
+        "title": "Délégation",
+        "description": "Donnez accès à votre boîte mail, et ouvrez celles partagées avec vous."
       }
     },
     "preferences": {
-      "thread": "Fil de discussion",
       "threadDescription": "Afficher plusieurs e-mail associée comme une conversation",
-      "readReceipts": "Accusés de lecture",
       "readReceiptsDescription": "Les accusés de lecture sont des notifications qui peuvent être envoyées à l'expéditeur pour confirmer que le destinataire a bien ouvert le message.",
       "readReceiptsToggle": "Toujours exiger des accusés de lecture pour les messages sortants",
-      "senderPriority": "Étiquette Important définie par l'expéditeur",
       "senderPriorityDescription": "Active l'affichage des messages marqués comme important dans votre boîte de réception. Cette fonctionnalité est contrôlée par l'envoyeur et peut entraîner des abus.",
       "senderPriorityToggle": "Afficher l'étiquette Important définie par l'expéditeur",
+      "remoteImagesDescription": "Demande avant d'afficher les images et autres contenus que les e-mails chargent depuis Internet. Une fois chargés, ils indiquent à l'expéditeur quand et où vous lisez l'e-mail.",
+      "remoteImagesToggle": "Bloquer les images distantes et les contenus tiers",
       "threadToggle": "Activer les fils de discussion",
-      "spamReports": "Signaler un spam",
+      "splitViewDescription": "Sur ordinateur, garder la liste des e-mails visible pendant la lecture d'un message.",
+      "splitViewToggle": "Volet de lecture",
       "spamReportsDescription": "Vous rappelle que vous devez modérer régulièrement vos courriers indésirables",
       "spamReportsToggle": "Activer le signalement des spams",
-      "labels": "Visibilité du libellé",
       "labelsDescription": "Afficher les libellés assignés aux e-mails directement dans votre liste de messages pour une catégorisation plus facile.",
       "labelsToggle": "Afficher les libellés",
-      "driveAttachment": "Pièce jointe Drive",
       "driveAttachmentDescription": "Afficher ou masquer le bouton de pièce jointe Twake Drive dans l'éditeur de message",
       "driveAttachmentToggle": "Activer le bouton de pièce jointe Drive",
       "accessibility": "Accessibilité",
@@ -821,20 +894,25 @@
       "themeLight": "Clair",
       "themeDark": "Sombre",
       "themeAuto": "Automatique",
-      "errorReporting": "Rapports d'erreurs",
       "errorReportingDescription": "Envoyer des rapports de plantage et d'erreur pour que l'équipe d'assistance puisse diagnostiquer les problèmes que vous rencontrez. Vos e-mails, leur contenu et leurs destinataires ne sont jamais inclus.",
       "errorReportingToggle": "Envoyer des rapports d'erreurs",
-      "aiLabelCategorization": "Libellés de catégorisation",
-      "aiLabelCategorizationDescription": "Appliquer mes libellés sur les e-mails entrants en utilisant leur description",
+      "aiLabelCategorizationDescription": "Chaque e-mail entrant, avec son contenu, est envoyé au service d'IA de votre organisation pour lui appliquer vos libellés selon leur description. Désactivez pour arrêter.",
       "aiLabelCategorizationToggle": "Activer la catégorisation par libellés",
-      "aiScribe": "AI Scribe",
-      "aiScribeDescription": "Utiliser l'IA pour vous aider à rédiger et améliorer vos e-mails",
+      "aiScribeDescription": "Utiliser l'IA pour vous aider à rédiger et améliorer vos e-mails. Quand vous l'utilisez, le texte sur lequel vous la faites travailler est envoyé au service d'IA de votre organisation.",
+      "aiPrivacyNotice": "Comment vos données sont traitées",
       "aiScribeToggle": "Activer AI Scribe",
-      "newMailNotifications": "Notifications des nouveaux mails",
+      "groups": {
+        "privacy": "Confidentialité",
+        "inbox": "Boîte de réception",
+        "smartFeatures": "Fonctions intelligentes",
+        "writing": "Rédaction",
+        "teamMailboxes": "Boîtes d'équipe"
+      },
+      "anonymousTeamToggle": "Toujours envoyer anonymement au nom d'une boîte d'équipe",
+      "anonymousTeamDescription": "Les messages envoyés depuis une boîte d'équipe n'incluent pas l'en-tête Sender : les destinataires voient l'adresse de l'équipe, pas la vôtre. Vous pouvez toujours changer ce choix message par message dans le composer.",
       "newMailNotificationsDescription": "Affiche une notification quand un mail arrive dans la boîte de réception pendant que Twake Mail est en arrière-plan.",
       "newMailNotificationsToggle": "Afficher les notifications",
       "newMailNotificationsBlocked": "Les notifications sont bloquées : autorisez-les pour Twake Mail dans les réglages du navigateur",
-      "newMailSound": "Son des nouveaux mails",
       "newMailSoundDescription": "Joue un son quand un mail arrive dans la boîte de réception.",
       "newMailSoundToggle": "Jouer un son"
     },
@@ -844,7 +922,11 @@
         "en": "Anglais",
         "fr": "Français",
         "ru": "Russe",
-        "vi": "Vietnamien"
+        "vi": "Vietnamien",
+        "it": "Italien",
+        "de": "Allemand",
+        "mn": "Mongol",
+        "es": "Espagnol"
       },
       "label": "Langue"
     },
@@ -896,7 +978,10 @@
       "label": "Actions sur le dossier",
       "openInNewTab": "Ouvrir dans un nouvel onglet",
       "createFilter": "Créer un filtre",
-      "moveContent": "Déplacer le contenu du dossier"
+      "moveContent": "Déplacer le contenu du dossier",
+      "allowSubaddressing": "Permettre le sous-adressage",
+      "disallowSubaddressing": "Interdire le sous-adressage",
+      "copySubaddress": "Copier la sous-adresse"
     },
     "newFolder": "Nouveau dossier",
     "create": {
@@ -918,7 +1003,7 @@
       "spaces": "Ce champ ne peut pas contenir uniquement des espaces",
       "taken": "Ce nom de dossier est déjà pris",
       "sameName": "Il y a déjà un dossier avec le même nom",
-      "characters": "Le nom du dossier ne peut pas contenir de caractères spéciaux"
+      "characters": "Le nom du dossier ne peut contenir ni . % * ni retour à la ligne, ni commencer par #"
     },
     "delete": {
       "title": "Suppression des dossiers",
@@ -942,12 +1027,14 @@
       "success": "Ce dossier est de nouveau affiché"
     },
     "visibility": {
-      "hide": "Masquer",
-      "show": "Afficher",
       "personal": "Dossiers personnels",
       "team": "Team-mailboxes",
       "hideOf": "Masquer %{name}",
-      "showOf": "Afficher %{name}"
+      "showOf": "Afficher %{name}",
+      "visible": "Visible",
+      "hidden": "Masqué",
+      "alwaysVisible": "Toujours visible",
+      "stateAction": "%{state} : %{action}"
     },
     "search": {
       "label": "Rechercher des dossiers",
@@ -959,9 +1046,19 @@
       "progress": "Déplacement des e-mails : %{moved} sur %{total}"
     },
     "clean": "Vider",
+    "longPressHint": "Appui long pour les actions",
     "progress": {
       "markAsRead": "Marquage de tous les messages de « %{folderName} » comme lus",
       "empty": "Vidage de « %{folderName} »"
+    },
+    "subaddressing": {
+      "confirm": "Vous êtes sur le point de permettre à toute personne d'envoyer des e-mails directement dans votre dossier \"%{nameMailbox}\" en utilisant :",
+      "allow": "Permettre",
+      "allowed": "Vous avez bien activé le sous-adressage pour ce dossier",
+      "disallowed": "Vous avez bien désactivé le sous-adressage pour ce dossier",
+      "failed": "Erreur lors du traitement de la requête",
+      "copied": "Adresse de sous-adressage copiée dans le presse-papier",
+      "addressFailed": "Erreur lors de la récupération de la sous-adresse"
     }
   },
   "identities": {
@@ -970,6 +1067,7 @@
     "form": {
       "name": "Nom",
       "namePlaceholder": "Entrez le nom",
+      "nameHelp": "Les destinataires voient ce nom comme expéditeur de vos e-mails",
       "replyTo": "Répondre à",
       "bcc": "Cci à",
       "addressPlaceholder": "Entrez l'adresse e-mail",
@@ -979,7 +1077,6 @@
       "save": "Sauvegarder",
       "email": "Adresse e-mail",
       "addressesHelp": "Séparez plusieurs adresses par des virgules",
-      "nameRequired": "Nom (requis)",
       "emailLabel": "E-mail"
     },
     "errors": {
@@ -988,7 +1085,7 @@
       "invalidAddress": "Cette adresse e-mail n'est pas valide",
       "imageUpload": "Une erreur est survenue pendant le téléversement de l'image. Réessayez plus tard.",
       "delete": "Échec de la suppression",
-      "imageTooLarge": "Merci de choisir une taille d'image inférieure à %{maxSize}Ko",
+      "imageTooLarge": "Merci de choisir une taille d'image inférieure à %{maxSize}",
       "save": "L'identité n'a pas pu être enregistrée",
       "forbiddenFrom": "Vous ne pouvez pas envoyer depuis cette adresse",
       "load": "Les identités n'ont pas pu être chargées",
@@ -1027,7 +1124,8 @@
     "toasts": {
       "created": "Un nouveau filtre a été créé",
       "updated": "Votre filtre a été créé",
-      "deleted": "La règle a été supprimée."
+      "deleted": "La règle a été supprimée.",
+      "moved": "Règle « %{name} » déplacée en position %{position} sur %{count}"
     },
     "errors": {
       "save": "Échec de la création de la règle de filtrage",
@@ -1038,12 +1136,15 @@
       "noForwardAddress": "Veuillez saisir au moins un destinataire",
       "invalidForwardAddress": "Format d'e-mail incorrect",
       "load": "Les règles n'ont pas pu être chargées",
-      "delete": "La règle n'a pas pu être supprimée"
+      "delete": "La règle n'a pas pu être supprimée",
+      "noHeaderName": "Veuillez saisir un nom d'en-tête",
+      "invalidHeaderName": "Un nom d'en-tête n'a ni espace ni deux-points",
+      "move": "La règle n'a pas pu être déplacée"
     },
     "form": {
       "createTitle": "Créer une nouvelle règle",
       "editTitle": "Modifier la règle",
-      "create": "Créer une règle",
+      "create": "Créer",
       "name": "Nom de la règle",
       "namePlaceholder": "Entrez le nom de la règle",
       "conditions": "Conditions",
@@ -1070,7 +1171,9 @@
       "actionsPreview": "Actions : %{actions}",
       "forwardAddresses": "Destinataires",
       "forwardPlaceholder": "Entrez l'adresse e-mail",
-      "keepACopy": "Conserver une copie"
+      "keepACopy": "Conserver une copie",
+      "headerName": "Nom de l'en-tête",
+      "headerNamePlaceholder": "par ex. List-Id"
     },
     "combiners": {
       "AND": "Toutes",
@@ -1081,7 +1184,8 @@
       "to": "À",
       "cc": "Cc",
       "recipient": "Destinataire",
-      "subject": "Sujet"
+      "subject": "Sujet",
+      "header": "En-tête"
     },
     "comparators": {
       "contains": "Contient",
@@ -1105,7 +1209,12 @@
     "deleteOf": "Supprimer %{name}",
     "listLabel": "Règles",
     "count": "%{smart_count} règle |||| %{smart_count} règles",
-    "nameOfRules": "Nom des règles"
+    "nameOfRules": "Nom des règles",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "moveUpOf": "Monter %{name}",
+    "moveDownOf": "Descendre %{name}",
+    "moreOf": "Actions sur %{name}"
   },
   "forward": {
     "localCopy": "Conserver une copie dans la boîte de réception",
@@ -1125,7 +1234,8 @@
       "delete": "Échec de la suppression du destinataire.",
       "localCopy": "Échec de l'activation de la copie locale lors d'un transfert.",
       "load": "Le transfert n'a pas pu être chargé",
-      "ownAddress": "Vous ne pouvez pas transférer vos e-mails vers votre propre adresse"
+      "ownAddress": "Vous ne pouvez pas transférer vos e-mails vers votre propre adresse",
+      "alreadyAdded": "Cette adresse est déjà dans la liste des destinataires"
     },
     "externalWarning": {
       "title": "Vous redirigez les e-mails vers un autre nom de domaine.",
@@ -1133,17 +1243,22 @@
     },
     "toasts": {
       "added": "L'adresse e-mail a été ajoutée à la liste des destinataires.",
+      "addedMany": "%{smart_count} adresse a été ajoutée à la liste des destinataires. |||| %{smart_count} adresses ont été ajoutées à la liste des destinataires.",
       "deleted": "L'adresse e-mail a été supprimée de la liste des destinataires.",
+      "deletedMany": "%{smart_count} adresse a été supprimée de la liste des destinataires. |||| %{smart_count} adresses ont été supprimées de la liste des destinataires.",
       "localCopyOn": "Copie locale activée.",
       "localCopyOff": "Copie locale désactivée."
     },
     "externalBanner": "Vous redirigez vos e-mails vers un autre domaine. Cela pourrait constituer une menace pour la sécurité ou être considéré comme une extraction illégale de données.",
     "listLabel": "Adresses de transfert",
     "removeOf": "Retirer %{email}",
-    "inputLabel": "Nouveau destinataire",
+    "inputLabel": "Ajouter un destinataire",
+    "pasteHint": "Collez plusieurs adresses",
+    "emptyTitle": "Le transfert est désactivé",
+    "emptyText": "Ajoutez une adresse ci-dessus et chaque nouvel e-mail reçu y sera aussi envoyé.",
     "recipientCount": "%{smart_count} destinataire |||| %{smart_count} destinataires",
     "selectAll": "Tout sélectionner",
-    "selectedCount": "%{count} sélectionnés",
+    "selectedCount": "%{smart_count} sélectionné |||| %{smart_count} sélectionnés",
     "deselectAll": "Désélectionner (%{count})",
     "remove": "Retirer",
     "deleteAll": {
@@ -1154,11 +1269,22 @@
   },
   "vacation": {
     "enable": "Renvoie automatiquement une réponse aux messages reçus.",
+    "responder": "Réponse automatique",
+    "starts": "Début :",
+    "ends": "Fin :",
+    "rightAway": "Tout de suite",
+    "pickTime": "Choisir une date",
+    "untilTurnedOff": "Quand je la désactive",
+    "statusOn": "Activée",
+    "statusOff": "Désactivée",
     "startDate": "Date de début",
     "startTime": "Heure de début",
-    "stops": "Les réponses automatiques s'arrêtent le",
     "endDate": "Date de fin",
     "endTime": "Heure de fin",
+    "selectStartDate": "Choisir la date de début",
+    "selectStartTime": "Choisir l'heure de début",
+    "selectEndDate": "Choisir la date de fin",
+    "selectEndTime": "Choisir l'heure de fin",
     "subject": "Sujet",
     "subjectPlaceholder": "Entrez le sujet",
     "message": "Message",
@@ -1195,6 +1321,7 @@
       "description": "Description (optionnel)",
       "descriptionPlaceholder": "Ajoutez une brève description pour expliquer à quoi sert ce libellé",
       "color": "Choisir une couleur de libellé",
+      "colorCurrent": "Couleur du libellé : %{color}",
       "create": "Créer un libellé"
     },
     "errors": {
@@ -1230,11 +1357,15 @@
       "emptyMessage": "Créez votre premier libellé pour mieux organiser vos messages."
     },
     "more": "Plus",
+    "unnamed": "(Sans nom)",
     "menuOf": "Actions sur %{name}",
     "edit": "Modifier",
     "colorNone": "Sans couleur",
     "colors": {
       "navyBlue": "Bleu marine",
+      "skyBlue": "Bleu ciel",
+      "brightBlue": "Bleu vif",
+      "royalBlue": "Bleu roi",
       "purple": "Violet",
       "lavender": "Lavande",
       "indigo": "Indigo",
@@ -1255,14 +1386,11 @@
       "darkGrey": "Gris foncé",
       "grey": "Gris"
     },
-    "colorCustom": "Couleur personnalisée",
-    "colorCustomNamed": "Couleur personnalisée %{color}",
     "colorHex": "Couleur personnalisée (hexadécimal)",
     "colorHexHint": "Format #RRGGBB, par exemple #1A2B3C",
     "colorHexInvalid": "Saisissez une couleur au format #RRGGBB, par exemple #1A2B3C",
-    "colorPicker": "Ouvrir le sélecteur de couleur",
     "removeFromEmail": "Retirer le libellé %{name}",
-    "moreNames": "%{count} autres libellés : %{names}",
+    "moreNames": "%{smart_count} autre libellé : %{names} |||| %{smart_count} autres libellés : %{names}",
     "listLabel": "Libellés de l'e-mail"
   },
   "quota": {
@@ -1288,7 +1416,7 @@
   },
   "recovery": {
     "title": "Récupérer les messages supprimés",
-    "horizon": "Vous pouvez récupérer les messages supprimés depuis %{period}",
+    "horizon": "Vous pouvez récupérer les messages supprimés pendant %{period} jours. Les e-mails récupérés seront restaurés dans votre dossier de récupération.",
     "deletionDate": "Date de suppression",
     "receptionDate": "Date de réception",
     "ranges": {
@@ -1297,7 +1425,8 @@
       "last30Days": "Les 30 derniers jours",
       "last6Months": "Les 6 derniers mois",
       "last1Year": "L'année dernière",
-      "allTime": "Tout le temps"
+      "allTime": "Tout le temps",
+      "customRange": "Plage temporelle personnalisée"
     },
     "recipients": "Destinataires",
     "sender": "Expéditeur",
@@ -1318,7 +1447,29 @@
       "invalidAddress": "Cette adresse e-mail n'est pas valide",
       "start": "La récupération n'a pas pu démarrer"
     },
-    "days": "%{smart_count} jour |||| %{smart_count} jours"
+    "rangeValue": "Du %{startDate} au %{endDate}"
+  },
+  "dateRange": {
+    "title": "Plage temporelle personnalisée",
+    "selectDate": "Sélectionner une date",
+    "setDate": "Sélectionner une date",
+    "startDate": "Date de début",
+    "endDate": "Date de fin",
+    "dateHint": "jj/mm/aaaa",
+    "previousMonth": "Mois précédent",
+    "nextMonth": "Mois suivant",
+    "ranges": {
+      "last7Days": "Les 7 derniers jours",
+      "last30Days": "Les 30 derniers jours",
+      "last6Months": "Les 6 derniers mois",
+      "last1Year": "L'année dernière"
+    },
+    "errors": {
+      "startMissing": "La date de début ne peut pas être nulle.",
+      "endMissing": "La date de fin ne peut pas être nulle.",
+      "reversed": "L'heure de fin ne peut pas être inférieure à l'heure de début.",
+      "beforeHorizon": "La date de début ne peut pas être antérieure au %{date}."
+    }
   },
   "calendar": {
     "banner": {
@@ -1356,6 +1507,8 @@
       "no": "Vous ne participerez pas à cette réunion"
     },
     "replyFailed": "La réponse à l'évènement n'a pas été envoyée !",
+    "alreadyAnswered": "Vous avez déjà donné cette réponse à l'invitation",
+    "eventCanceled": "Cet évènement a été annulé",
     "counterAccepted": "Vous avez accepté le créneau horaire proposé pour cette réunion",
     "eventLabel": "Événement : %{title}",
     "allDay": "Toute la journée",
@@ -1377,6 +1530,10 @@
       "onDays": "le %{days}",
       "count": "%{smart_count} fois |||| %{smart_count} fois",
       "until": "jusqu'au %{date}"
+    },
+    "occurrence": {
+      "only": "Cette occurrence uniquement",
+      "originally": "Cette occurrence uniquement (initialement %{date})"
     },
     "untitled": "(Sans titre)",
     "eventMark": "Invitation à un événement"
@@ -1427,6 +1584,95 @@
       "title": "Twake Mail ne peut pas s'ouvrir dans cette page",
       "description": "Une autre page affiche cette application : ouvrez Twake Mail directement pour écrire votre message."
     }
+  },
+  "delegation": {
+    "tabs": {
+      "delegates": "Mes délégués",
+      "delegated": "Délégués à moi"
+    },
+    "delegates": {
+      "intro": "Donnez accès à votre boîte mail. Les personnes ajoutées reçoivent un e-mail.",
+      "emptyTitle": "Personne n'a encore accès",
+      "emptyText": "Ajoutez quelqu'un ci-dessous pour partager l'accès à votre boîte de réception.",
+      "listTitle": "Qui a accès à ma boîte"
+    },
+    "delegated": {
+      "intro": "Les boîtes auxquelles d'autres personnes vous ont donné accès, et vos boîtes d'équipe. Vous pouvez y basculer depuis le sélecteur de boîte, et retirer votre accès à tout moment.",
+      "emptyTitle": "Aucune boîte mail partagée avec vous",
+      "emptyText": "Quand quelqu'un vous donnera accès à sa boîte de réception, elle apparaîtra ici.",
+      "listTitle": "Boîte mail déléguée à moi (%{smart_count}) |||| Boîtes mail déléguées à moi (%{smart_count})"
+    },
+    "teams": {
+      "listTitle": "Boîtes d'équipe (%{smart_count}) |||| Boîtes d'équipe (%{smart_count})"
+    },
+    "add": {
+      "open": "Ajouter",
+      "title": "Déléguer l'accès",
+      "text": "Donnez à cette personne un accès complet à votre boîte mail. Elle recevra un e-mail de notification.",
+      "field": "Adresse e-mail",
+      "placeholder": "nom@entreprise.com",
+      "submit": "Ajouter"
+    },
+    "remove": {
+      "submit": "Retirer l'accès",
+      "delegateTitle": "Retirer l'accès du délégué ?",
+      "delegateText": "%{email} ne pourra plus consulter ni gérer votre boîte de réception. Vous pourrez l'ajouter de nouveau à tout moment.",
+      "ownTitle": "Retirer votre accès ?",
+      "ownText": "Vous ne pourrez plus consulter ni gérer %{email}. Il faudra qu'on vous partage de nouveau l'accès si vous en avez besoin.",
+      "delegateOf": "Retirer l'accès de %{name}",
+      "ownOf": "Retirer votre accès à la boîte mail de %{name}",
+      "teamTitle": "Quitter cette boîte d'équipe ?",
+      "teamText": "Vous ne pourrez plus consulter ni gérer %{email}. Un administrateur devra vous ajouter à nouveau si vous en avez besoin.",
+      "teamOf": "Quitter la boîte d'équipe %{name}"
+    },
+    "toasts": {
+      "added": "%{name} a été ajouté(e)",
+      "addedMany": "%{smart_count} délégué a été ajouté |||| %{smart_count} délégués ont été ajoutés",
+      "removed": "%{name} a été retiré(e)",
+      "left": "Vous n'avez plus accès à la boîte mail de %{name}",
+      "leftTeam": "Vous avez quitté la boîte d'équipe %{name}",
+      "lostAccess": "Vous n'avez plus accès à cette boîte"
+    },
+    "errors": {
+      "load": "Les délégations n'ont pas pu être chargées.",
+      "add": "L'accès n'a pas pu être donné à %{addresses}.",
+      "remove": "L'accès n'a pas pu être retiré.",
+      "invalid": "Cette adresse e-mail n'est pas valide.",
+      "ownAddress": "Vous avez déjà accès à votre propre boîte mail.",
+      "otherDomain": "Seules les personnes de %{domain} peuvent recevoir un accès.",
+      "alreadyDelegate": "Cette personne a déjà accès.",
+      "teamMailbox": "Une boîte d'équipe ne peut pas recevoir d'accès.",
+      "empty": "Saisissez l'adresse de la personne à qui donner l'accès.",
+      "sendAs": "Le réglage n'a pas pu être modifié."
+    },
+    "switcher": {
+      "own": "Votre boîte mail",
+      "delegated": "Déléguées à vous",
+      "team": "Boîtes d'équipe",
+      "me": "mes e-mails",
+      "viewing": "Vue : %{name}",
+      "open": "Changer de boîte mail, vue : %{name}",
+      "back": "Revenir à votre boîte mail"
+    },
+    "banner": {
+      "delegated": "Vous êtes dans la boîte mail de %{name} (%{email}). Les e-mails envoyés d'ici partent au nom de %{name}.",
+      "team": "Vous êtes dans la boîte d'équipe %{name} (%{email}). Les e-mails envoyés d'ici partent de cette adresse.",
+      "delegatedOnBehalf": "Vous êtes dans la boîte mail de %{name} (%{email}). Les e-mails envoyés d'ici partent de la part de %{name} : ils vous indiquent comme expéditeur."
+    },
+    "sendAs": {
+      "label": "Envoyer en mon nom",
+      "of": "Permettre à %{name} d'envoyer en votre nom ; désactivé, ses messages indiquent qu'ils sont envoyés de votre part",
+      "asOwner": "Vous envoyez en son nom",
+      "onBehalf": "Vous envoyez de sa part",
+      "addAsYou": "Cette personne peut envoyer des e-mails en votre nom.",
+      "addOnBehalf": "Cette personne peut seulement envoyer des e-mails de votre part : ses e-mails l'indiquent comme expéditeur."
+    }
+  },
+  "restrictedDistribution": {
+    "name": "Diffusion restreinte",
+    "required": "Imposée par le message d'origine",
+    "chipRequired": "Diffusion restreinte, imposée par le message d'origine",
+    "bannerDescription": "Ce message ne peut être ni transféré ni imprimé. Une réponse est elle aussi envoyée en diffusion restreinte, aux seuls participants de la conversation."
   },
   "newMail": {
     "unknownSender": "Expéditeur inconnu",

@@ -153,9 +153,14 @@ describe('SearchResults', () => {
     await waitFor(() => {
       expect(rows()).toHaveLength(1)
     })
+    const row = rows()[0] ?? document.body
     expect(
-      within(rows()[0] ?? document.body).getByTestId('email-list-item-subject')
+      within(row).getByTestId('email-list-item-subject')
     ).toHaveTextContent('Team report')
+    // Named with its team mailbox, not as the personal Inbox
+    expect(
+      within(row).getByTestId('email-list-item-mailbox')
+    ).toHaveTextContent('In team/Inbox')
   })
 
   it('shows the empty view when nothing matches', async () => {
@@ -186,6 +191,34 @@ describe('SearchResults', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(
       '/search?q=report&attachment=1&sort=relevance'
     )
+  })
+
+  it('keeps the results on screen while the next search loads', async () => {
+    const server = makeServer()
+    renderSearch(server, 'q=report')
+    await waitFor(() => {
+      expect(rows()).toHaveLength(2)
+    })
+    const table = screen.getByRole('table', { name: 'Search results' })
+    const release = server.holdRequests('Email/query')
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Has attachment' })
+    )
+
+    expect(await screen.findByTestId('email-list-updating')).toBeVisible()
+    expect(table).toHaveAttribute('aria-busy', 'true')
+    expect(rows()).toHaveLength(2)
+    expect(screen.queryByTestId('email-list-loading')).toBe(null)
+
+    release()
+
+    await waitFor(() => {
+      expect(rows()).toHaveLength(1)
+    })
+    expect(screen.queryByTestId('email-list-updating')).toBe(null)
+    expect(screen.getByRole('table', { name: 'Search results' })).toBe(table)
+    expect(table.hasAttribute('aria-busy')).toBe(false)
   })
 
   it('orders the results as picked, and remembers the order', async () => {
@@ -240,7 +273,7 @@ describe('SearchResults', () => {
       name: 'Find emails from'
     })
     await userEvent.type(
-      within(picker).getByRole('searchbox', { name: 'Enter name or email' }),
+      within(picker).getByRole('textbox', { name: 'Enter name or email' }),
       'alice@example.com'
     )
     await userEvent.click(
@@ -254,9 +287,7 @@ describe('SearchResults', () => {
       )
     })
     expect(
-      screen.getByRole('button', {
-        name: 'Remove the filter From: alice@example.com'
-      })
+      screen.getByRole('button', { name: 'From: alice@example.com' })
     ).toBeVisible()
 
     await userEvent.click(

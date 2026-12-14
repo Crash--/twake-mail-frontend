@@ -63,17 +63,28 @@ export function isPersonalMailbox(
   )
 }
 
+/** The namespace James gives the folders another user shares with the user */
+const SHARED_NAMESPACE_PREFIX = 'Delegated'
+
 /**
- * The address of the team mailbox a folder belongs to: what its namespace
- * holds between brackets (`TeamMailbox[team@example.com]`), else the whole
- * namespace, as tmail-flutter's `emailTeamMailBoxes`; null for a folder of
- * the user. Every folder of a team mailbox has the namespace of its root.
+ * A folder another user shares with the user (`Delegated[bob@example.com]`):
+ * a folder of its own, holding emails, not the part of a team mailbox
  */
-export function teamMailboxAddress(
+export function isSharedMailbox(
   mailbox: Pick<MailboxSummary, 'namespace'>
-): string | null {
-  if (isPersonalMailbox(mailbox)) return null
-  const namespace = mailbox.namespace ?? ''
+): boolean {
+  return (mailbox.namespace ?? '').startsWith(SHARED_NAMESPACE_PREFIX)
+}
+
+/** A folder of a team mailbox: neither the user's, nor shared by a user */
+export function isTeamMailbox(
+  mailbox: Pick<MailboxSummary, 'namespace'>
+): boolean {
+  return !isPersonalMailbox(mailbox) && !isSharedMailbox(mailbox)
+}
+
+/** What a namespace holds between brackets, else the whole namespace */
+function namespaceAddress(namespace: string): string | null {
   const open = namespace.indexOf('[')
   const close = namespace.indexOf(']', open)
   const address =
@@ -81,18 +92,95 @@ export function teamMailboxAddress(
   return address === '' ? null : address
 }
 
-/** The root of a team mailbox: a folder of another namespace without parent */
+/**
+ * The address of the team mailbox a folder belongs to: what its namespace
+ * holds between brackets (`TeamMailbox[team@example.com]`), else the whole
+ * namespace, as tmail-flutter's `emailTeamMailBoxes`; null for a folder of
+ * the user or shared by another user. Every folder of a team mailbox has the
+ * namespace of its root.
+ */
+export function teamMailboxAddress(
+  mailbox: Pick<MailboxSummary, 'namespace'>
+): string | null {
+  return isTeamMailbox(mailbox)
+    ? namespaceAddress(mailbox.namespace ?? '')
+    : null
+}
+
+/**
+ * The address of the user who shares a folder with the user
+ * (`Delegated[bob@example.com]`), null for any other folder
+ */
+export function sharedMailboxOwner(
+  mailbox: Pick<MailboxSummary, 'namespace'>
+): string | null {
+  return isSharedMailbox(mailbox)
+    ? namespaceAddress(mailbox.namespace ?? '')
+    : null
+}
+
+/**
+ * The root of a team mailbox: a folder of a team without parent, named
+ * after the local part of the address of its namespace (a team mailbox name
+ * has no `.`). A folder whose parent the user cannot see also comes without
+ * parent: it is not a root, else each one would be shown as a team mailbox
+ * of its own.
+ */
 export function isTeamRoot(
-  mailbox: Pick<MailboxSummary, 'namespace' | 'parentId'>
+  mailbox: Pick<MailboxSummary, 'namespace' | 'parentId' | 'name'>
 ): boolean {
-  return !isPersonalMailbox(mailbox) && mailbox.parentId === null
+  if (mailbox.parentId !== null) return false
+  const address = teamMailboxAddress(mailbox)
+  if (address === null) return false
+  const at = address.lastIndexOf('@')
+  const localPart = at > 0 ? address.slice(0, at) : address
+  return localPart.toLowerCase() === mailbox.name.toLowerCase()
 }
 
 /** A folder of a team mailbox, not its root */
 export function isTeamFolder(
+  mailbox: Pick<MailboxSummary, 'namespace' | 'parentId' | 'name'>
+): boolean {
+  return isTeamMailbox(mailbox) && !isTeamRoot(mailbox)
+}
+
+/**
+ * The mailboxes without the team mailboxes the user sees only part of: a
+ * team mailbox is kept when the user sees both its root and at least one of
+ * its folders. Folders whose root the user cannot see are rights left behind
+ * (a member removed from the root only); a root alone is what an extra
+ * sender sees (Lookup and Post on the root), nothing to read. The same array
+ * when nothing is left out.
+ */
+export function withoutPartialTeamMailboxes(
+  mailboxes: MailboxSummary[]
+): MailboxSummary[] {
+  const withRoot = new Set<string>()
+  const withFolder = new Set<string>()
+  for (const mailbox of mailboxes) {
+    const address = teamMailboxAddress(mailbox)?.toLowerCase()
+    if (address === undefined) continue
+    if (isTeamRoot(mailbox)) withRoot.add(address)
+    else withFolder.add(address)
+  }
+  const isShown = (mailbox: MailboxSummary): boolean => {
+    const address = teamMailboxAddress(mailbox)?.toLowerCase()
+    return (
+      address === undefined ||
+      (withRoot.has(address) && withFolder.has(address))
+    )
+  }
+  return mailboxes.every(isShown) ? mailboxes : mailboxes.filter(isShown)
+}
+
+/**
+ * A shared folder at the top of what the user sees of the other user's
+ * folders: the one the sidebar names with its owner's address
+ */
+export function isSharedRoot(
   mailbox: Pick<MailboxSummary, 'namespace' | 'parentId'>
 ): boolean {
-  return !isPersonalMailbox(mailbox) && mailbox.parentId !== null
+  return isSharedMailbox(mailbox) && mailbox.parentId === null
 }
 
 type NamedMailbox = Pick<
@@ -148,12 +236,34 @@ export function isDraftsMailbox(mailbox: NamedMailbox): boolean {
  * `isFirstLevelTeamSystemFolder`
  */
 export function isFirstLevelTeamFolder(
-  mailbox: Pick<MailboxSummary, 'namespace' | 'parentId'>,
-  mailboxes: readonly Pick<MailboxSummary, 'id' | 'namespace' | 'parentId'>[]
+  mailbox: Pick<MailboxSummary, 'namespace' | 'parentId' | 'name'>,
+  mailboxes: readonly Pick<
+    MailboxSummary,
+    'id' | 'namespace' | 'parentId' | 'name'
+  >[]
 ): boolean {
   if (!isTeamFolder(mailbox)) return false
   const parent = mailboxes.find(candidate => candidate.id === mailbox.parentId)
   return parent !== undefined && isTeamRoot(parent)
+}
+
+/**
+ * A system folder of a team mailbox: directly under its root, with a role or
+ * known by its name (Inbox, Sent, Trash…), as `isFirstLevelTeamFolder` and
+ * the order of the tree
+ */
+export function isTeamSystemFolder(
+  mailbox: NamedMailbox,
+  mailboxes: readonly Pick<
+    MailboxSummary,
+    'id' | 'namespace' | 'parentId' | 'name'
+  >[]
+): boolean {
+  return (
+    isFirstLevelTeamFolder(mailbox, mailboxes) &&
+    (mailbox.role !== null ||
+      TEAM_SYSTEM_NAMES.includes(mailbox.name.toLowerCase()))
+  )
 }
 
 /**
@@ -344,6 +454,49 @@ export function isTemplatesMailbox(
   )
 }
 
+/**
+ * Whether a folder holds a system role: its JMAP role, the folder of that
+ * name in a team mailbox (they have no role), the Templates folder of the
+ * user without role
+ */
+export function hasMailboxRole(
+  mailbox: Pick<MailboxSummary, 'role' | 'name' | 'namespace' | 'parentId'>,
+  role: string
+): boolean {
+  return (
+    mailbox.role === role ||
+    isTeamFolderNamed(mailbox, role) ||
+    (role === 'templates' && isTemplatesMailbox(mailbox))
+  )
+}
+
+/**
+ * Folders an email is not moved into, from a menu or by a drop, as the
+ * rules (#421): an email in the Outbox can be picked up for sending, Drafts
+ * holds the messages being written
+ */
+export const MOVE_EXCLUDED_ROLES: readonly string[] = ['outbox', 'drafts']
+
+/** Whether emails may be moved into the folder (`MOVE_EXCLUDED_ROLES`) */
+export function acceptsMovedEmails(
+  mailbox: Pick<MailboxSummary, 'role' | 'name' | 'namespace' | 'parentId'>
+): boolean {
+  return !MOVE_EXCLUDED_ROLES.some(role => hasMailboxRole(mailbox, role))
+}
+
+/** The trees without the folders of these roles, nor what they hold */
+export function pruneMailboxRoles(
+  trees: readonly MailboxNode[],
+  roles: readonly string[]
+): MailboxNode[] {
+  return trees
+    .filter(node => !roles.some(role => hasMailboxRole(node.mailbox, role)))
+    .map(node => ({
+      mailbox: node.mailbox,
+      children: pruneMailboxRoles(node.children, roles)
+    }))
+}
+
 /** The Templates folder, null before it is created */
 export function findTemplatesMailboxId(
   mailboxes: readonly MailboxSummary[]
@@ -382,6 +535,21 @@ export function mailboxPath(
     .join('/')
 }
 
+/**
+ * The name of a mailbox out of the folder tree (a search scope, the folder
+ * of a search result): a folder of a team mailbox goes with the team
+ * mailbox ("bob-guests/Inbox"), to tell it from the personal one
+ */
+export function mailboxDisplayName(
+  mailboxes: readonly MailboxSummary[],
+  mailbox: MailboxSummary,
+  getName: (mailbox: MailboxSummary) => string
+): string {
+  return isTeamFolder(mailbox)
+    ? mailboxPath(mailboxes, mailbox.id, getName)
+    : getName(mailbox)
+}
+
 /** The descendants of a mailbox, the deepest first */
 export function findDescendantIds(
   mailboxes: readonly MailboxSummary[],
@@ -400,13 +568,15 @@ export function findDescendantIds(
 
 /**
  * A folder the user hid (`isSubscribed: false`), as tmail-flutter: personal
- * folders without a role, and the roots of team mailboxes
+ * folders without a role, and the roots of team mailboxes. The folders
+ * other users share are never hidden: the user is not subscribed to them
+ * until they choose to, and they are shown all the same.
  */
 export function isHiddenMailbox(mailbox: MailboxSummary): boolean {
   if (mailbox.isSubscribed) return false
   return isPersonalMailbox(mailbox)
     ? mailbox.role === null
-    : mailbox.parentId === null
+    : isTeamMailbox(mailbox) && mailbox.parentId === null
 }
 
 export interface MailboxTreeSections {
@@ -414,13 +584,16 @@ export interface MailboxTreeSections {
   personal: MailboxNode[]
   /** One root per team mailbox, its folders under it */
   team: MailboxNode[]
+  /** The folders other users share with the user, with their subfolders */
+  shared: MailboxNode[]
   /** How many folders are hidden, with their subfolders */
   hiddenCount: number
 }
 
 /**
- * The trees of the sidebar: the personal folders, then the team mailboxes.
- * Hidden folders and their subfolders are left out, unless `showHidden`.
+ * The trees of the sidebar: the personal folders, the team mailboxes, then
+ * the folders other users share. Hidden folders and their subfolders are
+ * left out, unless `showHidden`.
  */
 export function buildMailboxSections(
   mailboxes: readonly MailboxSummary[],
@@ -437,9 +610,8 @@ export function buildMailboxSections(
     : mailboxes.filter(mailbox => !hidden.has(mailbox.id))
   return {
     personal: buildMailboxTree(shown.filter(isPersonalMailbox)),
-    team: buildMailboxTree(
-      shown.filter(mailbox => !isPersonalMailbox(mailbox))
-    ),
+    team: buildMailboxTree(shown.filter(isTeamMailbox)),
+    shared: buildMailboxTree(shown.filter(isSharedMailbox)),
     hiddenCount: hidden.size
   }
 }
@@ -488,8 +660,8 @@ export function splitPersonalTree(
 }
 
 /**
- * The folder of a team mailbox an email is in, null for an email of the
- * user
+ * The folder of a team mailbox, or shared by another user, an email is in,
+ * null for an email of the user
  */
 export function findTeamHomeId(
   mailboxes: readonly MailboxSummary[],
@@ -540,5 +712,19 @@ export function findTeamFolderByAddress(
         mailbox.name.toLowerCase() === name &&
         teamMailboxAddress(mailbox)?.toLowerCase() === wanted
     )?.id ?? null
+  )
+}
+
+/** Whether `address` is the address of a team mailbox the user sees */
+export function isTeamMailboxAddress(
+  mailboxes: readonly Pick<MailboxSummary, 'namespace'>[],
+  address: string
+): boolean {
+  const wanted = address.trim().toLowerCase()
+  return (
+    wanted !== '' &&
+    mailboxes.some(
+      mailbox => teamMailboxAddress(mailbox)?.toLowerCase() === wanted
+    )
   )
 }

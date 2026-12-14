@@ -4,7 +4,8 @@ import {
   createContext,
   useContext,
   type ReactElement,
-  type ReactNode
+  type ReactNode,
+  type Ref
 } from 'react'
 
 /**
@@ -47,6 +48,8 @@ export interface ReadingPaneProps {
   toolbar: ReactNode
   /** The bar of answers at the bottom, if any */
   replyBar?: ReactNode
+  /** The box the content scrolls in, in a frame (`ReadingInsetContext`) */
+  scrollRef?: Ref<HTMLDivElement>
   children: ReactNode
   'data-testid'?: string
 }
@@ -59,6 +62,7 @@ export interface ReadingPaneProps {
 export function ReadingPane({
   toolbar,
   replyBar = null,
+  scrollRef,
   children,
   'data-testid': testId
 }: ReadingPaneProps): ReactElement {
@@ -66,7 +70,9 @@ export function ReadingPane({
     return (
       <Box sx={INSET_PANE_SX} data-testid={testId}>
         {toolbar}
-        <Box sx={INSET_SCROLL_SX}>{children}</Box>
+        <Box ref={scrollRef} sx={INSET_SCROLL_SX}>
+          {children}
+        </Box>
         {replyBar}
       </Box>
     )

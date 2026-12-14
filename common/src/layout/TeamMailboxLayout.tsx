@@ -1,10 +1,10 @@
+import { Pen } from '@linagora/twake-icons'
 import { Box } from '@linagora/twake-mui'
-import type { ReactElement } from 'react'
+import { useRef, type ReactElement } from 'react'
 import { Outlet, useMatch } from 'react-router'
 
 import { ComposeButton } from '@/ds/ComposeButton/ComposeButton'
 import { FloatingActionButton } from '@/ds/FloatingActionButton/FloatingActionButton'
-import { Pen } from '@/ds/FlutterIcons/FlutterIcons'
 import { TouchTargets } from '@/ds/TouchTargets/TouchTargets'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import { useComposer } from '@common/features/composer/ComposerProvider'
@@ -18,8 +18,9 @@ import { useTeamMailboxRoot } from '@common/features/teamMailboxEmbed/TeamMailbo
 import { ListToolbarActionProvider } from '@common/features/thread/ListToolbarAction'
 import { useI18n } from '@common/i18n/useI18n'
 
-import { MailProviders } from './AppLayout'
+import { MAIN_CONTENT_ID, MailProviders } from './AppLayout'
 import { TeamMailboxPane } from './TeamMailboxPane'
+import { useFocusMainOnNavigation } from './useFocusMainOnNavigation'
 
 /**
  * Frame of the facade of a team mailbox (`/embed/team-mailboxes/<id>`),
@@ -47,12 +48,17 @@ function TeamMailboxFrame(): ReactElement {
   const isEmailOpen = useMatch('/mailbox/:mailboxId/email/:emailId/*') !== null
   const canCompose = useTeamMailboxRoot() !== null
 
+  // The list scrolls in it: the floating button folds while the user scrolls it
+  const mainContentRef = useRef<HTMLDivElement>(null)
   const { openComposer } = useComposer()
   // The button and the `c` shortcut; the composer writes from the address
   // of the team mailbox, never from the personal one
   const handleCompose = (): void => {
     if (canCompose) openComposer()
   }
+
+  // After signing in, as in the webmail
+  useFocusMainOnNavigation(MAIN_CONTENT_ID)
 
   useShortcuts({
     c: handleCompose,
@@ -84,7 +90,11 @@ function TeamMailboxFrame(): ReactElement {
           ) : null
         }
       >
-        <TeamMailboxPane data-testid="main-content">
+        <TeamMailboxPane
+          ref={mainContentRef}
+          id={MAIN_CONTENT_ID}
+          data-testid="main-content"
+        >
           <Outlet />
         </TeamMailboxPane>
       </ListToolbarActionProvider>
@@ -92,6 +102,7 @@ function TeamMailboxFrame(): ReactElement {
         <FloatingActionButton
           label={label}
           icon={Pen}
+          follow={mainContentRef}
           onClick={handleCompose}
           data-testid="compose-email-button"
         />

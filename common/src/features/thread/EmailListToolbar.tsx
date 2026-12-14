@@ -1,20 +1,22 @@
-import { Icon, type IconProps } from '@linagora/twake-icons'
-import { Box, Button, IconButton, Tooltip } from '@linagora/twake-mui'
-import { useState, type ReactElement } from 'react'
-
 import {
-  Cancel,
-  CheckboxOn,
+  type IconProps,
   Cross,
+  CheckSquare,
   EmailNotification,
-  MoveMailbox,
-  Star
-} from '@/ds/FlutterIcons/FlutterIcons'
+  Star,
+  FolderMoveto
+} from '@linagora/twake-icons'
+// Its `Checkbox` glyph, under another name than twake-mui's `Checkbox`
+import * as TwakeIcons from '@linagora/twake-icons'
+import { Box, Button, Checkbox, FormControlLabel } from '@linagora/twake-mui'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
+
+import { AppTopBarRow } from '@/ds/AppTopBar/AppTopBar'
 import { IconAction } from '@/ds/IconAction/IconAction'
+import { ListToolbar } from '@/ds/ListToolbar/ListToolbar'
 import { MoreVerticalIcon } from '@/ds/ListIcons/ListIcons'
 import { SelectionCount } from '@/ds/SelectionCount/SelectionCount'
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
-import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
+import { useIsHandheld, useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import {
   availableEmailActions,
   type EmailActionId
@@ -25,6 +27,7 @@ import { useRunEmailAction } from '@common/features/emailActions/useRunEmailActi
 import type { MailboxSummary } from '@common/features/mailbox/queries'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { useLabelsAvailable } from '@common/features/labels/queries'
+import { useIsRestrictedEmail } from '@common/features/labels/restrictedDistribution'
 import { useI18n } from '@common/i18n/useI18n'
 
 import type { EmailSelection } from './useEmailSelection'
@@ -60,7 +63,7 @@ const COMPACT_ACTIONS: readonly (readonly EmailActionId[])[] = [
  */
 const SELECTION_ICONS: Partial<Record<EmailActionId, IconProps['icon']>> = {
   star: Star,
-  move: MoveMailbox,
+  move: FolderMoveto,
   'mark-as-unread': EmailNotification
 }
 
@@ -104,16 +107,31 @@ export function EmailListToolbar({
   const { t } = useI18n()
   const screenSize = useScreenSize()
   const isDesktop = screenSize === 'desktop'
+  const isHandheld = useIsHandheld()
   const { data: mailboxes = [] } = useMailboxes()
   const canLabel = useLabelsAvailable()
   const runAction = useRunEmailAction()
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null)
   const [targets, setTargets] = useState<readonly TargetEmail[]>([])
+  const toolbarRef = useRef<HTMLElement>(null)
+  // This toolbar replaces the one of the list: when the focused control
+  // went away with it ("Select all messages of this page"), the focus goes
+  // to the first control here (clear the selection) instead of the body
+  useEffect(() => {
+    if (
+      document.activeElement === null ||
+      document.activeElement === document.body
+    ) {
+      toolbarRef.current?.querySelector<HTMLElement>('button')?.focus()
+    }
+  }, [])
   const count = selection.isAllInFolder
     ? (total ?? loadedCount)
     : selection.selected.length
+  const isRestricted = useIsRestrictedEmail()
   const items = availableEmailActions(selectedTargets, mailbox, mailboxes, {
-    canLabel
+    canLabel,
+    isRestricted
   })
   const buttons = (isDesktop ? DESKTOP_ACTIONS : COMPACT_ACTIONS).flatMap(ids =>
     items.filter(item => ids.includes(item.id))
@@ -150,124 +168,169 @@ export function EmailListToolbar({
   const clearLabel = t('thread.selection.clear')
   const moreLabel = t('emailActions.menu.more')
 
+  const actionSizes = isDesktop
+    ? { size: 32, iconSize: 16 }
+    : { size: 36, iconSize: 20 }
+  const iconTone = isDesktop ? 'default' : 'icon'
+
   // tmail-flutter's `ic_cancel` before how many below the desktop size
-  const clearButton = !isDesktop ? (
+  const clearButton = (
     <IconAction
       label={clearLabel}
-      icon={Cancel}
-      tone="steel"
-      size={36}
+      icon={Cross}
+      tone={iconTone}
+      {...actionSizes}
       onClick={onDone}
       data-testid="selection-toolbar-clear"
     />
-  ) : (
-    <Tooltip title={clearLabel}>
-      <IconButton
-        aria-label={clearLabel}
-        onClick={onDone}
-        data-testid="selection-toolbar-clear"
-      >
-        <Icon icon={Cross} size={20} color={TMAIL.steel} />
-      </IconButton>
-    </Tooltip>
+  )
+  const selectionCount = (
+    <SelectionCount data-testid="selection-toolbar-count">
+      {selection.isAllInFolder
+        ? t('thread.selection.allInFolderSelected', { smart_count: count })
+        : t('thread.selection.count', { smart_count: count })}
+    </SelectionCount>
+  )
+  const actionButtons = buttons.map(item => (
+    <IconAction
+      key={item.id}
+      label={t(item.label)}
+      icon={SELECTION_ICONS[item.id] ?? item.icon}
+      tone={
+        item.id === 'delete-permanently' && !isDesktop ? 'danger' : iconTone
+      }
+      {...actionSizes}
+      onClick={() => {
+        handleRun(item.id)
+      }}
+      data-testid={`selected-email-action-${item.id}`}
+    />
+  ))
+  const actionsMenu = (
+    <EmailActionsMenu
+      anchor={moreAnchor === null ? null : { element: moreAnchor }}
+      onClose={() => {
+        setMoreAnchor(null)
+      }}
+      emails={targets}
+      mailboxId={mailbox?.id ?? null}
+      // As tmail-flutter below the desktop size: all the actions on a
+      // selection (no answer), in a sheet from the bottom edge
+      exclude={isDesktop ? buttons.map(item => item.id) : ['edit-as-new']}
+      replies={[]}
+      asSheet={!isDesktop}
+      onAction={onDone}
+      data-testid="selection-toolbar-menu"
+    />
   )
 
+  // On a desktop, the same toolbar as without a selection: the list stays
+  // put. As the Figma bar: how many and the cross, then the actions side by
+  // side, the toolbar's 16 px between the groups
+  if (isDesktop) {
+    return (
+      <ListToolbar
+        ref={toolbarRef}
+        label={t('thread.selection.toolbar')}
+        data-testid="selection-toolbar"
+      >
+        <Box className="u-flex u-flex-items-center">
+          {selectionCount}
+          {clearButton}
+        </Box>
+        {canSelectFolder ? (
+          <Button
+            size="small"
+            variant="outlined"
+            color="inherit"
+            onClick={selection.selectAllInFolder}
+            data-testid="selection-toolbar-select-folder"
+          >
+            {t('thread.selection.selectAllInFolder', { smart_count: total })}
+          </Button>
+        ) : null}
+        <Box className="u-flex u-flex-items-center">{actionButtons}</Box>
+        {actionsMenu}
+      </ListToolbar>
+    )
+  }
+
+  const isAllSelected = isAllLoaded || selection.isAllInFolder
+  const moreButton = (
+    <IconAction
+      label={moreLabel}
+      icon={MoreVerticalIcon}
+      tone="icon"
+      size={36}
+      aria-haspopup="menu"
+      aria-expanded={moreAnchor !== null}
+      onClick={event => {
+        handleOpenMore(event.currentTarget)
+      }}
+      data-testid="selected-email-action-more"
+    />
+  )
+
+  // Teammail 1.1 on a phone or a touch tablet: the cross, how many and the
+  // actions in the place of the bar, then "Select all" in the place of the
+  // search
+  if (isHandheld) {
+    return (
+      <Box
+        ref={toolbarRef}
+        component="section"
+        aria-label={t('thread.selection.toolbar')}
+        className="u-flex u-flex-column u-w-100"
+        data-testid="selection-toolbar"
+      >
+        <AppTopBarRow>
+          {clearButton}
+          {selectionCount}
+          <Box className="u-flex-auto" />
+          {actionButtons}
+          {moreButton}
+        </AppTopBarRow>
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={isAllSelected}
+              onChange={handleToggleAll}
+              data-testid="selection-toolbar-select-all"
+            />
+          }
+          label={selectAllLabel}
+          className="u-m-0"
+        />
+        {actionsMenu}
+      </Box>
+    )
+  }
+
+  // As tmail-flutter's app bar on a tablet with a mouse: the cross first,
+  // then how many
   return (
     <Box
+      ref={toolbarRef}
       component="section"
       aria-label={t('thread.selection.toolbar')}
-      className={
-        isDesktop
-          ? 'u-flex u-flex-items-center u-flex-wrap u-ph-1'
-          : 'u-flex u-flex-items-center u-w-100 u-h-100'
-      }
+      className="u-flex u-flex-items-center u-w-100 u-h-100"
       data-testid="selection-toolbar"
     >
-      {/* As tmail-flutter's app bar below the desktop size: the cross
-          first, then how many */}
-      {isDesktop ? null : clearButton}
-      <SelectionCount data-testid="selection-toolbar-count">
-        {selection.isAllInFolder
-          ? t('thread.selection.allInFolderSelected', { smart_count: count })
-          : t('thread.selection.count', { count })}
-      </SelectionCount>
-      {isDesktop ? clearButton : null}
-      {/* As tmail-flutter: 30 px before the actions */}
-      {isDesktop ? <span className="u-mr-1-half" /> : null}
-      {canSelectFolder && isDesktop ? (
-        <Button
-          size="small"
-          variant="outlined"
-          color="inherit"
-          onClick={selection.selectAllInFolder}
-          data-testid="selection-toolbar-select-folder"
-        >
-          {t('thread.selection.selectAllInFolder', { smart_count: total })}
-        </Button>
-      ) : null}
-      {isDesktop ? null : (
-        <>
-          <Box className="u-flex-auto" />
-          {/* tmail-flutter's "Select all": its ticked box */}
-          <IconAction
-            label={selectAllLabel}
-            icon={CheckboxOn}
-            tone="steel"
-            size={36}
-            aria-pressed={isAllLoaded || selection.isAllInFolder}
-            onClick={handleToggleAll}
-            data-testid="selection-toolbar-select-all"
-          />
-        </>
-      )}
-      {buttons.map(item => (
-        <IconAction
-          key={item.id}
-          label={t(item.label)}
-          icon={SELECTION_ICONS[item.id] ?? item.icon}
-          tone={
-            item.id === 'star'
-              ? 'starred'
-              : item.id === 'delete-permanently' && !isDesktop
-                ? 'danger'
-                : 'steel'
-          }
-          size={36}
-          onClick={() => {
-            handleRun(item.id)
-          }}
-          data-testid={`selected-email-action-${item.id}`}
-        />
-      ))}
-      {!isDesktop ? (
-        <IconAction
-          label={moreLabel}
-          icon={MoreVerticalIcon}
-          tone="steel"
-          size={36}
-          aria-haspopup="menu"
-          aria-expanded={moreAnchor !== null}
-          onClick={event => {
-            handleOpenMore(event.currentTarget)
-          }}
-          data-testid="selected-email-action-more"
-        />
-      ) : null}
-      <EmailActionsMenu
-        anchor={moreAnchor === null ? null : { element: moreAnchor }}
-        onClose={() => {
-          setMoreAnchor(null)
-        }}
-        emails={targets}
-        mailboxId={mailbox?.id ?? null}
-        // As tmail-flutter below the desktop size: all the actions on a
-        // selection (no answer), in a sheet from the bottom edge
-        exclude={isDesktop ? buttons.map(item => item.id) : ['edit-as-new']}
-        replies={[]}
-        asSheet={!isDesktop}
-        onAction={onDone}
-        data-testid="selection-toolbar-menu"
+      {clearButton}
+      {selectionCount}
+      <Box className="u-flex-auto" />
+      <IconAction
+        label={selectAllLabel}
+        icon={isAllSelected ? CheckSquare : TwakeIcons.Checkbox}
+        tone="icon"
+        size={36}
+        aria-pressed={isAllSelected}
+        onClick={handleToggleAll}
+        data-testid="selection-toolbar-select-all"
       />
+      {actionButtons}
+      {moreButton}
+      {actionsMenu}
     </Box>
   )
 }

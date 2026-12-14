@@ -16,7 +16,10 @@ import { sanitizeDeclarations, sanitizeStyleSheet } from './sanitizeCss'
  * do.
  */
 
-/** tmail-flutter `allowedTags`, SVG shapes included */
+/**
+ * tmail-flutter `allowedTags`, SVG shapes included. `style` and `svg` are
+ * also in `FORBIDDEN_CONTENTS`, which does not forbid them: see there.
+ */
 const ALLOWED_TAGS = [
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br', 'b', 'i', 'strong', 'em', 'a',
   'pre', 'code', 'img', 'tt', 'div', 'ins', 'del', 'sup', 'sub', 'p', 'ol',
@@ -44,16 +47,20 @@ const GLOBAL_ATTRIBUTES = [
   'public-asset-id', 'data-mimetype'
 ] // prettier-ignore
 
-/** Attributes allowed on some tags only (tmail-flutter `AttributePolicy`) */
-const TAG_ATTRIBUTES: Readonly<Record<string, readonly string[]>> = {
-  href: ['a'],
-  src: ['img'],
-  longdesc: ['img'],
-  srcset: ['img'],
-  cite: ['blockquote', 'del', 'ins', 'q'],
-  itemscope: ['div'],
-  itemtype: ['div']
-}
+/**
+ * Attributes allowed on some tags only (tmail-flutter `AttributePolicy`).
+ * A `Map`, not an object literal: the attribute names come from the email,
+ * and `__proto__` or `constructor` would otherwise hit `Object.prototype`.
+ */
+const TAG_ATTRIBUTES: ReadonlyMap<string, readonly string[]> = new Map([
+  ['href', ['a']],
+  ['src', ['img']],
+  ['longdesc', ['img']],
+  ['srcset', ['img']],
+  ['cite', ['blockquote', 'del', 'ins', 'q']],
+  ['itemscope', ['div']],
+  ['itemtype', ['div']]
+])
 
 /** Removed with their content */
 const FORBIDDEN_TAGS = [
@@ -61,7 +68,17 @@ const FORBIDDEN_TAGS = [
   'meta', 'input', 'button', 'textarea', 'select', 'option'
 ] // prettier-ignore
 
-/** DOMPurify's default list, plus the form controls */
+/**
+ * DOMPurify's default list, plus the form controls. Not a list of forbidden
+ * tags: `FORBID_CONTENTS` only tells what happens to the children of an
+ * element DOMPurify removes. A tag of this list that is also in
+ * `ALLOWED_TAGS` (`style`, `svg`) is kept with its content; one that is not
+ * (`math`, `script`, `template`…) is removed with its content instead of
+ * being unwrapped. Both lists are meant: a `<svg>` or `<style>` DOMPurify
+ * still removes (in a namespace it refuses it in) takes its children with
+ * it, which are no HTML to unwrap. The regression tests
+ * for `svg` and `math` with `style` are in the spec ("foreign content").
+ */
 const FORBIDDEN_CONTENTS = [
   'annotation-xml', 'audio', 'colgroup', 'desc', 'foreignobject', 'head',
   'iframe', 'math', 'mi', 'mn', 'mo', 'ms', 'mtext', 'noembed', 'noframes',
@@ -93,6 +110,11 @@ export interface SanitizeOptions {
    * for the reader, not for what the composer sends again (quote, signature)
    */
   normalizeImageSizes?: boolean
+  /**
+   * Confines the `<style>` elements to the elements under this selector, for
+   * a document that shows more than the email (the printed headers)
+   */
+  styleScope?: string
 }
 
 export interface SanitizedEmailHtml {
@@ -116,19 +138,42 @@ export function normalizeCid(cid: string): string {
   return cid.replace(/^<|>$/g, '')
 }
 
-/** Without whitespace nor control characters, which hide schemes */
-function compactUrl(value: string): string {
+/**
+ * Without whitespace nor control characters, which hide schemes (the browser
+ * drops tabs and line breaks anywhere in a URL)
+ */
+export function compactUrl(value: string): string {
   return Array.from(value)
     .filter(char => char.charCodeAt(0) > 0x20)
     .join('')
 }
 
-/** tmail-flutter `validLink`: http(s), mailto, or relative (anchors) */
-function isValidLink(value: string): boolean {
+/**
+ * tmail-flutter `validLink`: the link to keep, null for none. http(s) and
+ * mailto as written; anchors without the leading spaces and control
+ * characters that would hide them from `interceptAnchorLinks` (inner spaces
+ * kept, as the browser does); a `www.` host in https (`tf#4874`); no other
+ * relative link, which would resolve against the frame document
+ */
+function safeLink(value: string): string | null {
   const url = compactUrl(value)
-  if (url.startsWith('//')) return false
+  // Only spaces and control characters come before the first `#`
+  if (url.startsWith('#')) return value.slice(value.indexOf('#'))
+  if (/^www\./i.test(url)) {
+    try {
+      const link = new URL(`https://${url}`)
+      // `www.x@evil.example` names another host
+      return /^www\./i.test(link.hostname) && link.username === ''
+        ? link.href
+        : null
+    } catch {
+      return null
+    }
+  }
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1]?.toLowerCase()
-  return scheme === undefined || ['http', 'https', 'mailto'].includes(scheme)
+  return scheme !== undefined && ['http', 'https', 'mailto'].includes(scheme)
+    ? value
+    : null
 }
 
 type ImageSource = 'remote' | 'cid' | 'data' | 'invalid'
@@ -147,6 +192,7 @@ interface Run {
   inlineImageUrls: ReadonlyMap<string, string>
   allowRemoteContent: boolean
   normalizeImageSizes: boolean
+  styleScope: string | undefined
   blockedRemoteContent: number
 }
 
@@ -158,7 +204,7 @@ function currentRun(): Run {
 }
 
 function isAllowedOnTag(attribute: string, tagName: string): boolean {
-  const tags = TAG_ATTRIBUTES[attribute]
+  const tags = TAG_ATTRIBUTES.get(attribute)
   return tags === undefined || tags.includes(tagName)
 }
 
@@ -208,12 +254,14 @@ function checkAttribute(
       data.keepAttr = data.attrValue !== ''
       return
     case 'href':
-      data.keepAttr = isValidLink(attrValue)
-      return
-    case 'cite':
+    case 'cite': {
+      const link = safeLink(attrValue)
       data.keepAttr =
-        isValidLink(attrValue) && !/^mailto:/i.test(compactUrl(attrValue))
+        link !== null &&
+        (attrName === 'href' || !/^mailto:/i.test(compactUrl(link)))
+      if (link !== null) data.attrValue = link
       return
+    }
     case 'src':
     case 'longdesc':
       data.keepAttr = classifyImageSource(attrValue) !== 'invalid'
@@ -243,7 +291,8 @@ function sanitizeStyleElement(node: Node): void {
   }
   const state = currentRun()
   const { css, blockedRemoteContent } = sanitizeStyleSheet(node.textContent, {
-    allowRemoteContent: state.allowRemoteContent
+    allowRemoteContent: state.allowRemoteContent,
+    scope: state.styleScope
   })
   state.blockedRemoteContent += blockedRemoteContent
   node.textContent = css
@@ -294,20 +343,32 @@ purifier.addHook('afterSanitizeAttributes', finishElement)
 
 const CONFIG: Config & { RETURN_DOM_FRAGMENT: true } = {
   RETURN_DOM_FRAGMENT: true,
-  // Keeps the <style> elements of the <head> and those before any content
-  FORCE_BODY: true,
   ALLOWED_TAGS,
-  ALLOWED_ATTR: [
-    ...GLOBAL_ATTRIBUTES,
-    ...Object.keys(TAG_ATTRIBUTES),
-    'id',
-    'class'
-  ],
+  ALLOWED_ATTR: [...GLOBAL_ATTRIBUTES, ...TAG_ATTRIBUTES.keys(), 'id', 'class'],
   FORBID_TAGS: FORBIDDEN_TAGS,
   FORBID_CONTENTS: FORBIDDEN_CONTENTS,
   ALLOW_DATA_ATTR: false,
   ALLOW_ARIA_ATTR: false,
   ALLOW_UNKNOWN_PROTOCOLS: false
+}
+
+/**
+ * Parses the email as the reader frame does (`buildEmailDocument`): in
+ * standards mode, `<!doctype html>`, so that the tree DOMPurify checks is the
+ * one the frame builds from the output. Without a doctype the parser would be
+ * in quirks mode, where a `<table>` stays inside an open `<p>`: the output
+ * would then parse into another tree. Starting in the body keeps the `<style>`
+ * elements of the `<head>` and those before any content. A `DOMParser`
+ * document is inert: nothing runs, nothing loads.
+ */
+function parseEmailHtml(html: string): DocumentFragment {
+  const parsed = new DOMParser().parseFromString(
+    `<!doctype html><body>${html}`,
+    'text/html'
+  )
+  const content = parsed.createDocumentFragment()
+  content.append(...Array.from(parsed.body.childNodes))
+  return content
 }
 
 /**
@@ -323,17 +384,23 @@ export function sanitizeEmailHtml(
     inlineImageUrls = new Map(),
     allowRemoteContent = false,
     autolink: withAutolink = false,
-    normalizeImageSizes = false
+    normalizeImageSizes = false,
+    styleScope
   }: SanitizeOptions = {}
 ): SanitizedEmailHtml {
   run = {
     inlineImageUrls,
     allowRemoteContent,
     normalizeImageSizes,
+    styleScope,
     blockedRemoteContent: 0
   }
   try {
-    const content = purifier.sanitize(html, CONFIG)
+    const content = purifier.sanitize(parseEmailHtml(html), CONFIG)
+    // DOMPurify gives null for an input it cannot parse: show nothing
+    if (content === null) {
+      return { html: '', blockedRemoteContent: run.blockedRemoteContent }
+    }
     // On the sanitized DOM: the links it adds are built, never parsed
     if (withAutolink) autolink(content)
     const container = document.createElement('div')

@@ -2,18 +2,17 @@
 import { Box } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
 
-import { rowTextSx } from '@/ds/RowLine/rowText'
+import { rowDateSx } from '@/ds/RowLine/rowText'
 
 export interface RowDateProps {
   children: ReactNode
-  /** The row stands out (unread): Semi Bold and black, else steel grey */
+  /** The row stands out (unread): Semi Bold and black, not Regular and grey */
   isStrong?: boolean
   'data-testid'?: string
 }
 
 /**
- * The date of a list row, as its subject: 12 px, Semi Bold when unread, 20
- * px from the end of the row
+ * The date of a list row, as its subject: 12 px, Semi Bold when unread
  */
 export function RowDate({
   children,
@@ -24,10 +23,9 @@ export function RowDate({
     <Box
       component="span"
       sx={{
-        ...rowTextSx(isStrong),
-        // As tmail-flutter: 8 px after the attachment, 20 px before the edge
+        ...rowDateSx(isStrong),
+        // As tmail-flutter: 8 px after the attachment
         ml: '8px',
-        mr: '20px',
         whiteSpace: 'nowrap',
         // Cut with an ellipsis when its cell is too narrow
         minWidth: 0,

@@ -1,17 +1,23 @@
 // Upstream to twake-ui: yes. A list and the item opened from it, one at a
 // time or side by side depending on the room, is the master-detail pattern
 // of every Twake app (mails, contacts, files); twake-mui has none.
-import { Box, GlobalStyles } from '@linagora/twake-mui'
+import { Box, GlobalStyles, useMediaQuery } from '@linagora/twake-mui'
 import type { CSSObject, Theme } from '@linagora/twake-mui'
 import {
+  createContext,
+  useContext,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
+  useState,
   type FocusEvent,
   type ReactElement,
   type ReactNode
 } from 'react'
 
 import {
+  SCREEN_QUERIES,
   useSlideBreakpoint,
   useScreenSize
 } from '@/ds/useScreenSize/useScreenSize'
@@ -22,14 +28,7 @@ import {
   VIEW_TRANSITION_DURATION_MS
 } from '@/ds/ViewTransition/viewTransition'
 
-/** Width of the list beside an open item (tmail-flutter tablet layout) */
-export const SPLIT_LIST_WIDTH = 375
-
-const LIST_PANE_SX = {
-  width: SPLIT_LIST_WIDTH,
-  borderRight: 1,
-  borderColor: 'divider'
-} as const
+import { SplitListPane, type ListResizing } from './SplitListPane'
 
 /**
  * `view-transition-name` of what changes when an item opens or closes: the
@@ -55,8 +54,8 @@ const fadeIn = (keyframes: string): string =>
 /**
  * The view transitions of a navigation run with `prepareViewTransition`:
  * - one view at a time below `slideBreakpoint` (900 px: phones, small
- *   tablets; 600 px under `WithoutTablets`): a swipe, the item coming in
- *   from the end while the list moves aside, the reverse when going back;
+ *   tablets; 600 px under `WithoutTablets`): the item shows at once, and
+ *   going back slides it down off the screen, over the list;
  * - otherwise (the item pane beside the list from 900 px, the item replacing
  *   the whole width on desktops): a lighter effect, the old view fading
  *   out, then the new one fading in with a short slide;
@@ -67,15 +66,8 @@ const fadeIn = (keyframes: string): string =>
  */
 function transitionStyles(theme: Theme, slideBreakpoint: number): CSSObject {
   return {
-    '@keyframes list-detail-out-start': {
-      to: { transform: 'translateX(-30%)', opacity: 0.6 }
-    },
-    '@keyframes list-detail-in-end': {
-      from: { transform: 'translateX(100%)' }
-    },
-    '@keyframes list-detail-out-end': { to: { transform: 'translateX(100%)' } },
-    '@keyframes list-detail-in-start': {
-      from: { transform: 'translateX(-30%)', opacity: 0.6 }
+    '@keyframes list-detail-out-down': {
+      to: { transform: 'translateY(100%)' }
     },
     '@keyframes list-detail-fade-out': { to: { opacity: 0 } },
     '@keyframes list-detail-fade-in-end': {
@@ -104,17 +96,19 @@ function transitionStyles(theme: Theme, slideBreakpoint: number): CSSObject {
     // The pane leaving on top when going back
     [`${backward}::view-transition-old(${PANE_TRANSITION})`]: { zIndex: 1 },
     [`@media (max-width:${slideBreakpoint - 0.05}px)`]: {
-      [`${forward}::view-transition-old(${PANE_TRANSITION})`]: {
-        animation: slide('list-detail-out-start')
-      },
-      [`${forward}::view-transition-new(${PANE_TRANSITION})`]: {
-        animation: slide('list-detail-in-end')
+      [`::view-transition-old(${PANE_TRANSITION}), ::view-transition-new(${PANE_TRANSITION})`]:
+        { animation: 'none' },
+      // Going back, the list stays where it lands (its group does not move
+      // from the item's rectangle to its own) and the item, held by the
+      // bottom it shares with the list, starts where it was and goes down
+      [`${backward}::view-transition-group(${PANE_TRANSITION})`]: {
+        animation: 'none',
+        overflow: 'visible'
       },
       [`${backward}::view-transition-old(${PANE_TRANSITION})`]: {
-        animation: slide('list-detail-out-end')
-      },
-      [`${backward}::view-transition-new(${PANE_TRANSITION})`]: {
-        animation: slide('list-detail-in-start')
+        insetBlockStart: 'auto',
+        insetBlockEnd: 0,
+        animation: slide('list-detail-out-down')
       }
     },
     [`@media (min-width:${slideBreakpoint}px)`]: {
@@ -130,6 +124,89 @@ function transitionStyles(theme: Theme, slideBreakpoint: number): CSSObject {
         { animation: 'none !important' }
     }
   }
+}
+
+const SplitOnDesktopContext = createContext(false)
+
+/**
+ * When `isEnabled`, the lists inside keep the open item beside them on
+ * desktops too (1200 px and more), as on a large tablet
+ */
+export function SplitOnDesktop({
+  isEnabled,
+  children
+}: {
+  isEnabled: boolean
+  children: ReactNode
+}): ReactElement {
+  return (
+    <SplitOnDesktopContext.Provider value={isEnabled}>
+      {children}
+    </SplitOnDesktopContext.Provider>
+  )
+}
+
+const ListResizingContext = createContext<ListResizing | null>(null)
+
+/**
+ * The lists inside, beside an open item, get a separator the user drags (or
+ * moves with the arrow keys) to set their width, between
+ * `MIN_SPLIT_LIST_WIDTH` and the room `MIN_SPLIT_ITEM_WIDTH` leaves. Without
+ * it, the list is `SPLIT_LIST_WIDTH` wide.
+ */
+export function ResizableList({
+  width,
+  label,
+  onResize,
+  children
+}: ListResizing & { children: ReactNode }): ReactElement {
+  const resizing = useMemo(
+    () => ({ width, label, onResize }),
+    [width, label, onResize]
+  )
+  return (
+    <ListResizingContext.Provider value={resizing}>
+      {children}
+    </ListResizingContext.Provider>
+  )
+}
+
+/** Width of an element, following its changes (0 until measured) */
+function useElementWidth(element: HTMLElement | null): number {
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (element === null) return undefined
+    const measure = (): void => {
+      setWidth(element.clientWidth)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => {
+        window.removeEventListener('resize', measure)
+      }
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+    }
+  }, [element])
+  return width
+}
+
+/** Whether a list and the item opened from it are shown side by side */
+export function useIsSplitLayout(): boolean {
+  const screenSize = useScreenSize()
+  const isSplitOnDesktop = useContext(SplitOnDesktopContext)
+  // A desktop under `WithoutTablets` starts at 600 px: too narrow for both
+  const isBelowDesktop = useMediaQuery(SCREEN_QUERIES.belowDesktop, {
+    noSsr: true
+  })
+  return (
+    screenSize === 'tabletLarge' ||
+    (isSplitOnDesktop && screenSize === 'desktop' && !isBelowDesktop)
+  )
 }
 
 export interface ListDetailLayoutProps {
@@ -151,7 +228,10 @@ function isFocusLost(): boolean {
  * - From 900 to 1199 px, side by side, as tmail-flutter does on large
  *   tablets: the list keeps its width, its scroll and its focus while items
  *   open beside it, and a placeholder fills the room when none is open.
+ *   Under `ResizableList`, a separator between them sets the width of the
+ *   list.
  *   Closing the item gives the focus back to where it was in the list.
+ *   Desktops do the same under `SplitOnDesktop`.
  * - Otherwise one at a time, the item replacing the list: phones, small
  *   tablets, and desktops, where the list has the whole width.
  *
@@ -166,7 +246,7 @@ export function ListDetailLayout({
 }: ListDetailLayoutProps): ReactElement {
   const screenSize = useScreenSize()
   const slideBreakpoint = useSlideBreakpoint()
-  const isSplit = screenSize === 'tabletLarge'
+  const isSplit = useIsSplitLayout()
   // On desktops the pane is the scrolling area of the item: the view
   // transition snapshots a pane that does not move with the scroll, which it
   // would otherwise slide over the bars above it. Below, the page scrolls
@@ -178,6 +258,9 @@ export function ListDetailLayout({
   const hasDetail = detail !== null && detail !== undefined
   const lastListFocusRef = useRef<HTMLElement | null>(null)
   const hadDetailRef = useRef(hasDetail)
+  const resizing = useContext(ListResizingContext)
+  const [room, setRoom] = useState<HTMLElement | null>(null)
+  const roomWidth = useElementWidth(room)
 
   useEffect(() => {
     const hadDetail = hadDetailRef.current
@@ -228,15 +311,15 @@ export function ListDetailLayout({
   }
 
   return (
-    <Box className="u-flex u-h-100">
+    <Box className="u-flex u-h-100" ref={setRoom}>
       {styles}
-      <Box
-        className="u-flex u-flex-column u-flex-shrink-0 u-h-100"
-        sx={LIST_PANE_SX}
+      <SplitListPane
+        resizing={resizing}
+        roomWidth={roomWidth}
         onFocus={handleListFocus}
       >
         {list}
-      </Box>
+      </SplitListPane>
       <Box className="u-flex-auto u-h-100 u-ov-auto" sx={ITEM_PANE_SX}>
         {hasDetail ? detail : placeholder}
       </Box>

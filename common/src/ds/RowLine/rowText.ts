@@ -1,47 +1,32 @@
-import { TMAIL } from '@/ds/TmailColors/tmailColors'
-
-/** Black for an unread email, steel grey (`steelGray400`) once read */
-export const ROW_STRONG_COLOR = TMAIL.textBlack
-export const ROW_MUTED_COLOR = TMAIL.grey
+/** The preview of a row, and anything quieter than its subject */
+export const ROW_MUTED_COLOR = 'text.secondary'
 
 /**
- * The subject, preview and date of a mail list row, as tmail-flutter
- * (`bodySmall`): Inter 12 / 16 with a 0.4 letter spacing; Semi Bold (600)
- * and black when `isStrong` (an unread email), Regular and steel grey
- * otherwise. twake-css has no semi-bold utility (docs/twake-mui-gaps.md).
+ * The sender, subject and preview of a mail list row: twake-mui's `body3`
+ * (Inter 14 / 18.4, 0.25 letter spacing) in `ROW_MUTED_COLOR`, its Semi Bold
+ * twin `subtitle2` in `text.primary` when `isStrong` (an unread email)
  */
 export function rowTextSx(isStrong: boolean): {
-  fontSize: number
-  lineHeight: string
-  letterSpacing: string
-  fontWeight: number
+  typography: string
   color: string
 } {
   return {
-    fontSize: 12,
-    lineHeight: '16px',
-    letterSpacing: '0.4px',
-    fontWeight: isStrong ? 600 : 400,
-    color: isStrong ? ROW_STRONG_COLOR : ROW_MUTED_COLOR
+    typography: isStrong ? 'subtitle2' : 'body3',
+    color: isStrong ? 'text.primary' : ROW_MUTED_COLOR
   }
 }
 
-/**
- * The sender of a mail list row, as tmail-flutter: Inter 15 / 20, Semi Bold
- * and black when unread, Regular and steel grey once read
- */
-export function rowSenderSx(isStrong: boolean): {
-  fontSize: number
-  lineHeight: string
-  letterSpacing: string
+/** The date of a row: twake-mui's `caption` (12 px), Regular or Semi Bold */
+export function rowDateSx(isStrong: boolean): {
+  typography: string
   fontWeight: number
   color: string
 } {
   return {
-    fontSize: 15,
-    lineHeight: '20px',
-    letterSpacing: '0px',
-    fontWeight: isStrong ? 600 : 400,
-    color: isStrong ? ROW_STRONG_COLOR : ROW_MUTED_COLOR
+    ...rowTextSx(isStrong),
+    typography: 'caption',
+    // TODO: use twake-mui's 12 px Regular and Semi Bold variants once they
+    // exist (https://github.com/Crash--/twake-ui/issues/21): `caption` is 500
+    fontWeight: isStrong ? 600 : 400
   }
 }

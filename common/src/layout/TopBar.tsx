@@ -1,4 +1,4 @@
-import { Icon } from '@linagora/twake-icons'
+import { Icon, Cross, Previous } from '@linagora/twake-icons'
 import { IconButton, Tooltip, Typography } from '@linagora/twake-mui'
 import { useEffect, useRef, type ReactElement } from 'react'
 import { Link, useLocation, useMatch, useNavigate } from 'react-router'
@@ -7,11 +7,12 @@ import {
   AppTopBar,
   type AppTopBarSearchActions
 } from '@/ds/AppTopBar/AppTopBar'
-import { ArrowBack, Cancel } from '@/ds/FlutterIcons/FlutterIcons'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import { useCurrentMailboxName } from '@common/features/mailbox/useCurrentMailboxName'
+import { labelDisplayName } from '@common/features/labels/labelDisplayName'
 import { LABEL_PATH } from '@common/features/labels/labelPaths'
 import { useLabels } from '@common/features/labels/queries'
+import { STARRED_PATH } from '@common/features/mailbox/StarredTreeItem'
 import {
   SETTINGS_PATH,
   SETTINGS_SECTIONS
@@ -22,14 +23,10 @@ import {
   useSettingsExitPath
 } from '@common/features/settings/SettingsExitProvider'
 import { useShortcuts } from '@common/features/shortcuts/ShortcutsProvider'
-import {
-  ListFilterSlot,
-  useSelectionBarSlotRef
-} from '@common/features/thread/ListFilterProvider'
+import { useSelectionBarSlotRef } from '@common/features/thread/ListFilterProvider'
 import { usePlatformStatus } from '@common/features/platform/PlatformProvider'
 import { useI18n } from '@common/i18n/useI18n'
 
-import { HelpButton } from './HelpButton'
 import { MailSearchBar } from './MailSearchBar'
 import { SettingsButton } from './SettingsButton'
 
@@ -40,15 +37,18 @@ export interface TopBarProps {
 
 /**
  * The bar of the mail below the desktop size, as tmail-flutter's: a button
- * opening the folders, the current folder, the filter of the list (and the
- * help and the settings under the bar of Twake Workplace; without it the
- * drawer holds them), and the search under it (not in the settings)
+ * opening the folders, the current folder (and the settings under the bar
+ * of Twake Workplace on a tablet; otherwise the drawer holds them), and the
+ * search under it (not in the settings), which has the filters
  */
 export function TopBar({ onOpenFolders }: TopBarProps): ReactElement {
   const { t } = useI18n()
   const screenSize = useScreenSize()
   const isDesktop = screenSize === 'desktop'
   const isPlatformActive = usePlatformStatus() !== 'public'
+  // Phones have their settings at the foot of the drawer. The help of the
+  // platform bar is the Workplace's (`help_link`), not the mail's support
+  const hasSettingsButton = isPlatformActive && screenSize !== 'mobile'
   const mailboxName = useCurrentMailboxName()
   const isSearch = useMatch('/search/*') !== null
   // As tmail-flutter's search view: the back button and the search fill
@@ -65,26 +65,31 @@ export function TopBar({ onOpenFolders }: TopBarProps): ReactElement {
     SETTINGS_SECTIONS.find(candidate => candidate.id === sectionId) ?? null
   const settingsExitPath = useSettingsExitPath()
   const labelId = useMatch(`${LABEL_PATH}/:labelId/*`)?.params.labelId
-  const labelName =
-    useLabels().data?.list.find(label => label.id === labelId)?.displayName ??
-    null
+  const openLabel =
+    useLabels().data?.list.find(label => label.id === labelId) ?? null
+  const labelName = openLabel === null ? null : labelDisplayName(openLabel, t)
+  // The starred emails of every folder: no mailbox in the route
+  const isStarred = useMatch(`${STARRED_PATH}/*`) !== null
   const folderName = isSettings
     ? section === null
       ? t('settings.title')
       : t(section.title)
     : isSearch
       ? t('search.title')
-      : (labelName ?? mailboxName)
+      : isStarred
+        ? t('mailbox.starred')
+        : (labelName ?? mailboxName)
   const searchActions = useRef<AppTopBarSearchActions>(null)
   // As tmail-flutter: the selection bar takes the place of the app bar
   const selectionSlotRef = useSelectionBarSlotRef()
-  // Without the platform the settings open from the drawer, which "Back to
-  // mail" finds closed: the button that opened it takes the focus back
+  // Without the platform, and on phones, the settings open from the drawer,
+  // which "Back to mail" finds closed: the button that opened it takes the
+  // focus back
   const menuRef = useRef<HTMLButtonElement>(null)
   const location = useLocation()
   const isBackFromSettings = isSettingsExitState(location.state)
   useEffect(() => {
-    if (!isBackFromSettings || isPlatformActive) return undefined
+    if (!isBackFromSettings || hasSettingsButton) return undefined
     // After the page under it took the focus on its way in
     const timer = window.setTimeout(() => {
       menuRef.current?.focus()
@@ -92,7 +97,7 @@ export function TopBar({ onOpenFolders }: TopBarProps): ReactElement {
     return () => {
       window.clearTimeout(timer)
     }
-  }, [isBackFromSettings, isPlatformActive, location.key])
+  }, [isBackFromSettings, hasSettingsButton, location.key])
   // On desktops the search is in the page, which handles the shortcut
   useShortcuts(
     { '/': () => searchActions.current?.focusSearch() },
@@ -119,16 +124,9 @@ export function TopBar({ onOpenFolders }: TopBarProps): ReactElement {
         )
       }
       actions={
-        <>
-          <ListFilterSlot />
-          {/* Without the platform they are in the drawer, as tmail-flutter */}
-          {isPlatformActive ? (
-            <>
-              <HelpButton />
-              <SettingsButton />
-            </>
-          ) : null}
-        </>
+        // The search field filters and the settings have the support: no
+        // button doubles them
+        hasSettingsButton ? <SettingsButton /> : null
       }
       menu={{
         label: t('topbar.showFolders'),
@@ -148,7 +146,7 @@ export function TopBar({ onOpenFolders }: TopBarProps): ReactElement {
               aria-label={t('settings.backToMail')}
               data-testid="settings-back-button"
             >
-              <Icon icon={Cancel} size={24} />
+              <Icon icon={Cross} size={24} />
             </IconButton>
           </Tooltip>
         ) : section !== null && !isDesktop ? (
@@ -159,7 +157,7 @@ export function TopBar({ onOpenFolders }: TopBarProps): ReactElement {
               aria-label={t('common.back')}
               data-testid="settings-section-back-button"
             >
-              <Icon icon={ArrowBack} size={24} />
+              <Icon icon={Previous} size={24} />
             </IconButton>
           </Tooltip>
         ) : undefined

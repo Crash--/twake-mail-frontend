@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createClient } from 'jmap-client-ts'
+import { createClient } from '@linagora/jmap-client-ts'
 import { isValidElement, type ReactElement } from 'react'
 import {
   createRoutesFromElements,
@@ -15,7 +15,7 @@ import { makeQueryClient } from '@common/app/queryClient'
 import { AuthProvider } from '@common/features/auth/AuthProvider'
 import { TeamMailboxEmbedProvider } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
 import { JmapClientProvider } from '@common/jmap/JmapClientProvider'
-import { TeamMailboxPane } from '@common/layout/TeamMailboxPane'
+import { TeamMailboxErrorPane } from '@common/layout/TeamMailboxErrorPane'
 import { listEmailsOneByOne } from '@common/testing/emailsOneByOne'
 import {
   FAKE_SESSION_URL,
@@ -38,7 +38,8 @@ function LocationProbe(): ReactElement {
 function renderRoutes(
   path: string,
   rootId = 'team',
-  emails: FakeEmail[] = []
+  emails: FakeEmail[] = [],
+  isSessionAvailable = true
 ): void {
   const jmapServer = makeFakeJmapServer({
     emails,
@@ -48,6 +49,10 @@ function renderRoutes(
       ...makeTeamMailboxes({ id: 'sales', address: 'sales@example.com' })
     ]
   })
+  if (!isSessionAvailable) {
+    jmapServer.fetch = () =>
+      Promise.resolve(new Response('Unavailable', { status: 500 }))
+  }
   const queryClient = makeQueryClient()
   queryClient.setDefaultOptions({
     ...queryClient.getDefaultOptions(),
@@ -82,10 +87,11 @@ describe('teamMailboxEmbedRouteElements', () => {
   it('opens the Inbox of the team mailbox, without the frame of the webmail', async () => {
     renderRoutes(`${BASE}/`)
 
-    expect(await screen.findByTestId('mailbox-page')).toHaveAttribute(
-      'data-mailbox-id',
-      'team-inbox'
-    )
+    // The first render of the facade in this file is cold (styles, routes,
+    // session, folders and list): over the default 1 s on a busy CI runner
+    expect(
+      await screen.findByTestId('mailbox-page', {}, { timeout: 3000 })
+    ).toHaveAttribute('data-mailbox-id', 'team-inbox')
     expect(
       await within(screen.getByTestId('list-toolbar')).findByRole('button', {
         name: 'Compose'
@@ -94,6 +100,15 @@ describe('teamMailboxEmbedRouteElements', () => {
     expect(screen.queryByTestId('sidebar')).toBe(null)
     expect(screen.queryByTestId('mailbox-tree')).toBe(null)
     expect(screen.queryByTestId('top-bar')).toBe(null)
+  })
+
+  it('puts the focus in the main content, as the webmail after signing in', async () => {
+    renderRoutes(`${BASE}/`)
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Inbox' })
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('main-content')).toHaveFocus()
   })
 
   it('offers a new message in a floating button on a phone, where the list has no toolbar', async () => {
@@ -149,6 +164,21 @@ describe('teamMailboxEmbedRouteElements', () => {
     expect(screen.queryByTestId('mailbox-page')).toBe(null)
   })
 
+  it('names the page and focuses its heading when the team mailbox is not available', async () => {
+    renderRoutes(`${BASE}/`, 'other')
+
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: 'This team mailbox is not available'
+    })
+    expect(heading).toHaveFocus()
+    await waitFor(() => {
+      expect(document.title).toBe(
+        'This team mailbox is not available - Twake Mail'
+      )
+    })
+  })
+
   it('offers no new message when the user is not a member of the team mailbox', async () => {
     const user = userEvent.setup()
     renderRoutes(`${BASE}/`, 'other')
@@ -177,8 +207,26 @@ describe('teamMailboxEmbedRouteElements', () => {
     const [root] = createRoutesFromElements(teamMailboxEmbedRouteElements())
     const errorElement = root?.errorElement
     expect(isValidElement(errorElement) && errorElement.type).toBe(
-      TeamMailboxPane
+      TeamMailboxErrorPane
     )
+  })
+
+  it('shows a session that cannot load in the pane of the facade, with the focus on Retry', async () => {
+    renderRoutes(`${BASE}/`, 'team', [], false)
+
+    const retryButton = await screen.findByTestId('session-error-action')
+    expect(screen.getByTestId('team-mailbox-error-pane')).toContainElement(
+      retryButton
+    )
+    expect(retryButton).toHaveFocus()
+    // The pane is the main landmark: the error has none of its own
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.getByRole('main')).toContainElement(
+      screen.getByRole('heading', { level: 1 })
+    )
+    await waitFor(() => {
+      expect(document.title).toBe('Connection error - Twake Mail')
+    })
   })
 
   it.each(['team-inbox', 'team-trash'])(

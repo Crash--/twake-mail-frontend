@@ -1,10 +1,15 @@
+import { Pen } from '@linagora/twake-icons'
 import { Box, Layout } from '@linagora/twake-mui'
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Outlet, useLocation, useMatch } from 'react-router'
 
-import { ComposeIcon } from '@/ds/ComposerIcons/ComposerIcons'
 import { FlatContent, FlatMain } from '@/ds/FlatPanes/FlatPanes'
 import { FloatingActionButton } from '@/ds/FloatingActionButton/FloatingActionButton'
+import {
+  ResizableList,
+  SplitOnDesktop,
+  useIsSplitLayout
+} from '@/ds/ListDetailLayout/ListDetailLayout'
 import { SCRIPT_FOCUS_TARGET } from '@/ds/FocusIndicator/focusIndicator'
 import { SearchRow } from '@/ds/SearchRow/SearchRow'
 import { SkipLink } from '@/ds/SkipLink/SkipLink'
@@ -14,6 +19,10 @@ import {
   ComposerProvider,
   useComposer
 } from '@common/features/composer/ComposerProvider'
+import { MailboxContextBanner } from '@common/features/delegation/MailboxContextBanner'
+import { MailboxSwitcherButton } from '@common/features/delegation/MailboxSwitcherButton'
+import { DelegatedAccessGuard } from '@common/features/delegation/DelegatedAccessGuard'
+import { TeamViewGuard } from '@common/features/delegation/TeamViewGuard'
 import { OfflineNotice } from '@common/features/network/OfflineNotice'
 import { LoadingAnnouncer } from '@common/features/loading/LoadingAnnouncer'
 import { LabelActionsProvider } from '@common/features/labels/LabelActionsProvider'
@@ -37,6 +46,8 @@ import { SentryReportingSync } from '@common/features/sentry/SentryReportingSync
 import { ServerLanguageSync } from '@common/features/settings/ServerLanguageSync'
 import { ServerThemeSync } from '@common/features/settings/ServerThemeSync'
 import { SettingsSidebar } from '@common/features/settings/SettingsSidebar'
+import { listWidthPreference } from '@common/features/settings/listWidthPreference'
+import { splitViewPreference } from '@common/features/settings/splitViewPreference'
 import {
   ShortcutsProvider,
   useShortcuts
@@ -47,6 +58,7 @@ import {
   RecoveryProvider
 } from '@common/features/recovery/RecoveryProvider'
 import { VacationBanner } from '@common/features/vacation/VacationBanner'
+import { useAuthService } from '@common/features/auth/AuthProvider'
 import {
   PlatformProvider,
   usePlatformSdk,
@@ -62,7 +74,7 @@ import { useFocusMainOnNavigation } from './useFocusMainOnNavigation'
 import { useLogout } from './useLogout'
 
 /** The target of the skip link and of the focus after a navigation */
-const MAIN_CONTENT_ID = 'main-content'
+export const MAIN_CONTENT_ID = 'main-content'
 
 /**
  * Frame of the signed-in pages: the platform bar of Twake Workplace (and
@@ -77,42 +89,60 @@ const MAIN_CONTENT_ID = 'main-content'
 export function AppLayout(): ReactElement {
   return (
     <MailProviders>
-      <PlatformProvider>
-        <AppFrame />
-      </PlatformProvider>
+      <AppFrame />
     </MailProviders>
   )
 }
 
+function rememberListWidth(width: number): void {
+  listWidthPreference.write(width)
+}
+
 /**
- * What the mail screens need around them: shortcuts, folder picker,
- * recovery, folder and label actions, composers, list filter
+ * What the mail screens need around them: the Twake Workplace of the user
+ * (its bar, the Drive picker of the composers), shortcuts, folder picker,
+ * recovery, folder and label actions, composers, list filter, the list
+ * beside the open email on desktops when the user chose it, and the width
+ * of that list, which the user drags
  */
 export function MailProviders({
   children
 }: {
   children: ReactNode
 }): ReactElement {
+  const { t } = useI18n()
+  const isSplitOnDesktop = splitViewPreference.useValue()
+  const listWidth = listWidthPreference.useValue()
   return (
-    <ShortcutsProvider>
-      <MailboxPickerProvider>
-        <RecoveryProvider>
-          <FolderActionProgressProvider>
-            <FolderActionsProvider>
-              <LabelActionsProvider>
-                <ComposerProvider>
-                  <SettingsExitProvider>
-                    <ListFilterProvider>
-                      <LoadingAnnouncer>{children}</LoadingAnnouncer>
-                    </ListFilterProvider>
-                  </SettingsExitProvider>
-                </ComposerProvider>
-              </LabelActionsProvider>
-            </FolderActionsProvider>
-          </FolderActionProgressProvider>
-        </RecoveryProvider>
-      </MailboxPickerProvider>
-    </ShortcutsProvider>
+    <PlatformProvider>
+      <ShortcutsProvider>
+        <MailboxPickerProvider>
+          <RecoveryProvider>
+            <FolderActionProgressProvider>
+              <FolderActionsProvider>
+                <LabelActionsProvider>
+                  <ComposerProvider>
+                    <SettingsExitProvider>
+                      <ListFilterProvider>
+                        <SplitOnDesktop isEnabled={isSplitOnDesktop}>
+                          <ResizableList
+                            width={listWidth}
+                            label={t('layout.resizeList')}
+                            onResize={rememberListWidth}
+                          >
+                            <LoadingAnnouncer>{children}</LoadingAnnouncer>
+                          </ResizableList>
+                        </SplitOnDesktop>
+                      </ListFilterProvider>
+                    </SettingsExitProvider>
+                  </ComposerProvider>
+                </LabelActionsProvider>
+              </FolderActionsProvider>
+            </FolderActionProgressProvider>
+          </RecoveryProvider>
+        </MailboxPickerProvider>
+      </ShortcutsProvider>
+    </PlatformProvider>
   )
 }
 
@@ -130,14 +160,18 @@ function AppFrame(): ReactElement {
   const isMailboxEmailOpen =
     useMatch('/mailbox/:mailboxId/email/:emailId/*') !== null
   const isSearchEmailOpen = useMatch('/search/email/:emailId/*') !== null
-  // As tmail-flutter: the filters of the results above the card of the list
   const isSearchResults = useMatch('/search') !== null
   const isEmailOpen = isMailboxEmailOpen || isSearchEmailOpen
+  const isSplit = useIsSplitLayout()
   const isSettings = isSettingsPath(location.pathname)
-  // The search is in tmail-flutter's bar without the platform; with it (its
-  // own bar) or framed by the Workplace, it is at the top of the page
+  // In basic mode, as tmail-flutter, the settings are behind the initial of
+  // the user in the bar (`AccountMenu`) alone. After an SSO sign-in the gear
+  // stays when the Workplace is out of reach, where users look for it
+  const platformSdk = usePlatformSdk()
   const platformStatus = usePlatformStatus()
-  const hasFlutterBar = usePlatformSdk() !== null && platformStatus === 'public'
+  const isBasicMode = useAuthService().mode !== 'oidc'
+  const hasSettingsButton =
+    platformSdk === null || platformStatus !== 'public' || !isBasicMode
   // As tmail-flutter, it makes way for the selection
   const isSelectingEmails = useIsSelectingEmails()
   const showComposeFab =
@@ -146,7 +180,10 @@ function AppFrame(): ReactElement {
     !isSelectingEmails &&
     // Nor on the search results, as tmail-flutter's search view
     !isSearchResults &&
-    (!isEmailOpen || screenSize === 'tabletLarge')
+    (!isEmailOpen || isSplit)
+
+  // The list scrolls in it: the floating button folds while the user scrolls it
+  const mainContentRef = useRef<HTMLDivElement>(null)
 
   const handleOpenFolders = (): void => {
     setDrawerLocationKey(location.key)
@@ -183,13 +220,15 @@ function AppFrame(): ReactElement {
       <ServerLanguageSync />
       <ServerThemeSync />
       <InboxUnreadTitle />
+      <TeamViewGuard />
+      <DelegatedAccessGuard />
       <OfflineNotice />
       <SentryReportingSync />
       {/* The reply bar of an open email is at the bottom of the screen too */}
       <FeedbackWidget hasBottomAction={showComposeFab || isEmailOpen} />
       <AppHeader
         onOpenFolders={handleOpenFolders}
-        isEmailFullScreen={isEmailOpen && screenSize !== 'tabletLarge'}
+        isEmailFullScreen={isEmailOpen && !isSplit}
       />
       {/* The top bar is in the flow, not fixed over the layout: no room to
           reserve for it (docs/twake-mui-gaps.md) */}
@@ -207,22 +246,32 @@ function AppFrame(): ReactElement {
             onCompose={handleCompose}
           />
         )}
-        <FlatMain
-          inset={isDesktop}
-          header={isDesktop && isSearchResults ? <SearchFiltersHeader /> : null}
-        >
-          {isDesktop && !isSettings && !hasFlutterBar ? (
+        <FlatMain>
+          {/* The search starts the page, level with the compose button */}
+          {isDesktop && !isSettings ? (
             <SearchRow
               search={<MailSearchRow />}
-              actions={<SettingsButton />}
+              actions={
+                <>
+                  <MailboxSwitcherButton />
+                  {hasSettingsButton ? <SettingsButton /> : null}
+                </>
+              }
               data-testid="search-row"
             />
           ) : null}
+          {isDesktop && isSearchResults ? (
+            <Box className="u-ph-1 u-pb-half">
+              <SearchFiltersHeader />
+            </Box>
+          ) : null}
+          <MailboxContextBanner />
           <VacationBanner />
           <RecoveryBanner />
           <FolderActionProgressBanner />
           <QuotaBanner />
           <FlatContent
+            ref={mainContentRef}
             id={MAIN_CONTENT_ID}
             tabIndex={-1}
             {...SCRIPT_FOCUS_TARGET}
@@ -235,7 +284,8 @@ function AppFrame(): ReactElement {
       {showComposeFab ? (
         <FloatingActionButton
           label={t('sidebar.newMessage')}
-          icon={ComposeIcon}
+          icon={Pen}
+          follow={mainContentRef}
           onClick={handleCompose}
           data-testid="compose-email-button"
         />

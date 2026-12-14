@@ -51,6 +51,16 @@ export function findTrailingBlock(
   }
 }
 
+/** Whether `position` is inside a top-level block that is not a footer */
+export function isInEditableBlock(
+  doc: ProseMirrorNode,
+  position: number,
+  isFooter: (node: ProseMirrorNode) => boolean
+): boolean {
+  const resolved = doc.resolve(position)
+  return resolved.depth > 0 && !isFooter(resolved.node(1))
+}
+
 /**
  * A paragraph at the start of a document made of footer blocks only, null
  * when the document has something to type in.
@@ -125,16 +135,46 @@ export const SmartTrailingBlock = Extension.create<SmartTrailingBlockOptions>({
               ) {
                 return false
               }
-              const info = findTrailingBlock(view.state.doc, isFooter)
+              // The end of a drag that selected text
+              if (
+                view.state.selection instanceof TextSelection &&
+                !view.state.selection.empty
+              ) {
+                return false
+              }
+              const { doc } = view.state
               const position = view.posAtCoords({
                 left: event.clientX,
                 top: event.clientY
               })
-              // A click in the editable content: ProseMirror's business
+              const isBelowAll =
+                position?.inside === -1 && position.pos === doc.content.size
+              // Below a last block the user writes in (a quote): after it
+              const info =
+                isBelowAll && doc.lastChild && !isFooter(doc.lastChild)
+                  ? {
+                      editableEnd: doc.content.size,
+                      needsParagraph: !doc.lastChild.isTextblock
+                    }
+                  : findTrailingBlock(doc, isFooter)
+              // A click in the editable content, or in a block after the
+              // footer that is not one (a quote the user edits):
+              // ProseMirror's business
               if (position && position.pos < info.editableEnd) return false
+              if (
+                !isBelowAll &&
+                position &&
+                isInEditableBlock(doc, position.pos, isFooter)
+              ) {
+                return false
+              }
               // A click on a footer when the content ends with a text
               // block: the mouse selects that block (Delete removes it)
-              if (!info.needsParagraph && lastPointerType === 'mouse') {
+              if (
+                !isBelowAll &&
+                !info.needsParagraph &&
+                lastPointerType === 'mouse'
+              ) {
                 return false
               }
               const { tr, schema } = view.state

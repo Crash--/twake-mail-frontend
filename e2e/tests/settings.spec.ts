@@ -9,6 +9,18 @@ const PNG = Buffer.from(
 )
 
 test.describe('SET settings', () => {
+  test('SET-60 Enter in a field saves the identity', async ({ page, user }) => {
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const settings = await mailbox.openSettings()
+    await settings.createIdentityButton.click()
+    await settings.identityDialog
+      .getByTestId('identity-name-input')
+      .fill('By enter')
+    await page.keyboard.press('Enter')
+    await expect(settings.identityDialog).toBeHidden()
+    await expect(settings.identity('By enter')).toBeVisible()
+  })
+
   test(
     'SET-02 choosing the default identity with its radio',
     { tag: '@mobile' },
@@ -50,6 +62,50 @@ test.describe('SET settings', () => {
     }
   )
 
+  test(
+    'SET-19 the edit and delete buttons of a profile show on hover or focus, always on a touch screen, with 16 px icons',
+    { tag: '@mobile' },
+    async ({ page, user }) => {
+      const mailbox = await new LoginPage(page).loginAs(user)
+      const settings = await mailbox.openSettings()
+      await settings.open('profiles')
+      await settings.createIdentity({ name: 'Hover Identity' })
+      const row = settings.identity('Hover Identity')
+      const edit = row.getByTestId('identity-edit-button')
+      const remove = row.getByTestId('identity-delete-button')
+      const opacity = (): Promise<string> =>
+        edit.evaluate(button => {
+          const actions = button.closest('[data-row-actions]')
+          return actions === null ? '' : getComputedStyle(actions).opacity
+        })
+
+      for (const button of [edit, remove]) {
+        const icon = await button.locator('svg').boundingBox()
+        expect(icon?.width).toBeCloseTo(16, 0)
+        expect(icon?.height).toBeCloseTo(16, 0)
+      }
+
+      const isTouch = await page.evaluate(
+        () => window.matchMedia('(hover: none)').matches
+      )
+      if (isTouch) {
+        await expect.poll(opacity).toBe('1')
+        return
+      }
+      await page.mouse.move(0, 0)
+      await expect.poll(opacity).toBe('0')
+      await row.hover()
+      await expect.poll(opacity).toBe('1')
+      await page.mouse.move(0, 0)
+      await expect.poll(opacity).toBe('0')
+      // Still in the tab order: the focus shows them
+      await edit.focus()
+      await expect(edit).toBeFocused()
+      await expect.poll(opacity).toBe('1')
+      await expectNoA11yViolations(page)
+    }
+  )
+
   test('SET-04 an identity is created, edited and deleted', async ({
     page,
     user,
@@ -69,8 +125,7 @@ test.describe('SET settings', () => {
       'Reply to: Help desk <help@example.com>'
     )
     await expect(support).toContainText('Bcc: archive@example.com')
-    // As tmail-flutter: "--", then the signature as it is written
-    await expect(support).toContainText('--')
+    // Under the row, the signature as it is written
     await expect(support.getByTestId('identity-item-signature')).toHaveText(
       'The support team'
     )
@@ -132,6 +187,54 @@ test.describe('SET settings', () => {
         (await jmap.getIdentities()).map(identity => identity.name)
       )
       .not.toContain('Support desk')
+  })
+
+  test('SET-17 an identity without a display name shows by its address, is edited with a blank name and sends a bare From', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    // As James creates the identity of an account: named after its address
+    const [own] = await jmap.getIdentities()
+    if (typeof own?.id !== 'string') throw new Error('No identity')
+    await jmap.call('Identity/set', {
+      update: { [own.id]: { name: user.email } }
+    })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const settings = await mailbox.openSettings()
+    await settings.open('profiles')
+
+    // In the list: the address, once, as the title
+    const bare = settings.identity(user.email)
+    await expect(bare).toBeVisible()
+    await expect(bare.getByText(user.email, { exact: true })).toHaveCount(1)
+
+    // In the form: no name, and none saved in its place
+    await bare.getByTestId('identity-edit-button').click()
+    await expect(
+      settings.identityDialog.getByTestId('identity-name-input')
+    ).toHaveValue('')
+    await expectNoA11yViolations(page)
+    await settings.identityDialog.getByTestId('save-identity-button').click()
+    await expect(settings.identityDialog).toBeHidden()
+    await expect
+      .poll(async () => {
+        const identities = await jmap.getIdentities()
+        return identities.find(identity => identity.id === own.id)?.name
+      })
+      .toBe('')
+    await expect(settings.identity(user.email)).toBeVisible()
+
+    // In the composer: From shows and sends the bare address
+    await settings.createIdentity({ name: 'Support' })
+    await settings.backToMail()
+    const composer = await mailbox.compose()
+    await composer.fill({ to: [user.email], subject: 'Bare From' })
+    await composer.showIdentity()
+    await expect(composer.identitySelect).toHaveText(user.email)
+    await composer.send()
+    const received = await jmap.waitForEmail({ subject: 'Bare From' })
+    expect(received.from).toEqual([{ name: null, email: user.email }])
   })
 
   test('SET-05 a signature image is published as a public asset', async ({

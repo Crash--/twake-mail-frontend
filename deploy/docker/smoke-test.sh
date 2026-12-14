@@ -89,6 +89,31 @@ expect '/push-worker.js is never cached' "$(header /push-worker.js Cache-Control
 expect '/push-worker.js is served as JavaScript' \
   "$(header /push-worker.js Content-Type)" '*javascript*'
 expect '/version.js is written by the build' "$(body "$BASE/version.js")" 'var APP_VERSION = *'
+version_json="$(body "$BASE/version.json")"
+expect '/version.json names the build' "$version_json" '{"build":"*",*'
+expect '/version.json is valid JSON' \
+  "$(printf '%s' "$version_json" | python3 -m json.tool >/dev/null 2>&1 && echo valid || echo invalid)" 'valid'
+expect '/version.json carries the English and French notes of release-notes/' \
+  "$(printf '%s' "$version_json" | python3 -c '
+import json, sys
+notes = json.load(sys.stdin).get("notes") or {}
+print("ok" if all(str(notes.get(lang, "")).startswith("- ") for lang in ("en", "fr")) else "missing")
+' 2>/dev/null || echo invalid)" 'ok'
+expect '/version.json is never cached' "$(header /version.json Cache-Control)" 'no-store*'
+expect '/missing.js is still a 404' \
+  "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/missing.js")" '404'
+expect '/i18n-overrides.js, not mounted, is an empty script' \
+  "$(curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$BASE/i18n-overrides.js")" \
+  '200 application/javascript* 0'
+expect '/i18n-overrides.js is never cached' "$(header /i18n-overrides.js Cache-Control)" 'no-store*'
+expect '/i18n-overrides.js has the security headers' \
+  "$(header /i18n-overrides.js X-Content-Type-Options)" 'nosniff'
+for scheme in light dark; do
+  expect "the $scheme image of release-notes/ is served" \
+    "$(header "/release-notes/whats-new-$scheme.png" Content-Type)" 'image/png'
+  expect "the $scheme image of release-notes/ is revalidated" \
+    "$(header "/release-notes/whats-new-$scheme.png" Cache-Control)" 'no-cache'
+done
 script="$(body "$BASE/" | grep -o 'src="/static/js/index[^"]*"' | head -1 | cut -d'"' -f2)"
 expect 'hashed assets are cached for a year' "$(header "$script" Cache-Control)" '*immutable*'
 worker="$(docker exec "$NAME" sh -c 'cd /usr/share/nginx/html && ls static/assets/pdf.worker*.mjs | head -1')"
@@ -102,6 +127,13 @@ expect 'the PDF worker carries nosniff' "$(header "/$worker" X-Content-Type-Opti
 expect 'the PDF worker carries the Referrer-Policy' "$(header "/$worker" Referrer-Policy)" 'same-origin'
 expect 'assets are served pre-compressed' \
   "$(header "$script" Content-Encoding -H 'Accept-Encoding: gzip')" 'gzip'
+logo=/assets/assets/images/ic_logo_with_text.svg
+dark_logo=/assets/assets/images/ic_logo_with_text_dark.svg
+expect 'the logotype is served at the path of tmail-flutter' "$(body "$BASE$logo")" '<svg *'
+expect 'the logotype is revalidated' "$(header "$logo" Cache-Control)" 'no-cache'
+expect 'the dark logotype is served' "$(body "$BASE$dark_logo")" '<svg *'
+expect 'the dark logotype is revalidated' "$(header "$dark_logo" Cache-Control)" 'no-cache'
+expect 'the logotype carries nosniff' "$(header "$logo" X-Content-Type-Options)" 'nosniff'
 csp="$(header / Content-Security-Policy)"
 expect 'Content-Security-Policy sent' "$csp" "default-src 'self';*"
 expect 'CSP: inline script allowed by its hash' "$csp" "*script-src 'self' 'sha256-*"
@@ -142,11 +174,19 @@ SENTRY_ENABLED=false
 SENTRY_DSN=https://publickey@ingest-off.example.com/1
 ENVFILE
 chmod 644 "$CONFIG_DIR/env.file"
+# A logotype of the deployment, mounted as over tmail-flutter's image
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 2"><title>custom-logo</title></svg>' \
+  >"$CONFIG_DIR/logo.svg"
+chmod 644 "$CONFIG_DIR/logo.svg"
 docker run -d --name "$ENV_FILE_NAME" \
   --read-only --tmpfs /tmp --user 101 --cap-drop ALL --security-opt no-new-privileges \
   -p 127.0.0.1::80 -e CSP_WEBFINGER_DISCOVERY=false -e SENTRY_FEEDBACK_ENABLED=true \
-  -e "TWAKE_SPACE_URL=https://space.example.com/it's" \
+  -e "TWAKE_SPACE_URL=https://space.example.com/it's" -e TDRIVE_ENABLED=true \
+  -e SAVE_TO_DRIVE_ENABLED=true -e DRIVE_VIEWER_ENABLED=true \
+  -e NEW_VERSION_CHECK_ENABLED=true \
+  -e 'RELEASE_NOTES_URL=https://chat.example.com/rooms/!release%3Aexample.com' \
   -v "$CONFIG_DIR/env.file:/usr/share/nginx/html/assets/env.file:ro" \
+  -v "$CONFIG_DIR/logo.svg:/usr/share/nginx/html/assets/assets/images/ic_logo_with_text.svg:ro" \
   "$IMAGE" >/dev/null
 ENV_FILE_BASE="http://$(docker port "$ENV_FILE_NAME" 80/tcp | head -1)"
 for _ in $(seq 1 30); do
@@ -157,6 +197,12 @@ env_js="$(body "$ENV_FILE_BASE/.env.js")"
 expect 'env.file: /.env.js generated' "$env_js" "*var SERVER_URL = 'https://jmap.example.com/';*"
 expect 'env.file: quotes removed' "$env_js" "*var WEB_OIDC_CLIENT_ID = 'teammail-web';*"
 expect 'env.file: TWAKE_SPACE_URL from the environment' "$env_js" "*var TWAKE_SPACE_URL = 'https://space.example.com/it\\\\'s';*"
+expect 'env.file: TDRIVE_ENABLED from the environment' "$env_js" "*var TDRIVE_ENABLED = 'true';*"
+expect 'env.file: SAVE_TO_DRIVE_ENABLED from the environment' "$env_js" "*var SAVE_TO_DRIVE_ENABLED = 'true';*"
+expect 'env.file: DRIVE_VIEWER_ENABLED from the environment' "$env_js" "*var DRIVE_VIEWER_ENABLED = 'true';*"
+expect 'env.file: NEW_VERSION_CHECK_ENABLED from the environment' "$env_js" "*var NEW_VERSION_CHECK_ENABLED = 'true';*"
+expect 'env.file: RELEASE_NOTES_URL from the environment' "$env_js" \
+  "*var RELEASE_NOTES_URL = 'https://chat.example.com/rooms/!release%3Aexample.com';*"
 expect 'env.file: trailing comment removed' "$env_js" "*var OIDC_SCOPES = 'openid,profile,email,offline_access';*"
 forward_line="$(grep '^var FORWARD_WARNING_MESSAGE' <<<"$env_js" || true)"
 expected_line='var FORWARD_WARNING_MESSAGE = '"'It\\'s a \\\\ test';"
@@ -179,6 +225,9 @@ fi
 env_js_headers="$(curl -fsS -o /dev/null -D - "$ENV_FILE_BASE/.env.js" | tr -d '\r')"
 expect 'env.file: /.env.js is never cached' "$env_js_headers" '*no-store*'
 expect 'env.file: /.env.js is JavaScript' "$env_js_headers" '*application/javascript*'
+expect 'a mounted logotype replaces the default one' \
+  "$(body -H 'Accept-Encoding: gzip' "$ENV_FILE_BASE/assets/assets/images/ic_logo_with_text.svg")" \
+  '*custom-logo*'
 
 # --- As the linagora/tmail-frontend Helm chart (1.0.12) runs it ----------------
 # Port 80, probes on /, env.file and app_dashboard.json mounted at the paths of the

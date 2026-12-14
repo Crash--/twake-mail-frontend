@@ -1,13 +1,15 @@
-import { Icon } from '@linagora/twake-icons'
+import { Icon, Attachment } from '@linagora/twake-icons'
 import { Skeleton, Typography } from '@linagora/twake-mui'
-import type { EmailAddress } from 'jmap-client-ts'
-import { useRef, useState, type ReactElement, type ReactNode } from 'react'
-
+import type { EmailAddress } from '@linagora/jmap-client-ts'
 import {
-  firstLetterOf,
-  GradientAvatar
-} from '@/ds/GradientAvatar/GradientAvatar'
-import { Attachment } from '@/ds/FlutterIcons/FlutterIcons'
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject
+} from 'react'
+
+import { GradientAvatar } from '@/ds/GradientAvatar/GradientAvatar'
 import { MessageHeader } from '@/ds/MessageHeader/MessageHeader'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import { MessageThreadItem } from '@/ds/MessageThread/MessageThreadItem'
@@ -17,7 +19,12 @@ import { MessageText } from '@/ds/MessageText/MessageText'
 import { StatusDot } from '@/ds/StatusDot/StatusDot'
 import { WarningAvatarBadge } from '@/ds/WarningAvatarBadge/WarningAvatarBadge'
 import { AddressLine } from '@common/features/email/AddressLine'
-import { formatAddressName } from '@common/features/email/addresses'
+import {
+  addressAvatar,
+  formatAddressName,
+  onBehalfSender
+} from '@common/features/email/addresses'
+import { BodyLoadErrorBanner } from '@common/features/email/BodyLoadErrorBanner'
 import { EmailMessageBody } from '@common/features/email/EmailMessageBody'
 import { EmailViewActions } from '@common/features/email/EmailViewActions'
 import { isMarkedImportant } from '@common/features/email/importance'
@@ -27,16 +34,20 @@ import { messageMailboxId } from '@common/features/email/messageMailbox'
 import type { EmailDetail } from '@common/features/email/queries'
 import { SenderLine } from '@common/features/email/SenderLine'
 import {
+  parseSmimeStatus,
+  SMIME_STATUS_HEADER
+} from '@common/features/email/smimeStatus'
+import {
   TwpWarningBanners,
   useVisibleTwpWarnings
 } from '@common/features/email/TwpWarningBanners'
+import { RestrictedDistributionBanner } from '@common/features/email/RestrictedDistributionBanner'
 import { hasDangerWarning } from '@common/features/email/twpWarnings'
 import { useEmail } from '@common/features/email/useEmail'
 import { useReadReceiptRequest } from '@common/features/email/useReadReceiptRequest'
 import { useUnsubscribe } from '@common/features/email/useUnsubscribe'
 import type { EmailActionId } from '@common/features/emailActions/emailActionItems'
 import { EmailActionRequiredTag } from '@common/features/ai/EmailActionRequiredTag'
-import { EmailLabels } from '@common/features/labels/EmailLabels'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { useShowsSenderPriority } from '@common/features/settings/serverSettings'
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
@@ -66,24 +77,15 @@ function DetailAvatar({ detail }: { detail: EmailDetail }): ReactElement {
   )
 }
 
-/** As tmail-flutter: the first letter on the gradient of the address */
+/** The avatar of the sender, as in the list */
 function SenderAvatar({
   sender
 }: {
   sender: EmailAddress | null
 }): ReactElement {
-  const name = sender?.name ?? ''
-  const address = sender?.email ?? ''
   // tmail-flutter: 44 px on phones, 32 px elsewhere
   const isPhone = useScreenSize() === 'mobile'
-  return (
-    <GradientAvatar
-      text={firstLetterOf(name === '' ? address : name)}
-      colorKey={address}
-      size={isPhone ? 44 : 32}
-      fontSize={isPhone ? 20 : 18}
-    />
-  )
+  return <GradientAvatar {...addressAvatar(sender)} size={isPhone ? 44 : 32} />
 }
 
 function ExpandedAvatar({
@@ -107,6 +109,8 @@ interface ExpandedBodyProps {
   openedMailboxId: string | null
   onAction: (id: EmailActionId) => void
   onRemoteContentShown: () => void
+  /** The header of the message: takes the focus after a retried body */
+  headerRef: RefObject<HTMLElement | null>
 }
 
 const RECIPIENT_LINES: readonly {
@@ -163,6 +167,7 @@ function ExpandedSender({
     <>
       <SenderLine
         sender={detail?.from?.[0] ?? sender}
+        smimeStatus={parseSmimeStatus(detail?.[SMIME_STATUS_HEADER])}
         onUnsubscribe={
           detail !== null && canUnsubscribe(detail)
             ? () => {
@@ -189,24 +194,22 @@ function ExpandedSender({
 }
 
 /**
- * The content of an expanded message: its sender (with the address menu),
- * recipients, labels and body, as the single email view has them; the
- * answers are in the bar at the bottom of the conversation, and its actions
- * beside its header
+ * The recipients of an expanded message, under its header and in the
+ * surface of its hover, once the message is loaded. As tmail-flutter: the
+ * names on one line, the addresses once the chevron is open
  */
-function ExpandedBody({
-  detail,
-  openedMailboxId,
-  onAction,
-  onRemoteContentShown
-}: ExpandedBodyProps): ReactElement {
-  useReadReceiptRequest(detail)
-  const { data: mailboxes = [] } = useMailboxes()
-  const mailboxId = messageMailboxId(detail, openedMailboxId, mailboxes)
+function ExpandedRecipients({
+  emailId
+}: {
+  emailId: string
+}): ReactElement | null {
+  const { data: detail } = useEmail(emailId)
   const { indent, pullUp } = useRecipientsPlace()
-  // A draft is not read but written: the composer edits it
-  const isDraft = hasKeyword(detail, DRAFT)
   const [isRecipientsOpen, setIsRecipientsOpen] = useState(false)
+  if (detail === null || detail === undefined) return null
+  // Written by someone for the address it is from (a team mailbox, a
+  // delegate)
+  const sentBy = onBehalfSender(detail)
   const recipientLines = RECIPIENT_LINES.map(line => ({
     ...line,
     addresses: detail[line.field]
@@ -218,35 +221,68 @@ function ExpandedBody({
       0
     ) > 1
   return (
+    <Indent size={indent} pullUp={pullUp}>
+      <AddressLine
+        label="email.sentBy"
+        addresses={sentBy === null ? null : [sentBy]}
+        isOpen
+        data-testid="conversation-message-sender-header"
+      />
+      <InlineGroup gap={0.5}>
+        {recipientLines.map(({ label, addresses, testId }, index) => (
+          <AddressLine
+            key={testId}
+            label={label}
+            addresses={addresses}
+            isOpen={isRecipientsOpen}
+            onToggle={
+              hasSeveralRecipients && index === recipientLines.length - 1
+                ? () => {
+                    setIsRecipientsOpen(current => !current)
+                  }
+                : null
+            }
+            data-testid={testId}
+          />
+        ))}
+      </InlineGroup>
+    </Indent>
+  )
+}
+
+/**
+ * The content of an expanded message, its recipients being under its header
+ * (`ExpandedRecipients`): the body, as the single email view has it; the
+ * answers are in the bar at the bottom of the conversation, and its actions
+ * beside its header. Its labels are not repeated here: as tmail-flutter (only the
+ * `EmailSubjectWidget` of the first email of the thread detail shows them),
+ * they are on the line of the subject of the conversation, once (issue #668)
+ */
+function ExpandedBody({
+  detail,
+  openedMailboxId,
+  onAction,
+  onRemoteContentShown,
+  headerRef
+}: ExpandedBodyProps): ReactElement {
+  useReadReceiptRequest(detail)
+  const { data: mailboxes = [] } = useMailboxes()
+  const mailboxId = messageMailboxId(detail, openedMailboxId, mailboxes)
+  // A draft is not read but written: the composer edits it
+  const isDraft = hasKeyword(detail, DRAFT)
+  return (
     <>
-      <Indent size={indent} pullUp={pullUp}>
-        {/* As tmail-flutter: the names on one line, the addresses once
-            the chevron is open */}
-        <InlineGroup gap={0.5}>
-          {recipientLines.map(({ label, addresses, testId }, index) => (
-            <AddressLine
-              key={testId}
-              label={label}
-              addresses={addresses}
-              isOpen={isRecipientsOpen}
-              onToggle={
-                hasSeveralRecipients && index === recipientLines.length - 1
-                  ? () => {
-                      setIsRecipientsOpen(current => !current)
-                    }
-                  : null
-              }
-              data-testid={testId}
-            />
-          ))}
-        </InlineGroup>
-      </Indent>
-      <EmailActionRequiredTag email={detail} mailboxId={mailboxId} />
-      <EmailLabels emails={[detail]} mailboxId={mailboxId} />
+      <EmailActionRequiredTag
+        emails={[detail]}
+        mailboxId={mailboxId}
+        className="u-mt-half"
+      />
+      <RestrictedDistributionBanner email={detail} />
       <TwpWarningBanners email={detail} mailboxId={mailboxId} />
       <EmailMessageBody
         email={detail}
         onRemoteContentShown={onRemoteContentShown}
+        retryFocusTarget={headerRef}
       />
       {isDraft ? (
         <ConversationDraftActions
@@ -264,24 +300,40 @@ interface MessageContentProps {
   openedMailboxId: string | null
   onAction: (id: EmailActionId) => void
   onRemoteContentShown: () => void
+  /** The header of the message: takes the focus after a retried message */
+  headerRef: RefObject<HTMLElement | null>
 }
 
 function MessageContent({
   emailId,
   openedMailboxId,
   onAction,
-  onRemoteContentShown
+  onRemoteContentShown,
+  headerRef
 }: MessageContentProps): ReactElement | null {
   const query = useEmail(emailId)
   const isPhone = useScreenSize() === 'mobile'
-  // About the height of a short message (the line of its recipients, under
-  // the name, and a short text), so that the ones below the one the
-  // conversation opened on do not move when it loads; on a phone the
-  // recipients are under the date rather than pulled up beside the avatar
+  // Never an empty message that would pass for the real one (tf#3487)
+  const errorBanner = (
+    <BodyLoadErrorBanner
+      onRetry={() => {
+        void query.refetch()
+      }}
+      focusTarget={headerRef}
+    />
+  )
   if (query.isPending) {
-    return <Skeleton variant="rounded" height={isPhone ? 108 : 70} />
+    // A retry starts over without data: the banner stays meanwhile, and
+    // the focus on its Retry button when it fails again
+    if (query.errorUpdateCount > 0) return errorBanner
+    // About the height of a short message (the line of its recipients,
+    // under the name, and a short text), so that the ones below the one
+    // the conversation opened on do not move when it loads; on a phone the
+    // recipients are under the date rather than pulled up beside the avatar
+    return <Skeleton variant="rounded" height={isPhone ? 85 : 70} />
   }
-  if (query.data === null || query.data === undefined) return null
+  if (query.isError) return errorBanner
+  if (query.data === null) return null
   return (
     <ExpandedBody
       key={query.data.id}
@@ -289,6 +341,7 @@ function MessageContent({
       openedMailboxId={openedMailboxId}
       onAction={onAction}
       onRemoteContentShown={onRemoteContentShown}
+      headerRef={headerRef}
     />
   )
 }
@@ -352,6 +405,8 @@ export interface ConversationMessageProps {
   email: EmailListItemData
   isExpanded: boolean
   onToggle: (emailId: string) => void
+  /** False: the only message of its conversation, which stays expanded */
+  isCollapsible?: boolean
   /** The folder the conversation is open from, null from search results */
   openedMailboxId: string | null
   /** After an action of the message changed it */
@@ -362,11 +417,13 @@ export interface ConversationMessageProps {
   isTarget?: boolean
   /** Id of the subject and count of the conversation, read with the target */
   describedById?: string
+  /** Kept in view instead of the header when it opens (first message) */
+  revealedHeading?: RefObject<HTMLElement | null> | null
 }
 
 /**
  * A message of a conversation. Collapsed: sender, date and one line of
- * preview, bold and marked when unread. Expanded: the message itself, with
+ * preview, Semi Bold and marked when unread. Expanded: the message itself, with
  * the actions of the single email view. Marked unread, it collapses and its
  * header keeps the focus.
  */
@@ -374,19 +431,20 @@ export function ConversationMessage({
   email,
   isExpanded,
   onToggle,
+  isCollapsible = true,
   openedMailboxId,
   onAction,
   onRemoteContentShown,
   isTarget = false,
-  describedById = ''
+  describedById = '',
+  revealedHeading = null
 }: ConversationMessageProps): ReactElement {
   const { t, lang } = useI18n()
   const toggleRef = useRef<HTMLButtonElement>(null)
-  useRevealOnOpen(toggleRef, isTarget, describedById)
+  useRevealOnOpen(toggleRef, isTarget, describedById, revealedHeading)
   const sender = email.from?.[0] ?? null
   const isUnread = !hasKeyword(email, SEEN)
   const isDraft = hasKeyword(email, DRAFT)
-  const emphasis = isUnread ? 'u-fw-bold' : ''
   const showsImportant = useShowsSenderPriority() && isMarkedImportant(email)
   const headerDate = formatHeaderDate(email.receivedAt, lang)
 
@@ -437,7 +495,7 @@ export function ConversationMessage({
               </span>
             ) : (
               <>
-                <MessageText variant="compactName" className={emphasis}>
+                <MessageText variant="compactName" isStrong={isUnread}>
                   {sender ? formatAddressName(sender) : ''}
                 </MessageText>
                 {email.hasAttachment ? (
@@ -447,7 +505,7 @@ export function ConversationMessage({
                     aria-label={t('email.attachment')}
                   />
                 ) : null}
-                <MessageText variant="compact">
+                <MessageText variant="meta">
                   <time
                     dateTime={email.receivedAt}
                     title={formatFullDate(email.receivedAt, lang)}
@@ -461,11 +519,12 @@ export function ConversationMessage({
           {isExpanded ? null : (
             <MessageText
               variant="compact"
+              isStrong={isUnread}
               noWrap
               className="u-db"
               data-testid="conversation-message-preview"
             >
-              <span className={emphasis}>{email.preview}</span>
+              {email.preview}
             </MessageText>
           )}
         </>
@@ -502,8 +561,12 @@ export function ConversationMessage({
       onToggle={() => {
         onToggle(email.id)
       }}
+      isCollapsible={isCollapsible}
       header={header}
       headerEnd={headerEnd}
+      headerBelow={
+        isExpanded ? <ExpandedRecipients emailId={email.id} /> : null
+      }
       actions={
         isDraft ? null : (
           <MessageActions
@@ -524,6 +587,7 @@ export function ConversationMessage({
         openedMailboxId={openedMailboxId}
         onAction={handleAction}
         onRemoteContentShown={onRemoteContentShown}
+        headerRef={toggleRef}
       />
     </MessageThreadItem>
   )

@@ -1,13 +1,37 @@
+import {
+  Assistant,
+  BugReport,
+  CloudPlusOutlined,
+  DeviceLaptop,
+  Discuss,
+  Eye,
+  FlagOutlined,
+  Hand,
+  Image,
+  LabelOutlined,
+  NotificationEmail,
+  Sound,
+  Team,
+  WarningCircle
+} from '@linagora/twake-icons'
 import { useQueryClient } from '@tanstack/react-query'
-import { LINAGORA_CAPABILITIES } from 'jmap-client-ts/linagora'
+import { LINAGORA_CAPABILITIES } from '@linagora/jmap-client-ts/linagora'
 import { useState, type ReactElement } from 'react'
 
-import { SettingsChoiceOption } from '@/ds/SettingsOption/SettingsOption'
+import { LabelImportantOutlineIcon } from '@/ds/SettingsIcons/SettingsIcons'
+import {
+  SettingsChoiceOption,
+  SettingsOptionGroup,
+  type SettingsOptionLink
+} from '@/ds/SettingsOption/SettingsOption'
 
+import { useAppConfig } from '@common/config/AppConfigProvider'
 import { hasAiCapability } from '@common/features/ai/aiNeedsAction'
-import { useDriveUrl } from '@common/features/drive/useDrivePicker'
+import { useDriveSdk } from '@common/features/drive/useDrivePicker'
 import { useIsEmbedded } from '@common/features/embedding/embedding'
 import { useLabelVisibility } from '@common/features/labels/labelVisibility'
+import { isTeamMailbox } from '@common/features/mailbox/mailboxTree'
+import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import {
   canNotify,
   enableNewMailNotifications,
@@ -31,14 +55,19 @@ import {
   AI_LABEL_CATEGORIZATION_KEY,
   isAlwaysRequestingReadReceipts,
   isLabelCategorizationOn,
+  isSendingAnonymouslyAsTeam,
+  isShowingRemoteImages,
   isShowingSenderPriority,
+  REMOTE_IMAGES_SETTING_KEY,
   serverSettingsKeys,
+  TEAM_MAILBOX_ANONYMOUS_SETTING_KEY,
   type ServerSettingKey,
   updateServerSetting,
   useServerSettings
 } from './serverSettings'
 import { useDriveAttachmentPreference } from './driveAttachmentPreference'
 import { useSpamReportPreference } from './spamReportPreference'
+import { useSplitViewPreference } from './splitViewPreference'
 import {
   THEME_PREFERENCES,
   THEME_SETTING_KEY,
@@ -59,15 +88,21 @@ export interface PreferencesSettingsProps {
 
 /**
  * Settings > Preferences, as tmail-flutter: the read receipts asked for
- * every message, the important flag set by senders and the error reports
+ * every message, the important flag set by senders, the remote images
+ * shown without asking (not in tmail-flutter) and the error reports
  * (settings of the account on the server, when it keeps them; the reports
  * only when error reporting is configured), the conversation view, the
+ * list beside the open email on desktops (not in tmail-flutter), the
  * spam report, the AI assistant, the labels and the Drive button of the
  * composer (kept in this browser), and, with the AI capability, the label
- * categorisation (setting of the account). Then the notifications and the
- * sound of new emails and the accessibility mode (kept in this browser, not
- * in tmail-flutter). First of all, the theme (`appearance.theme` of the
- * account, not in tmail-flutter), when the server lets it change.
+ * categorisation (setting of the account). Then the accessibility mode,
+ * and, with the inbox, the notifications and the sound of new emails (kept
+ * in this browser, not in tmail-flutter). First of all, the theme
+ * (`appearance.theme` of the account, not in tmail-flutter), when the
+ * server lets it change. The switches are grouped as the Figma's
+ * Preferences: privacy, inbox, smart features, writing, accessibility.
+ * The AI options say what they send to the AI service, and link to the
+ * privacy notice of the deployment when it has one (`PRIVACY_NOTICE_URL`).
  */
 export function PreferencesSettings({
   section
@@ -78,19 +113,40 @@ export function PreferencesSettings({
   const { accountId, session } = useJmapSession()
   const { notify } = useNotify()
   const threadPreference = useThreadPreference()
+  const splitView = useSplitViewPreference()
   const spamReport = useSpamReportPreference()
   const driveAttachment = useDriveAttachmentPreference()
   const accessibility = useAccessibilityPreference()
   // Without a Drive for the user there is no button to show or hide
-  const hasDrive = useDriveUrl() !== null
+  const hasDrive = useDriveSdk() !== null
   const [isLabelVisible, setLabelVisible] = useLabelVisibility()
   const hasLabels = LINAGORA_CAPABILITIES.labels in session.capabilities
   const [isScribeOn, setScribeOn] = useScribePreference()
   const hasScribe = scribeEndpoint(session, accountId) !== null
-  const { settings } = useServerSettings()
+  const { settings: savedSettings } = useServerSettings()
+  // The values being saved show at once, not the previous ones until the
+  // server answers (the switch went back, then forth: it blinked); the
+  // switches stay enabled meanwhile (greyed, the whole row blinked)
+  const [pending, setPending] = useState<Readonly<Record<string, string>>>({})
+  const settings =
+    savedSettings === null ? null : { ...savedSettings, ...pending }
   const errorReporting = useSentryReporting()
   const theme = useThemePreference()
+  // Offered to the users who can send as a team mailbox
+  const { data: mailboxes = [] } = useMailboxes()
+  const hasTeamMailboxes = mailboxes.some(isTeamMailbox)
   const [saving, setSaving] = useState<ServerSettingKey | null>(null)
+  const privacyNoticeUrl = useAppConfig()?.privacyNoticeUrl ?? null
+  const privacyNoticeLabel = t('settings.preferences.aiPrivacyNotice')
+  const aiPrivacyNotice = (testId: string): SettingsOptionLink | null =>
+    privacyNoticeUrl === null
+      ? null
+      : {
+          href: privacyNoticeUrl,
+          label: privacyNoticeLabel,
+          accessibleName: `${privacyNoticeLabel} (${t('common.opensInNewTab')})`,
+          'data-testid': testId
+        }
   const isNotifying = newMailNotificationPreference.useValue() && canNotify()
   const isPlayingSound = newMailSoundPreference.useValue()
   // A frame of another origin (Twake Workplace) may not show notifications
@@ -121,6 +177,7 @@ export function PreferencesSettings({
     onRefused?: () => void
   ): void => {
     setSaving(key)
+    setPending(current => ({ ...current, [key]: value }))
     updateServerSetting(client, accountId, key, value)
       .then(async isSaved => {
         if (!isSaved) throw new Error(`Settings/set refused ${key}`)
@@ -135,6 +192,13 @@ export function PreferencesSettings({
       })
       .finally(() => {
         setSaving(null)
+        // Read again, or refused: the server's value from now on, unless
+        // the user changed it again meanwhile
+        setPending(current => {
+          if (current[key] !== value) return current
+          const { [key]: _saved, ...others } = current
+          return others
+        })
       })
   }
 
@@ -150,6 +214,14 @@ export function PreferencesSettings({
       theme.setPreference(previous)
     })
   }
+
+  const hasReadReceipts = serverOption('read.receipts.always')
+  const hasRemoteImages = serverOption(REMOTE_IMAGES_SETTING_KEY)
+  const hasErrorReporting =
+    errorReporting.isConfigured && errorReporting.canChoose
+  const hasLabelCategorization =
+    serverOption(AI_LABEL_CATEGORIZATION_KEY) &&
+    hasAiCapability(session, accountId)
 
   return (
     <SettingsSectionLayout section={section}>
@@ -167,136 +239,198 @@ export function PreferencesSettings({
           data-testid="theme-setting"
         />
       ) : null}
-      {serverOption('read.receipts.always') && settings !== null ? (
-        <PreferenceOption
-          title={t('settings.preferences.readReceipts')}
-          description={t('settings.preferences.readReceiptsDescription')}
-          toggleLabel={t('settings.preferences.readReceiptsToggle')}
-          isChecked={isAlwaysRequestingReadReceipts(settings)}
-          isDisabled={saving === 'read.receipts.always'}
-          onChange={isOn => {
-            changeServerSetting('read.receipts.always', String(isOn))
-          }}
-          data-testid="read-receipts-setting-toggle"
-        />
+      {hasReadReceipts || hasRemoteImages || hasErrorReporting ? (
+        <SettingsOptionGroup title={t('settings.preferences.groups.privacy')}>
+          {hasReadReceipts && settings !== null ? (
+            <PreferenceOption
+              description={t('settings.preferences.readReceiptsDescription')}
+              toggleLabel={t('settings.preferences.readReceiptsToggle')}
+              isChecked={isAlwaysRequestingReadReceipts(settings)}
+              onChange={isOn => {
+                changeServerSetting('read.receipts.always', String(isOn))
+              }}
+              icon={Eye}
+              data-testid="read-receipts-setting-toggle"
+            />
+          ) : null}
+          {hasRemoteImages && settings !== null ? (
+            <PreferenceOption
+              description={t('settings.preferences.remoteImagesDescription')}
+              toggleLabel={t('settings.preferences.remoteImagesToggle')}
+              // "Block remote images", kept in "Show remote images": a
+              // value the user chose before stays
+              isChecked={!isShowingRemoteImages(settings)}
+              onChange={isBlocking => {
+                changeServerSetting(
+                  REMOTE_IMAGES_SETTING_KEY,
+                  String(!isBlocking)
+                )
+              }}
+              icon={Image}
+              data-testid="remote-images-setting-toggle"
+            />
+          ) : null}
+          {hasErrorReporting ? (
+            <PreferenceOption
+              description={t('settings.preferences.errorReportingDescription')}
+              toggleLabel={t('settings.preferences.errorReportingToggle')}
+              isChecked={errorReporting.isOptedIn}
+              onChange={isOn => {
+                changeServerSetting('sentry.user-opt-in', String(isOn))
+              }}
+              icon={BugReport}
+              data-testid="error-reporting-setting-toggle"
+            />
+          ) : null}
+        </SettingsOptionGroup>
       ) : null}
-      {serverOption('display.sender.priority') && settings !== null ? (
-        <PreferenceOption
-          title={t('settings.preferences.senderPriority')}
-          description={t('settings.preferences.senderPriorityDescription')}
-          toggleLabel={t('settings.preferences.senderPriorityToggle')}
-          isChecked={isShowingSenderPriority(settings)}
-          isDisabled={saving === 'display.sender.priority'}
-          onChange={isOn => {
-            changeServerSetting('display.sender.priority', String(isOn))
-          }}
-          data-testid="sender-priority-setting-toggle"
-        />
+      {hasTeamMailboxes &&
+      serverOption(TEAM_MAILBOX_ANONYMOUS_SETTING_KEY) &&
+      settings !== null ? (
+        <SettingsOptionGroup
+          title={t('settings.preferences.groups.teamMailboxes')}
+        >
+          <PreferenceOption
+            description={t('settings.preferences.anonymousTeamDescription')}
+            toggleLabel={t('settings.preferences.anonymousTeamToggle')}
+            isChecked={isSendingAnonymouslyAsTeam(settings)}
+            onChange={isOn => {
+              changeServerSetting(
+                TEAM_MAILBOX_ANONYMOUS_SETTING_KEY,
+                String(isOn)
+              )
+            }}
+            icon={Team}
+            data-testid="anonymous-team-setting-toggle"
+          />
+        </SettingsOptionGroup>
       ) : null}
-      <PreferenceOption
-        title={t('settings.preferences.thread')}
-        description={t('settings.preferences.threadDescription')}
-        toggleLabel={t('settings.preferences.threadToggle')}
-        isChecked={threadPreference.isEnabled}
-        onChange={threadPreference.setEnabled}
-        data-testid="thread-setting-toggle"
-      />
-      <PreferenceOption
-        title={t('settings.preferences.spamReports')}
-        description={t('settings.preferences.spamReportsDescription')}
-        toggleLabel={t('settings.preferences.spamReportsToggle')}
-        isChecked={spamReport.isEnabled}
-        onChange={spamReport.setEnabled}
-        data-testid="spam-report-setting-toggle"
-      />
-      {hasScribe ? (
+      <SettingsOptionGroup title={t('settings.preferences.groups.inbox')}>
         <PreferenceOption
-          title={t('settings.preferences.aiScribe')}
-          description={t('settings.preferences.aiScribeDescription')}
-          toggleLabel={t('settings.preferences.aiScribeToggle')}
-          isChecked={isScribeOn}
-          onChange={setScribeOn}
-          data-testid="ai-scribe-setting-toggle"
+          description={t('settings.preferences.threadDescription')}
+          toggleLabel={t('settings.preferences.threadToggle')}
+          isChecked={threadPreference.isEnabled}
+          onChange={threadPreference.setEnabled}
+          icon={Discuss}
+          data-testid="thread-setting-toggle"
         />
-      ) : null}
-      {serverOption(AI_LABEL_CATEGORIZATION_KEY) &&
-      settings !== null &&
-      hasAiCapability(session, accountId) ? (
         <PreferenceOption
-          title={t('settings.preferences.aiLabelCategorization')}
-          description={t(
-            'settings.preferences.aiLabelCategorizationDescription'
-          )}
-          toggleLabel={t('settings.preferences.aiLabelCategorizationToggle')}
-          isChecked={isLabelCategorizationOn(settings)}
-          isDisabled={saving === AI_LABEL_CATEGORIZATION_KEY}
-          onChange={isOn => {
-            changeServerSetting(AI_LABEL_CATEGORIZATION_KEY, String(isOn))
-          }}
-          data-testid="ai-label-categorization-setting-toggle"
+          description={t('settings.preferences.splitViewDescription')}
+          toggleLabel={t('settings.preferences.splitViewToggle')}
+          isChecked={splitView.isEnabled}
+          onChange={splitView.setEnabled}
+          icon={DeviceLaptop}
+          data-testid="split-view-setting-toggle"
         />
-      ) : null}
-      {hasLabels ? (
+        {hasLabels ? (
+          <PreferenceOption
+            description={t('settings.preferences.labelsDescription')}
+            toggleLabel={t('settings.preferences.labelsToggle')}
+            isChecked={isLabelVisible}
+            onChange={setLabelVisible}
+            icon={LabelOutlined}
+            data-testid="label-visibility-setting-toggle"
+          />
+        ) : null}
+        {serverOption('display.sender.priority') && settings !== null ? (
+          <PreferenceOption
+            description={t('settings.preferences.senderPriorityDescription')}
+            toggleLabel={t('settings.preferences.senderPriorityToggle')}
+            isChecked={isShowingSenderPriority(settings)}
+            onChange={isOn => {
+              changeServerSetting('display.sender.priority', String(isOn))
+            }}
+            icon={FlagOutlined}
+            data-testid="sender-priority-setting-toggle"
+          />
+        ) : null}
         <PreferenceOption
-          title={t('settings.preferences.labels')}
-          description={t('settings.preferences.labelsDescription')}
-          toggleLabel={t('settings.preferences.labelsToggle')}
-          isChecked={isLabelVisible}
-          onChange={setLabelVisible}
-          data-testid="label-visibility-setting-toggle"
+          description={t('settings.preferences.spamReportsDescription')}
+          toggleLabel={t('settings.preferences.spamReportsToggle')}
+          isChecked={spamReport.isEnabled}
+          onChange={spamReport.setEnabled}
+          icon={WarningCircle}
+          data-testid="spam-report-setting-toggle"
         />
+        {typeof Notification === 'undefined' || isEmbedded ? null : (
+          <PreferenceOption
+            description={t(
+              'settings.preferences.newMailNotificationsDescription'
+            )}
+            toggleLabel={t('settings.preferences.newMailNotificationsToggle')}
+            isChecked={isNotifying}
+            onChange={changeNotifications}
+            icon={NotificationEmail}
+            data-testid="new-mail-notifications-setting-toggle"
+          />
+        )}
+        <PreferenceOption
+          description={t('settings.preferences.newMailSoundDescription')}
+          toggleLabel={t('settings.preferences.newMailSoundToggle')}
+          isChecked={isPlayingSound}
+          onChange={newMailSoundPreference.write}
+          icon={Sound}
+          data-testid="new-mail-sound-setting-toggle"
+        />
+      </SettingsOptionGroup>
+      {hasScribe || hasLabelCategorization ? (
+        <SettingsOptionGroup
+          title={t('settings.preferences.groups.smartFeatures')}
+        >
+          {hasScribe ? (
+            <PreferenceOption
+              description={t('settings.preferences.aiScribeDescription')}
+              toggleLabel={t('settings.preferences.aiScribeToggle')}
+              isChecked={isScribeOn}
+              onChange={setScribeOn}
+              icon={Assistant}
+              link={aiPrivacyNotice('ai-scribe-privacy-notice-link')}
+              data-testid="ai-scribe-setting-toggle"
+            />
+          ) : null}
+          {hasLabelCategorization && settings !== null ? (
+            <PreferenceOption
+              description={t(
+                'settings.preferences.aiLabelCategorizationDescription'
+              )}
+              toggleLabel={t(
+                'settings.preferences.aiLabelCategorizationToggle'
+              )}
+              isChecked={isLabelCategorizationOn(settings)}
+              onChange={isOn => {
+                changeServerSetting(AI_LABEL_CATEGORIZATION_KEY, String(isOn))
+              }}
+              icon={LabelImportantOutlineIcon}
+              link={aiPrivacyNotice(
+                'ai-label-categorization-privacy-notice-link'
+              )}
+              data-testid="ai-label-categorization-setting-toggle"
+            />
+          ) : null}
+        </SettingsOptionGroup>
       ) : null}
       {hasDrive ? (
-        <PreferenceOption
-          title={t('settings.preferences.driveAttachment')}
-          description={t('settings.preferences.driveAttachmentDescription')}
-          toggleLabel={t('settings.preferences.driveAttachmentToggle')}
-          isChecked={driveAttachment.isEnabled}
-          onChange={driveAttachment.setEnabled}
-          data-testid="drive-attachment-setting-toggle"
-        />
+        <SettingsOptionGroup title={t('settings.preferences.groups.writing')}>
+          <PreferenceOption
+            description={t('settings.preferences.driveAttachmentDescription')}
+            toggleLabel={t('settings.preferences.driveAttachmentToggle')}
+            isChecked={driveAttachment.isEnabled}
+            onChange={driveAttachment.setEnabled}
+            icon={CloudPlusOutlined}
+            data-testid="drive-attachment-setting-toggle"
+          />
+        </SettingsOptionGroup>
       ) : null}
-      {typeof Notification === 'undefined' || isEmbedded ? null : (
+      <SettingsOptionGroup title={t('settings.preferences.accessibility')}>
         <PreferenceOption
-          title={t('settings.preferences.newMailNotifications')}
-          description={t(
-            'settings.preferences.newMailNotificationsDescription'
-          )}
-          toggleLabel={t('settings.preferences.newMailNotificationsToggle')}
-          isChecked={isNotifying}
-          onChange={changeNotifications}
-          data-testid="new-mail-notifications-setting-toggle"
+          description={t('settings.preferences.accessibilityDescription')}
+          toggleLabel={t('settings.preferences.accessibilityToggle')}
+          isChecked={accessibility.isEnabled}
+          onChange={accessibility.setEnabled}
+          icon={Hand}
+          data-testid="accessibility-setting-toggle"
         />
-      )}
-      <PreferenceOption
-        title={t('settings.preferences.newMailSound')}
-        description={t('settings.preferences.newMailSoundDescription')}
-        toggleLabel={t('settings.preferences.newMailSoundToggle')}
-        isChecked={isPlayingSound}
-        onChange={newMailSoundPreference.write}
-        data-testid="new-mail-sound-setting-toggle"
-      />
-      <PreferenceOption
-        title={t('settings.preferences.accessibility')}
-        description={t('settings.preferences.accessibilityDescription')}
-        toggleLabel={t('settings.preferences.accessibilityToggle')}
-        isChecked={accessibility.isEnabled}
-        onChange={accessibility.setEnabled}
-        data-testid="accessibility-setting-toggle"
-      />
-      {errorReporting.isConfigured && errorReporting.canChoose ? (
-        <PreferenceOption
-          title={t('settings.preferences.errorReporting')}
-          description={t('settings.preferences.errorReportingDescription')}
-          toggleLabel={t('settings.preferences.errorReportingToggle')}
-          isChecked={errorReporting.isOptedIn}
-          isDisabled={saving === 'sentry.user-opt-in'}
-          onChange={isOn => {
-            changeServerSetting('sentry.user-opt-in', String(isOn))
-          }}
-          data-testid="error-reporting-setting-toggle"
-        />
-      ) : null}
+      </SettingsOptionGroup>
     </SettingsSectionLayout>
   )
 }

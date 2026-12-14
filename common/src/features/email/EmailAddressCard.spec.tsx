@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route } from 'react-router'
 
@@ -8,6 +8,7 @@ import { FAKE_LINAGORA_CAPABILITIES } from '@common/testing/fakeLinagora'
 import { resolveConfig, type AppConfig } from '@common/config/config'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
 
+import { readAddressDrag } from './addressDrag'
 import { EmailAddressCard } from './EmailAddressCard'
 
 const BOB = { name: 'Bob', email: 'bob@example.com' }
@@ -44,14 +45,18 @@ describe('EmailAddressCard', () => {
     await user.click(await screen.findByRole('button', { name: 'Bob' }))
     await user.click(
       within(screen.getByRole('dialog')).getByRole('button', {
-        name: 'Copy the email address'
+        name: 'Copy email'
       })
     )
 
     expect(await navigator.clipboard.readText()).toBe('bob@example.com')
-    expect(await screen.findByTestId('toast')).toHaveTextContent(
+    // Announced from the card (a modal: the rest of the page is hidden from
+    // screen readers), drawn out of it
+    const card = screen.getByRole('dialog')
+    expect(await within(card).findByRole('status')).toHaveTextContent(
       'Email address copied'
     )
+    expect(card).not.toContainElement(screen.getByTestId('toast'))
   })
 
   it('opens the rule creator for the address when the server has rules', async () => {
@@ -170,21 +175,7 @@ describe('EmailAddressCard', () => {
     })
   })
 
-  it('offers neither an invitation nor a chat without their integration', async () => {
-    renderWithProviders(
-      <EmailAddressCard address={BOB}>Bob</EmailAddressCard>,
-      { withJmapSession: true, config: makeConfig({}) }
-    )
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Bob' }))
-
-    expect(screen.queryByRole('link', { name: 'Invite to an event' })).toBe(
-      null
-    )
-    expect(screen.queryByRole('link', { name: 'Chat' })).toBe(null)
-  })
-
-  it('invites to an event and chats when Calendar and Chat are configured', async () => {
+  it('offers neither an invitation nor a chat, even with Calendar and Chat configured', async () => {
     renderWithProviders(
       <EmailAddressCard address={BOB}>Bob</EmailAddressCard>,
       {
@@ -198,16 +189,9 @@ describe('EmailAddressCard', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Bob' }))
 
-    const invite = screen.getByRole('link', { name: 'Invite to an event' })
-    expect(invite).toHaveAttribute(
-      'href',
-      'https://calendar.example.com/newEvent?attendee=bob%40example.com'
-    )
-    expect(invite).toHaveAttribute('target', '_blank')
-    expect(screen.getByRole('link', { name: 'Chat' })).toHaveAttribute(
-      'href',
-      'https://chat.example.com/#/chat/@bob'
-    )
+    expect(
+      within(await screen.findByRole('dialog')).queryAllByRole('link')
+    ).toEqual([])
   })
 
   it('is a mailto link opening the card, not the mail program, in running text', async () => {
@@ -224,5 +208,29 @@ describe('EmailAddressCard', () => {
     await userEvent.click(link)
 
     expect(await screen.findByRole('dialog', { name: 'Bob' })).toBeVisible()
+  })
+
+  it('can be dragged, carrying the address to copy', async () => {
+    renderWithProviders(
+      <EmailAddressCard address={BOB}>Bob</EmailAddressCard>,
+      { withJmapSession: true }
+    )
+    const data = new Map<string, string>()
+    const transfer = {
+      effectAllowed: 'all',
+      setData: (type: string, value: string) => {
+        data.set(type, value)
+      },
+      getData: (type: string) => data.get(type) ?? ''
+    }
+    const dataTransfer = transfer as Partial<DataTransfer> as DataTransfer
+
+    const button = await screen.findByRole('button', { name: 'Bob' })
+    expect(button).toHaveAttribute('draggable', 'true')
+    fireEvent.dragStart(button, { dataTransfer })
+
+    expect(readAddressDrag(dataTransfer)).toEqual(BOB)
+    expect(dataTransfer.effectAllowed).toBe('copy')
+    expect(data.get('text/plain')).toBe('Bob <bob@example.com>')
   })
 })

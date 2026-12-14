@@ -1,24 +1,39 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState, type ReactElement } from 'react'
 import { Route } from 'react-router'
+import { LINAGORA_CAPABILITIES } from '@linagora/jmap-client-ts/linagora'
 
 import {
+  FAKE_ACCOUNT_ID,
   makeBodyPart,
   makeEmail,
   makeEmailWithBody,
   makeFakeJmapServer,
   makeIdentity,
   makeMailbox,
+  type FakeEmail,
   type FakeJmapServer
 } from '@common/testing/fakeJmapServer'
+import { AIBOT_CAPABILITY } from '@common/features/scribe/scribe'
+import {
+  AI_LABEL_CATEGORIZATION_KEY,
+  REMOTE_IMAGES_SETTING_KEY
+} from '@common/features/settings/serverSettings'
 import { TeamMailboxPane } from '@common/layout/TeamMailboxPane'
 import { readObjectUrl } from '@common/testing/objectUrls'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
+import {
+  FAKE_LINAGORA_CAPABILITIES,
+  installFakeLabels,
+  installFakeSettings
+} from '@common/testing/fakeLinagora'
 import { listEmailsOneByOne } from '@common/testing/emailsOneByOne'
 
 import { EMAIL_FRAME_SANDBOX } from './EmailBodyFrame'
 import { EmailView } from './EmailView'
-import { TRUSTED_SENDERS_STORAGE_KEY } from './trustedSenders'
+import { NEEDS_ACTION } from './keywords'
+import { trustedSendersStorageKey } from './trustedSenders'
 
 const TRACKED_HTML =
   '<p>Newsletter</p><img src="https://tracker.example.com/open.gif" alt="">'
@@ -86,6 +101,143 @@ describe('EmailView', () => {
     expect(screen.queryByTestId('email-view-bcc')).toBe(null)
   })
 
+  it('names who sent an email for the team mailbox it is from', async () => {
+    renderView(
+      makeFakeJmapServer({
+        emails: [
+          makeEmailWithBody(
+            {
+              id: 'e1',
+              subject: 'Press briefing',
+              from: [{ name: 'Communication', email: 'team@example.com' }],
+              sender: [{ name: 'Carol Petit', email: 'carol@example.com' }]
+            },
+            { text: 'Hello' }
+          ),
+          makeEmailWithBody(
+            {
+              id: 'e2',
+              subject: 'Own',
+              sender: [{ name: 'Bob Dupont', email: 'bob@example.com' }]
+            },
+            { text: 'Hello' }
+          )
+        ]
+      })
+    )
+
+    expect(await screen.findByTestId('email-view-sender')).toHaveTextContent(
+      /^Sent by:\s*Carol Petit <carol@example.com>$/
+    )
+  })
+
+  it('names no one else when Sender is the author', async () => {
+    renderView(
+      makeFakeJmapServer({
+        emails: [
+          makeEmailWithBody(
+            {
+              id: 'e1',
+              subject: 'Own',
+              sender: [{ name: 'Bob Dupont', email: 'bob@example.com' }]
+            },
+            { text: 'Hello' }
+          )
+        ]
+      })
+    )
+
+    expect(await screen.findByTestId('email-view-subject')).toHaveTextContent(
+      'Own'
+    )
+    expect(screen.queryByTestId('email-view-sender')).toBe(null)
+  })
+
+  it('keeps the comma in the button of the address before it, out of its name', async () => {
+    renderView(
+      makeFakeJmapServer({
+        emails: [
+          makeEmailWithBody(
+            {
+              id: 'e1',
+              to: [
+                { name: 'Alice Martin', email: 'alice@example.com' },
+                { name: 'Carol Dupont', email: 'carol@example.com' }
+              ]
+            },
+            { text: 'Hello' }
+          )
+        ]
+      })
+    )
+
+    const to = await screen.findByTestId('email-view-to')
+    const [alice, carol] = within(to).getAllByTestId('email-address')
+    expect(alice).toHaveTextContent(/^Alice Martin,$/)
+    expect(alice).toHaveAccessibleName('Alice Martin')
+    expect(carol).toHaveTextContent(/^Carol Dupont$/)
+  })
+
+  it.each([
+    [
+      'Good signature',
+      'email-smime-good-signature',
+      'The authenticity of this message had been verified with SMime signature.'
+    ],
+    [
+      'Bad signature',
+      'email-smime-bad-signature',
+      'This message failed SMime signature verification.'
+    ]
+  ])(
+    'shows the S/MIME status "%s" next to the sender, explained in a tooltip',
+    async (status, testId, text) => {
+      const user = userEvent.setup()
+      renderView(
+        makeFakeJmapServer({
+          emails: [
+            makeEmailWithBody(
+              { id: 'e1', headers: { 'X-SMIME-Status': status } },
+              { text: 'Hello' }
+            )
+          ]
+        })
+      )
+
+      const sender = await screen.findByTestId('email-view-from')
+      const mark = within(sender).getByRole('img', { name: text })
+      expect(mark).toHaveAttribute('data-testid', testId)
+
+      await user.hover(mark)
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(text)
+    }
+  )
+
+  it.each([['Not signed'], [undefined]])(
+    'shows no S/MIME status when the header says %s',
+    async status => {
+      renderView(
+        makeFakeJmapServer({
+          emails: [
+            makeEmailWithBody(
+              {
+                id: 'e1',
+                headers:
+                  status === undefined ? {} : { 'X-SMIME-Status': status }
+              },
+              { text: 'Hello' }
+            )
+          ]
+        })
+      )
+
+      await screen.findByTestId('email-view-from')
+      expect(screen.queryByTestId('email-smime-good-signature')).toBe(null)
+      expect(screen.queryByTestId('email-smime-bad-signature')).toBe(null)
+    }
+  )
+
   it('renders the sanitized body in an iframe that cannot run scripts', async () => {
     const server = makeFakeJmapServer({
       emails: [
@@ -106,10 +258,8 @@ describe('EmailView', () => {
     expect(frame.getAttribute('sandbox')).not.toContain('allow-scripts')
     expect(document).toContain('<p>Hello <b>Alice</b></p>')
     expect(document).not.toMatch(/<script|XSSRobot|onerror/)
-    const [request] = server.requests.filter(({ methodCalls }) =>
-      methodCalls.some(([name]) => name === 'Email/get')
-    )
-    expect(request?.methodCalls[0]?.[1]).toEqual(
+    // Sent with the other calls the view makes at once (Mailbox/get…)
+    expect(server.callsOf('Email/get')[0]).toEqual(
       expect.objectContaining({
         ids: ['e1'],
         fetchHTMLBodyValues: true,
@@ -265,6 +415,54 @@ describe('EmailView', () => {
     expect(await screen.findByTestId('email-view-subject')).toHaveFocus()
   })
 
+  describe('avatar of the sender', () => {
+    const server = (): FakeJmapServer =>
+      makeFakeJmapServer({
+        emails: [
+          makeEmailWithBody(
+            {
+              id: 'e1',
+              from: [{ name: 'Bob', email: 'bob@example.com' }]
+            },
+            { text: 'Hi' }
+          )
+        ]
+      })
+
+    it('opens the card of the sender, as its name', async () => {
+      const user = userEvent.setup()
+      renderView(server())
+
+      await user.click(await screen.findByTestId('email-view-sender-avatar'))
+
+      const card = await screen.findByRole('dialog', { name: 'Bob' })
+      expect(card).toBeVisible()
+      await user.keyboard('{Escape}')
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Bob' })).toBe(null)
+      })
+      expect(
+        within(screen.getByTestId('email-view-from')).getByTestId(
+          'email-address'
+        )
+      ).toHaveFocus()
+    })
+
+    it('adds no tab stop: the keyboard goes from the subject to the name', async () => {
+      const user = userEvent.setup()
+      renderView(server())
+
+      expect(await screen.findByTestId('email-view-subject')).toHaveFocus()
+      await user.tab()
+
+      expect(
+        within(screen.getByTestId('email-view-from')).getByTestId(
+          'email-address'
+        )
+      ).toHaveFocus()
+    })
+  })
+
   describe('remote content', () => {
     // Outside the domain of the user (alice@example.com)
     const OUTSIDER = { name: 'News', email: 'news@newsletter.example.org' }
@@ -273,9 +471,20 @@ describe('EmailView', () => {
       window.localStorage.clear()
     })
 
-    it('hides remote images until the user shows them', async () => {
+    /** A server whose user chose to block remote content */
+    function blockingServer(emails: FakeEmail[]): FakeJmapServer {
+      const server = makeFakeJmapServer({
+        capabilities: FAKE_LINAGORA_CAPABILITIES,
+        emails
+      })
+      installFakeSettings(server, { [REMOTE_IMAGES_SETTING_KEY]: 'false' })
+      return server
+    }
+
+    it('shows remote images without a banner when the user did not choose to block them', async () => {
       renderView(
         makeFakeJmapServer({
+          capabilities: FAKE_LINAGORA_CAPABILITIES,
           emails: [
             makeEmailWithBody(
               { id: 'e1', from: [OUTSIDER] },
@@ -283,6 +492,96 @@ describe('EmailView', () => {
             )
           ]
         })
+      )
+
+      await waitFor(async () => {
+        expect(await findBodyDocument()).toContain(
+          'src="https://tracker.example.com/open.gif"'
+        )
+      })
+      expect(await findBodyDocument()).toContain('referrerpolicy="no-referrer"')
+      expect(screen.queryByTestId('remote-content-banner')).toBe(null)
+    })
+
+    it('shows remote images, as by default, until the settings are read, then follows them', async () => {
+      const server = blockingServer([
+        makeEmailWithBody(
+          { id: 'e1', from: [OUTSIDER] },
+          { html: TRACKED_HTML }
+        )
+      ])
+      const release = server.holdRequests('Settings/get')
+      renderView(server)
+
+      await waitFor(async () => {
+        expect(await findBodyDocument()).toContain(
+          'src="https://tracker.example.com/open.gif"'
+        )
+      })
+      expect(screen.queryByTestId('remote-content-banner')).toBe(null)
+
+      release()
+      expect(
+        await screen.findByTestId('remote-content-banner')
+      ).toHaveTextContent('Remote images hidden')
+      expect(await findBodyDocument()).not.toContain('tracker.example.com')
+    })
+
+    it('shows remote images, as by default, when the settings cannot be read', async () => {
+      const server = blockingServer([
+        makeEmailWithBody(
+          { id: 'e1', from: [OUTSIDER] },
+          { html: TRACKED_HTML }
+        )
+      ])
+      server.methodErrors.set('Settings/get', 'serverFail')
+      const { queryClient } = renderView(server)
+
+      await waitFor(() => {
+        expect(
+          queryClient
+            .getQueryCache()
+            .findAll({ queryKey: ['settings'] })
+            .some(query => query.state.status === 'error')
+        ).toBe(true)
+      })
+      await waitFor(async () => {
+        expect(await findBodyDocument()).toContain(
+          'src="https://tracker.example.com/open.gif"'
+        )
+      })
+      expect(screen.queryByTestId('remote-content-banner')).toBe(null)
+    })
+
+    it('keeps blocking when reading the settings again fails', async () => {
+      const server = blockingServer([
+        makeEmailWithBody(
+          { id: 'e1', from: [OUTSIDER] },
+          { html: TRACKED_HTML }
+        )
+      ])
+      const { queryClient } = renderView(server)
+      await screen.findByTestId('remote-content-banner')
+
+      server.methodErrors.set('Settings/get', 'serverFail')
+      await act(async () => {
+        await queryClient.refetchQueries({ queryKey: ['settings'] })
+        // The body is built again after the settings change
+        await new Promise(resolve => setTimeout(resolve, 100))
+      })
+
+      expect(screen.getByTestId('remote-content-banner')).toBeVisible()
+      expect(await findBodyDocument()).not.toContain('tracker.example.com')
+    })
+
+    it('hides remote images until the user shows them', async () => {
+      renderView(
+        blockingServer([
+          makeEmailWithBody(
+            { id: 'e1', from: [OUTSIDER] },
+            { html: TRACKED_HTML }
+          )
+        ])
       )
 
       const banner = await screen.findByTestId('remote-content-banner')
@@ -305,19 +604,54 @@ describe('EmailView', () => {
       expect(screen.getByTestId('email-view-subject')).toHaveFocus()
     })
 
-    it('always shows the remote images of a trusted sender', async () => {
-      const server = makeFakeJmapServer({
-        emails: [
+    it('does not ask again when the view mounts again', async () => {
+      // Resizing the window switches the layout, which mounts the view again
+      function RemountableView(): ReactElement {
+        const [mount, setMount] = useState(0)
+        return (
+          <>
+            <button type="button" onClick={() => setMount(mount + 1)}>
+              Remount
+            </button>
+            <EmailView
+              key={mount}
+              emailId="e1"
+              backPath="/mailbox/mailbox-inbox"
+            />
+          </>
+        )
+      }
+      renderWithProviders(<RemountableView />, {
+        route: '/mailbox/mailbox-inbox/email/e1',
+        path: '/mailbox/:mailboxId/email/:emailId',
+        withJmapSession: true,
+        jmapServer: blockingServer([
           makeEmailWithBody(
             { id: 'e1', from: [OUTSIDER] },
             { html: TRACKED_HTML }
-          ),
-          makeEmailWithBody(
-            { id: 'e2', from: [OUTSIDER] },
-            { html: TRACKED_HTML }
           )
-        ]
+        ])
       })
+
+      await screen.findByTestId('remote-content-banner')
+      await userEvent.click(screen.getByRole('button', { name: 'Show' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Remount' }))
+
+      expect(await findBodyDocument()).toContain('tracker.example.com')
+      expect(screen.queryByTestId('remote-content-banner')).toBe(null)
+    })
+
+    it('always shows the remote images of a trusted sender', async () => {
+      const server = blockingServer([
+        makeEmailWithBody(
+          { id: 'e1', from: [OUTSIDER] },
+          { html: TRACKED_HTML }
+        ),
+        makeEmailWithBody(
+          { id: 'e2', from: [OUTSIDER] },
+          { html: TRACKED_HTML }
+        )
+      ])
       const { unmount } = renderView(server)
 
       await userEvent.click(
@@ -327,7 +661,9 @@ describe('EmailView', () => {
       )
       expect(
         JSON.parse(
-          window.localStorage.getItem(TRUSTED_SENDERS_STORAGE_KEY) ?? '[]'
+          window.localStorage.getItem(
+            trustedSendersStorageKey(FAKE_ACCOUNT_ID)
+          ) ?? '[]'
         )
       ).toEqual(['news@newsletter.example.org'])
       unmount()
@@ -339,12 +675,33 @@ describe('EmailView', () => {
 
     it('shows the remote images of a sender of the domain of the user', async () => {
       renderView(
-        makeFakeJmapServer({
-          emails: [makeEmailWithBody({ id: 'e1' }, { html: TRACKED_HTML })]
-        })
+        blockingServer([
+          makeEmailWithBody({ id: 'e1' }, { html: TRACKED_HTML })
+        ])
       )
 
       expect(await findBodyDocument()).toContain('tracker.example.com')
+      expect(screen.queryByTestId('remote-content-banner')).toBe(null)
+    })
+
+    it('shows the remote images of every sender when the user wants them always', async () => {
+      const server = makeFakeJmapServer({
+        capabilities: FAKE_LINAGORA_CAPABILITIES,
+        emails: [
+          makeEmailWithBody(
+            { id: 'e1', from: [OUTSIDER] },
+            { html: TRACKED_HTML }
+          )
+        ]
+      })
+      installFakeSettings(server, { [REMOTE_IMAGES_SETTING_KEY]: 'true' })
+      renderView(server)
+
+      await waitFor(async () => {
+        expect(await findBodyDocument()).toContain(
+          'src="https://tracker.example.com/open.gif"'
+        )
+      })
       expect(screen.queryByTestId('remote-content-banner')).toBe(null)
     })
 
@@ -392,9 +749,10 @@ describe('EmailView', () => {
     const subject = await screen.findByTestId('email-view-subject')
     const view = screen.getByTestId('email-view')
     // The subject bar sits in the column itself, and pads itself
-    expect(subject.parentElement?.parentElement).toBe(view)
-    expect(subject.parentElement).toHaveStyle({ paddingLeft: '16px' })
-    expect(subject.parentElement?.nextElementSibling).toHaveClass('u-ph-1')
+    const subjectBar = subject.parentElement?.parentElement
+    expect(subjectBar?.parentElement).toBe(view)
+    expect(subjectBar).toHaveStyle({ paddingLeft: '16px' })
+    expect(subjectBar?.nextElementSibling).toHaveClass('u-ph-1')
     unmount()
 
     renderWithProviders(
@@ -420,10 +778,60 @@ describe('EmailView', () => {
     )
     expect(scroller).toContainElement(insetSubject)
     expect(scroller).toHaveStyle({ marginLeft: '16px', marginRight: '16px' })
-    expect(insetSubject.parentElement).toHaveStyle({ paddingLeft: '0px' })
-    expect(insetSubject.parentElement?.nextElementSibling).toHaveClass(
-      'u-ph-half'
+    const insetSubjectBar = insetSubject.parentElement?.parentElement
+    expect(insetSubjectBar).toHaveStyle({ paddingLeft: '0px' })
+    expect(insetSubjectBar?.nextElementSibling).toHaveClass('u-ph-half')
+  })
+
+  it('puts the "Action required" tag on the line of the subject, as tmail-flutter', async () => {
+    renderView(
+      makeFakeJmapServer({
+        capabilities: {
+          [AIBOT_CAPABILITY]: {},
+          [LINAGORA_CAPABILITIES.settings]: {}
+        },
+        settings: { [AI_LABEL_CATEGORIZATION_KEY]: 'true' },
+        emails: [
+          makeEmailWithBody(
+            { id: 'e1', keywords: { $seen: true, [NEEDS_ACTION]: true } },
+            { text: 'Hello' }
+          )
+        ]
+      })
     )
+
+    const tag = await screen.findByTestId('action-required-tag')
+    const subjectBar =
+      screen.getByTestId('email-view-subject').parentElement?.parentElement
+    expect(subjectBar).toContainElement(tag)
+  })
+
+  it('gives the "Action required" tag the height of the labels on the line of the subject', async () => {
+    const server = makeFakeJmapServer({
+      capabilities: {
+        ...FAKE_LINAGORA_CAPABILITIES,
+        [AIBOT_CAPABILITY]: {}
+      },
+      settings: { [AI_LABEL_CATEGORIZATION_KEY]: 'true' },
+      emails: [
+        makeEmailWithBody(
+          {
+            id: 'e1',
+            keywords: { $seen: true, [NEEDS_ACTION]: true, hr: true }
+          },
+          { text: 'Hello' }
+        )
+      ]
+    })
+    installFakeLabels(server, [
+      { id: 'hr', displayName: 'vietnam-rh', keyword: 'hr', color: '#273891' }
+    ])
+    renderView(server)
+
+    const tag = await screen.findByTestId('action-required-tag')
+    const label = await screen.findByTestId('label-chip')
+    expect(tag).toHaveStyle({ height: '16px' })
+    expect(label).toHaveStyle({ height: '16px' })
   })
 
   it('offers no "Reply all" to an email between the sender and the user', async () => {
@@ -441,12 +849,69 @@ describe('EmailView', () => {
     ).toEqual(['Reply', 'Forward'])
   })
 
+  it('says when the server failed to give the email (serverFail), and loads it on Retry (tf#3487)', async () => {
+    const server = makeFakeJmapServer({
+      emails: [makeEmailWithBody({ id: 'e1' }, { html: '<p>Hello</p>' })]
+    })
+    server.methodErrors.set('Email/get', 'serverFail')
+    renderView(server)
+
+    const error = await screen.findByTestId('email-view-error')
+    expect(error).toHaveAttribute('role', 'alert')
+    expect(screen.queryByTestId('email-view-body')).toBe(null)
+    // Like any view: the page is named, the error is the h1, Retry has the
+    // focus, and the way back to the list stays
+    expect(
+      within(error).getByRole('heading', {
+        level: 1,
+        name: 'Error! An error occurred. Please try again later.'
+      })
+    ).toBeInTheDocument()
+    expect(document.title).toBe('Error - Twake Mail')
+    expect(within(error).getByRole('button', { name: 'Retry' })).toHaveFocus()
+    expect(screen.getByTestId('email-view-back-button')).toBeVisible()
+    server.methodErrors.delete('Email/get')
+    await userEvent.click(within(error).getByRole('button', { name: 'Retry' }))
+
+    expect(await findBodyDocument()).toContain('<p>Hello</p>')
+    expect(screen.queryByTestId('email-view-error')).toBe(null)
+  })
+
   it('says when the email does not exist', async () => {
     renderView(makeFakeJmapServer({ emails: [makeEmail({ id: 'other' })] }))
 
     expect(await screen.findByTestId('email-not-found')).toHaveTextContent(
       'This message no longer exists'
     )
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'This message no longer exists'
+      })
+    ).toBeInTheDocument()
+    expect(document.title).toBe('This message no longer exists - Twake Mail')
+  })
+
+  it('goes back to the list from an email that failed to load', async () => {
+    const server = makeFakeJmapServer({
+      emails: [makeEmailWithBody({ id: 'e1' }, { html: '<p>Hello</p>' })]
+    })
+    server.methodErrors.set('Email/get', 'serverFail')
+    renderView(server)
+
+    await screen.findByTestId('email-view-error')
+    await userEvent.click(screen.getByTestId('email-view-back-button'))
+
+    expect(await screen.findByText('The list')).toBeInTheDocument()
+  })
+
+  it('goes back to the list from an email that does not exist', async () => {
+    renderView(makeFakeJmapServer({ emails: [makeEmail({ id: 'other' })] }))
+
+    await screen.findByTestId('email-not-found')
+    await userEvent.click(screen.getByTestId('email-view-back-button'))
+
+    expect(await screen.findByText('The list')).toBeInTheDocument()
   })
 
   describe('read receipts', () => {
@@ -574,6 +1039,12 @@ describe('EmailView', () => {
       unmount()
 
       renderView(serverAsking({ $mdnsent: true }))
+      await screen.findByTestId('email-view-subject')
+      expect(screen.queryByRole('dialog')).toBe(null)
+    })
+
+    it('does not ask once an IMAP client sent it ($MDNSent)', async () => {
+      renderView(serverAsking({ $MDNSent: true }))
       await screen.findByTestId('email-view-subject')
       expect(screen.queryByRole('dialog')).toBe(null)
     })

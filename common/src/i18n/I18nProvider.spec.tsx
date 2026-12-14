@@ -1,0 +1,71 @@
+import { render, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
+
+import { I18nProvider } from './I18nProvider'
+import type { SupportedLanguage } from './languages'
+import { useI18n } from './useI18n'
+
+function TeamMailboxes(): ReactElement {
+  const { t } = useI18n()
+  return (
+    <>
+      <p>{t('sidebar.teamMailboxes')}</p>
+      <p>{t('delegation.remove.teamOf', { name: 'Sales' })}</p>
+      <p>{t('delegation.switcher.team')}</p>
+    </>
+  )
+}
+
+function renderIn(lang: SupportedLanguage): void {
+  render(
+    <I18nProvider lang={lang}>
+      <TeamMailboxes />
+    </I18nProvider>
+  )
+}
+
+const UNIT_MAILBOXES = {
+  en: {
+    'sidebar.teamMailboxes': 'Unit mailboxes',
+    'delegation.remove.teamOf': 'Leave the unit mailbox %{name}'
+  },
+  fr: {
+    'sidebar.teamMailboxes': "Boîtes d'unité",
+    'delegation.remove.teamOf': "Quitter la boîte d'unité %{name}"
+  }
+}
+
+describe('I18nProvider', () => {
+  afterEach(() => {
+    delete window.I18N_OVERRIDES
+  })
+
+  it('shows the texts of the product without overrides', () => {
+    renderIn('en')
+
+    expect(screen.getByText('Team-mailboxes')).toBeInTheDocument()
+    expect(screen.getByText('Leave the team mailbox Sales')).toBeInTheDocument()
+  })
+
+  it('shows the wording of the deployment from window.I18N_OVERRIDES', () => {
+    window.I18N_OVERRIDES = UNIT_MAILBOXES
+
+    renderIn('en')
+
+    expect(screen.getByText('Unit mailboxes')).toBeInTheDocument()
+    expect(screen.getByText('Leave the unit mailbox Sales')).toBeInTheDocument()
+    expect(screen.getByText('Team mailboxes')).toBeInTheDocument()
+  })
+
+  it('applies the overrides of the language of the user', () => {
+    window.I18N_OVERRIDES = UNIT_MAILBOXES
+
+    renderIn('fr')
+
+    expect(screen.getByText("Boîtes d'unité")).toBeInTheDocument()
+    expect(
+      screen.getByText("Quitter la boîte d'unité Sales")
+    ).toBeInTheDocument()
+    expect(screen.getByText("Boîtes d'équipe")).toBeInTheDocument()
+  })
+})

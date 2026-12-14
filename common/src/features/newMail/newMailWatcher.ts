@@ -1,4 +1,4 @@
-import type { EmailAddress, JmapClient } from 'jmap-client-ts'
+import type { EmailAddress, JmapClient } from '@linagora/jmap-client-ts'
 
 /** An email that just reached the Inbox, unread */
 export interface NewEmail {
@@ -17,6 +17,11 @@ export interface NewMailWatcher {
   reset: (state: string | null) => void
   /** The server pushed a new `Email` state */
   pushed: (state: string) => void
+  /**
+   * The current `Email` state, read while the push channel is closed: starts
+   * from it when not watching yet, else as `pushed`
+   */
+  polled: (state: string) => void
   /**
    * Reads the new emails now, as the web push asks without telling a state.
    * Resolves true once they were read and told about; false when they were
@@ -50,6 +55,8 @@ export function createNewMailWatcher(
   isWanted: () => boolean
 ): NewMailWatcher {
   let since: string | null = null
+  // A push came while the state to start from was being read
+  let hasEarlyPush = false
   let isClosed = false
   let queue = Promise.resolve()
 
@@ -60,7 +67,10 @@ export function createNewMailWatcher(
   async function check(state: string | null): Promise<boolean> {
     const from = since
     const inboxes = inboxIds()
-    if (from === null) return false
+    if (from === null) {
+      if (state !== null) hasEarlyPush = true
+      return false
+    }
     if (from === state) return true
     if (!isWanted()) {
       since = state ?? from
@@ -97,30 +107,44 @@ export function createNewMailWatcher(
     return true
   }
 
+  const poll = (): Promise<boolean> => {
+    const read = queue.then(() => check(null))
+    queue = read.then(
+      () => undefined,
+      (error: unknown) => {
+        console.warn('[new mail] Cannot read the new emails', error)
+      }
+    )
+    return read.catch(() => false)
+  }
+
+  const reset = (state: string | null): void => {
+    const isBehind = state !== null && hasEarlyPush
+    since = state
+    hasEarlyPush = false
+    // The email of that push may have come after this state
+    if (isBehind) void poll()
+  }
+
+  const pushed = (state: string): void => {
+    queue = queue
+      .then(() => check(state))
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        console.warn('[new mail] Cannot read the new emails', error)
+        // Starts again from what the server last said
+        since = state
+      })
+  }
+
   return {
-    reset: state => {
-      since = state
+    reset,
+    pushed,
+    polled: state => {
+      if (since === null) reset(state)
+      else pushed(state)
     },
-    pushed: state => {
-      queue = queue
-        .then(() => check(state))
-        .then(() => undefined)
-        .catch((error: unknown) => {
-          console.warn('[new mail] Cannot read the new emails', error)
-          // Starts again from what the server last said
-          since = state
-        })
-    },
-    poll: () => {
-      const read = queue.then(() => check(null))
-      queue = read.then(
-        () => undefined,
-        (error: unknown) => {
-          console.warn('[new mail] Cannot read the new emails', error)
-        }
-      )
-      return read.catch(() => false)
-    },
+    poll,
     close: () => {
       isClosed = true
     }

@@ -4,11 +4,12 @@ import type {
   FetchFunction,
   Identity,
   Mailbox
-} from 'jmap-client-ts'
+} from '@linagora/jmap-client-ts'
 
 import {
   collapseThreads,
   filterWords,
+  isSupportedFilter,
   markWords,
   matchesFilter,
   sortEmails
@@ -28,8 +29,8 @@ import {
  * `Mailbox/set` (creations,
  * renames, moves, subscriptions, destructions) and `Mailbox/clear`, and
  * blob downloads. Changes made through
- * `Email/set` or the `addEmail`, `updateEmail`, `destroyEmail` and
- * `updateMailbox` helpers move the states and are reported by `/changes`;
+ * `Email/set` or the `addEmail`, `updateEmail`, `destroyEmail`,
+ * `addMailbox` and `updateMailbox` helpers move the states and are reported by `/changes`;
  * direct edits of `emails` and `mailboxes` are not.
  */
 
@@ -66,6 +67,7 @@ export type FakeEmail = Pick<
       | 'bodyValues'
       | 'sentAt'
       | 'bcc'
+      | 'sender'
       | 'replyTo'
       | 'blobId'
       | 'messageId'
@@ -137,10 +139,21 @@ export interface FakeJmapServer {
    */
   setErrors: Map<string, string>
   /**
+   * More properties of the SetError of a refused submission, by creation
+   * id (`description`, `invalidRecipients`)
+   */
+  setErrorProperties: Map<string, Record<string, unknown>>
+  /**
    * Threads `Thread/get` answers `notFound` though their emails exist, as
    * tmail-backend sometimes does after destroying some of their emails
    */
   lostThreads: Set<string>
+  /**
+   * Emails whose message blob the store lost: `Email/get` of one of them
+   * fails with `serverFail` (the whole call) unless it asks only for
+   * metadata, as tmail-backend does
+   */
+  lostContents: Set<string>
   /**
    * Holds the API requests calling `method` (all of them without it) until
    * the returned function is called, to observe the screen while a request
@@ -153,8 +166,9 @@ export interface FakeJmapServer {
    */
   loseNextResponse: (method: string) => void
   /**
-   * Answers the methods the fake does not implement (Linagora extensions…):
-   * a handler returns the response arguments, or `{ error: type }`
+   * Answers the methods the fake does not implement (Linagora extensions…),
+   * or replaces one it does: a handler returns the response arguments,
+   * `{ error: type }`, or `undefined` to let the fake answer that call
    */
   handlers: Map<string, (args: Record<string, unknown>) => unknown>
   /** Names of the methods called so far, request after request */
@@ -168,8 +182,21 @@ export interface FakeJmapServer {
   /** Changes an email (updated): keywords, mailboxes… */
   updateEmail: (id: string, patch: Partial<FakeEmail>) => void
   destroyEmail: (id: string) => void
+  /** Adds a mailbox (created), as another client would */
+  addMailbox: (mailbox: FakeMailbox) => void
   /** Changes a mailbox (updated), e.g. its counters */
   updateMailbox: (id: string, patch: Partial<FakeMailbox>) => void
+  /**
+   * The accounts delegated to the user (James delegation extension), in
+   * the session as accounts not personal
+   */
+  delegatedAccounts: FakeDelegatedAccount[]
+}
+
+/** An account delegated to the user: its id, and its owner's address */
+export interface FakeDelegatedAccount {
+  accountId: string
+  name: string
 }
 
 type ChangeKind = 'created' | 'updated' | 'destroyed'
@@ -448,10 +475,26 @@ export function makeTeamMailboxes({
 
 export const FAKE_WEBSOCKET_URL = 'wss://jmap.example.com/jmap/ws'
 
+/** The limits of `urn:ietf:params:jmap:core` the fake server tells */
+interface FakeLimits {
+  maxCallsInRequest: number
+  /** Null: not told */
+  maxObjectsInGet: number | null
+  maxObjectsInSet: number
+  /** Of the mail capability of the account; null: not told */
+  maxSizeAttachmentsPerEmail: number | null
+}
+
 function makeSession(
   webSocket: boolean,
   extraCapabilities: Readonly<Record<string, unknown>>,
-  maxObjectsInSet: number
+  {
+    maxCallsInRequest,
+    maxObjectsInGet,
+    maxObjectsInSet,
+    maxSizeAttachmentsPerEmail
+  }: FakeLimits,
+  delegatedAccounts: readonly FakeDelegatedAccount[] = []
 ): Record<string, unknown> {
   return {
     capabilities: {
@@ -466,8 +509,8 @@ function makeSession(
         : {}),
       'urn:ietf:params:jmap:core': {
         maxSizeUpload: 20_000_000,
-        maxCallsInRequest: 16,
-        maxObjectsInGet: 500,
+        maxCallsInRequest,
+        ...(maxObjectsInGet === null ? {} : { maxObjectsInGet }),
         maxObjectsInSet
       },
       'urn:ietf:params:jmap:mail': {}
@@ -479,9 +522,26 @@ function makeSession(
         isReadOnly: false,
         accountCapabilities: {
           ...extraCapabilities,
-          'urn:ietf:params:jmap:mail': {}
+          'urn:ietf:params:jmap:mail':
+            maxSizeAttachmentsPerEmail === null
+              ? {}
+              : { maxSizeAttachmentsPerEmail }
         }
-      }
+      },
+      ...Object.fromEntries(
+        delegatedAccounts.map(account => [
+          account.accountId,
+          {
+            name: account.name,
+            isPersonal: false,
+            isReadOnly: false,
+            accountCapabilities: {
+              ...extraCapabilities,
+              'urn:ietf:params:jmap:mail': {}
+            }
+          }
+        ])
+      )
     },
     primaryAccounts: { 'urn:ietf:params:jmap:mail': FAKE_ACCOUNT_ID },
     username: FAKE_USERNAME,
@@ -547,6 +607,17 @@ function resolveReferences(
   return resolved
 }
 
+/** What tmail-backend still reads of an email whose message blob is lost */
+const METADATA_PROPERTIES: ReadonlySet<unknown> = new Set([
+  'id',
+  'blobId',
+  'threadId',
+  'mailboxIds',
+  'keywords',
+  'size',
+  'receivedAt'
+])
+
 /** `invalidResultReference` when a back-reference points at an error */
 function referenceError(
   args: Record<string, unknown>,
@@ -598,9 +669,25 @@ export function makeFakeJmapServer(
     capabilities?: Record<string, unknown>
     contacts?: FakeContact[]
     identities?: Identity[]
+    /**
+     * `maxObjectsInGet` of the session, 500 by default, null to tell none:
+     * an `Email/get`, a `Thread/get` or a `SearchSnippet/get` of more ids
+     * fails with `requestTooLarge`
+     */
+    maxObjectsInGet?: number | null
+    /** The limit applied instead, for a server lying about it */
+    actualMaxObjectsInGet?: number
+    /**
+     * `maxCallsInRequest` of the session, 16 by default: a request of more
+     * calls is refused (`urn:ietf:params:jmap:error:limit`)
+     */
+    maxCallsInRequest?: number
     /** `maxObjectsInSet` of the session, 500 by default */
     maxObjectsInSet?: number
+    /** `maxSizeAttachmentsPerEmail` of the account, not told by default */
+    maxSizeAttachmentsPerEmail?: number
     settings?: Record<string, string>
+    delegatedAccounts?: FakeDelegatedAccount[]
   } = {}
 ): FakeJmapServer {
   const server: FakeJmapServer = {
@@ -616,12 +703,15 @@ export function makeFakeJmapServer(
     requests: [],
     methodErrors: new Map(),
     setErrors: new Map(),
+    setErrorProperties: new Map(),
     lostThreads: new Set(),
+    lostContents: new Set(),
     holdRequests,
     loseNextResponse: method => {
       losing = method
     },
     handlers: new Map(),
+    delegatedAccounts: init.delegatedAccounts ?? [],
     callsOf: method =>
       server.requests.flatMap(request =>
         request.methodCalls
@@ -647,6 +737,10 @@ export function makeFakeJmapServer(
       server.emails = server.emails.filter(email => email.id !== id)
       emailLog.record(id, 'destroyed')
     },
+    addMailbox: mailbox => {
+      server.mailboxes.push(mailbox)
+      mailboxLog.record(mailbox.id, 'created')
+    },
     updateMailbox: (id, patch) => {
       const mailbox = server.mailboxes.find(candidate => candidate.id === id)
       if (!mailbox) throw new Error(`No mailbox ${id}`)
@@ -659,7 +753,13 @@ export function makeFakeJmapServer(
   const mailboxLog = new ChangeLog('state-mailbox-', maxChanges)
   const advertisesWebSocket = init.webSocket ?? false
   const extraCapabilities = init.capabilities ?? {}
+  const toldMaxObjectsInGet =
+    init.maxObjectsInGet === undefined ? 500 : init.maxObjectsInGet
+  const maxObjectsInGet =
+    init.actualMaxObjectsInGet ?? toldMaxObjectsInGet ?? 500
+  const maxCallsInRequest = init.maxCallsInRequest ?? 16
   const maxObjectsInSet = init.maxObjectsInSet ?? 500
+  const maxSizeAttachmentsPerEmail = init.maxSizeAttachmentsPerEmail ?? null
   let held: { method: string | null; released: Promise<void> } | null = null
   let losing: string | null = null
   let uploadCounter = 0
@@ -674,6 +774,27 @@ export function makeFakeJmapServer(
     })
     held = { method: method ?? null, released }
     return release
+  }
+
+  /** A held request fails when its signal aborts, as `fetch` does */
+  function untilReleasedOrAborted(
+    released: Promise<void>,
+    signal: AbortSignal | null | undefined
+  ): Promise<void> {
+    if (!signal) return released
+    return new Promise<void>((resolve, reject) => {
+      const abort = (): void => {
+        const reason: unknown = signal.reason
+        reject(
+          reason instanceof Error || reason instanceof DOMException
+            ? reason
+            : new DOMException('The request was aborted', 'AbortError')
+        )
+      }
+      if (signal.aborted) abort()
+      signal.addEventListener('abort', abort, { once: true })
+      released.then(resolve, reject)
+    })
   }
 
   function isHeld(request: FakeJmapRequest): boolean {
@@ -701,6 +822,7 @@ export function makeFakeJmapServer(
   }
 
   function queryEmails(args: Record<string, unknown>): unknown {
+    if (!isSupportedFilter(args.filter)) return { error: 'unsupportedFilter' }
     const found = sortEmails(
       server.emails.filter(email => matchesFilter(email, args.filter)),
       args.sort
@@ -721,6 +843,7 @@ export function makeFakeJmapServer(
 
   function getSnippets(args: Record<string, unknown>): unknown {
     const ids = Array.isArray(args.emailIds) ? args.emailIds : []
+    if (ids.length > maxObjectsInGet) return { error: 'requestTooLarge' }
     const words = filterWords(args.filter)
     const list = ids.flatMap(id => {
       const email = server.emails.find(candidate => candidate.id === id)
@@ -742,6 +865,7 @@ export function makeFakeJmapServer(
 
   function getThreads(args: Record<string, unknown>): unknown {
     const ids = Array.isArray(args.ids) ? args.ids : []
+    if (ids.length > maxObjectsInGet) return { error: 'requestTooLarge' }
     const exists = (id: unknown): boolean =>
       !server.lostThreads.has(String(id)) &&
       server.emails.some(email => email.threadId === id)
@@ -753,7 +877,12 @@ export function makeFakeJmapServer(
       return exists(id) ? [{ id, emailIds: emails.map(email => email.id) }] : []
     })
     const notFound = ids.filter(id => !exists(id))
-    return { accountId: FAKE_ACCOUNT_ID, state: emailLog.state, list, notFound }
+    return {
+      accountId: FAKE_ACCOUNT_ID,
+      state: emailLog.state,
+      list,
+      notFound
+    }
   }
 
   function autocompleteContacts(args: Record<string, unknown>): unknown {
@@ -761,7 +890,8 @@ export function makeFakeJmapServer(
       isRecord(args.filter) && typeof args.filter.text === 'string'
         ? args.filter.text.toLowerCase()
         : ''
-    const limit = typeof args.limit === 'number' ? args.limit : 10
+    // James' default limit
+    const limit = typeof args.limit === 'number' ? args.limit : 256
     const list = server.contacts
       .filter(
         contact =>
@@ -774,6 +904,13 @@ export function makeFakeJmapServer(
 
   function getEmails(args: Record<string, unknown>): unknown {
     const ids = Array.isArray(args.ids) ? args.ids : []
+    if (ids.length > maxObjectsInGet) return { error: 'requestTooLarge' }
+    const readsContent =
+      !Array.isArray(args.properties) ||
+      args.properties.some(property => !METADATA_PROPERTIES.has(property))
+    if (readsContent && ids.some(id => server.lostContents.has(String(id)))) {
+      return { error: 'serverFail' }
+    }
     const list = ids.flatMap(id => {
       const email = server.emails.find(candidate => candidate.id === id)
       if (!email) return []
@@ -799,7 +936,12 @@ export function makeFakeJmapServer(
     const notFound = ids.filter(
       id => !server.emails.some(email => email.id === id)
     )
-    return { accountId: FAKE_ACCOUNT_ID, state: emailLog.state, list, notFound }
+    return {
+      accountId: FAKE_ACCOUNT_ID,
+      state: emailLog.state,
+      list,
+      notFound
+    }
   }
 
   /**
@@ -870,14 +1012,21 @@ export function makeFakeJmapServer(
             Object.keys(value).map(key => [key, true as const])
           )
         : {}
+    /** The part gets its own blob id, serving the content of its upload */
+    const partBlobId = (blobId: unknown, index: number): string | null => {
+      if (typeof blobId !== 'string') return null
+      const partId = `${id}_${index + 3}`
+      const content = server.blobs.get(blobId)
+      if (content !== undefined) server.blobs.set(partId, content)
+      return partId
+    }
     const parts = (value: unknown): EmailBodyPart[] =>
       Array.isArray(value)
         ? value.filter(isRecord).map((part, index) =>
             makeBodyPart({
               ...part,
               type: typeof part.type === 'string' ? part.type : 'text/plain',
-              blobId:
-                typeof part.blobId === 'string' ? `${id}_${index + 3}` : null,
+              blobId: partBlobId(part.blobId, index),
               partId: typeof part.partId === 'string' ? part.partId : null
             })
           )
@@ -919,6 +1068,9 @@ export function makeFakeJmapServer(
       to: addresses(create.to),
       cc: addresses(create.cc),
       bcc: addresses(create.bcc),
+      ...(create.sender === undefined
+        ? {}
+        : { sender: addresses(create.sender) }),
       replyTo: addresses(create.replyTo),
       messageId: [`${id}@example.com`],
       inReplyTo: strings(create.inReplyTo),
@@ -1003,7 +1155,8 @@ export function makeFakeJmapServer(
   /**
    * Submits created emails (nothing is delivered), then applies
    * `onSuccessUpdateEmail` to the emails of the submissions created;
-   * `setErrors` refuses a submission by its creation id
+   * `setErrors` refuses a submission by its creation id, with the
+   * `setErrorProperties` of that id
    */
   function setSubmissions(args: Record<string, unknown>): unknown {
     const create = isRecord(args.create) ? args.create : {}
@@ -1016,7 +1169,10 @@ export function makeFakeJmapServer(
         : undefined
       const refusal = server.setErrors.get(creationId)
       if (refusal !== undefined || !email) {
-        notCreated[creationId] = { type: refusal ?? 'invalidArguments' }
+        notCreated[creationId] = {
+          type: refusal ?? 'invalidArguments',
+          ...server.setErrorProperties.get(creationId)
+        }
         continue
       }
       submissions += 1
@@ -1212,6 +1368,20 @@ export function makeFakeJmapServer(
       if (typeof patch.isSubscribed === 'boolean') {
         mailbox.isSubscribed = patch.isSubscribed
       }
+      // James shares: `sharedWith/<user>` sets the rights of one user
+      for (const [path, value] of Object.entries(patch)) {
+        const user = path.startsWith('sharedWith/')
+          ? path.slice('sharedWith/'.length)
+          : null
+        if (user === null || !Array.isArray(value)) continue
+        const others = Object.entries(mailbox.rights ?? {}).filter(
+          ([other]) => other !== user
+        )
+        const granted = value.filter(right => typeof right === 'string')
+        mailbox.rights = Object.fromEntries(
+          granted.length === 0 ? others : [...others, [user, granted]]
+        )
+      }
       mailboxLog.record(id, 'updated')
       updated[id] = null
     }
@@ -1278,6 +1448,8 @@ export function makeFakeJmapServer(
   }
 
   function answer(name: string, args: Record<string, unknown>): unknown {
+    const handled = server.handlers.get(name)?.(args)
+    if (handled !== undefined) return handled
     switch (name) {
       case 'Mailbox/get':
         return getMailboxes(args)
@@ -1317,7 +1489,7 @@ export function makeFakeJmapServer(
       case 'Mailbox/clear':
         return clearMailbox(args)
       default:
-        return server.handlers.get(name)?.(args) ?? null
+        return null
     }
   }
 
@@ -1343,6 +1515,16 @@ export function makeFakeJmapServer(
   }
 
   function respond({ methodCalls }: FakeJmapRequest): Response {
+    if (methodCalls.length > maxCallsInRequest) {
+      return jsonResponse(
+        {
+          type: 'urn:ietf:params:jmap:error:limit',
+          limit: 'maxCallsInRequest',
+          status: 400
+        },
+        400
+      )
+    }
     const methodResponses: FakeInvocation[] = []
     /** Ids of the objects created by the request, by creation id */
     const createdIds = new Map<string, string>()
@@ -1410,7 +1592,17 @@ export function makeFakeJmapServer(
   ): Promise<Response> {
     if (input === FAKE_SESSION_URL) {
       return jsonResponse(
-        makeSession(advertisesWebSocket, extraCapabilities, maxObjectsInSet)
+        makeSession(
+          advertisesWebSocket,
+          extraCapabilities,
+          {
+            maxCallsInRequest,
+            maxObjectsInGet: toldMaxObjectsInGet,
+            maxObjectsInSet,
+            maxSizeAttachmentsPerEmail
+          },
+          server.delegatedAccounts
+        )
       )
     }
     if (input.startsWith(DOWNLOAD_PREFIX)) return handleDownload(input)
@@ -1420,7 +1612,9 @@ export function makeFakeJmapServer(
     if (input === FAKE_API_URL && typeof init?.body === 'string') {
       const request = parseRequest(JSON.parse(init.body))
       server.requests.push(request)
-      if (held && isHeld(request)) await held.released
+      if (held && isHeld(request)) {
+        await untilReleasedOrAborted(held.released, init.signal)
+      }
       const response = respond(request)
       if (
         losing !== null &&

@@ -1,12 +1,11 @@
-// Upstream to twake-ui: no, the look of tmail-flutter's compact mail rows
-// (`EmailTileBuilder`, phones and tablets): the sender in 15 px with its
-// marks and the date at the end of the first line, then a chevron; the
-// subject on the second line, the preview on the third, each cut with an
-// ellipsis.
+// Upstream to twake-ui: no, the layout of tmail-flutter's compact mail rows
+// (`EmailTileBuilder`, phones and tablets): the sender with its marks and
+// the date at the end of the first line, then a chevron; the subject on the
+// second line, the preview on the third, each cut with an ellipsis.
 import { Box } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
 
-import { ROW_MUTED_COLOR, rowSenderSx, rowTextSx } from '@/ds/RowLine/rowText'
+import { rowTextSx } from '@/ds/RowLine/rowText'
 
 const LINE_SX = {
   display: 'flex',
@@ -46,7 +45,12 @@ export interface CompactRowLinesProps {
   preview: ReactNode
   /** After the preview: the labels */
   previewEnd?: ReactNode
-  /** Unread: the sender and the subject Semi Bold and black */
+  /** Room left free at the end of the preview line, in px (`CompactRowAside`) */
+  previewEndRoom?: number
+  /**
+   * Unread: the sender, the subject and the preview Semi Bold and black,
+   * not grey
+   */
   isStrong?: boolean
   testIds?: { sender?: string; subject?: string; preview?: string }
 }
@@ -61,6 +65,7 @@ export function CompactRowLines({
   subjectEnd,
   preview,
   previewEnd,
+  previewEndRoom = 0,
   isStrong = false,
   testIds = {}
 }: CompactRowLinesProps): ReactElement {
@@ -73,7 +78,7 @@ export function CompactRowLines({
         {marker}
         <Box
           component="span"
-          sx={{ ...rowSenderSx(isStrong), ...CUT_SX }}
+          sx={{ ...rowTextSx(isStrong), ...CUT_SX }}
           data-testid={testIds.sender}
         >
           {sender}
@@ -94,10 +99,10 @@ export function CompactRowLines({
         </Box>
         {subjectEnd}
       </Box>
-      <Box component="span" sx={LINE_SX}>
+      <Box component="span" sx={{ ...LINE_SX, pr: `${previewEndRoom}px` }}>
         <Box
           component="span"
-          sx={{ ...rowTextSx(false), color: ROW_MUTED_COLOR, ...CUT_SX }}
+          sx={{ ...rowTextSx(isStrong), ...CUT_SX }}
           data-testid={testIds.preview}
         >
           {preview}

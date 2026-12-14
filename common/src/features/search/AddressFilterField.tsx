@@ -5,6 +5,7 @@ import {
   type RecipientFieldChip,
   type RecipientFieldDnd
 } from '@/ds/RecipientField/RecipientField'
+import { withTypedAddressFirst } from '@common/features/composer/recipients'
 import { useContactSuggestions } from '@common/features/composer/useContactSuggestions'
 import { useI18n } from '@common/i18n/useI18n'
 
@@ -77,19 +78,23 @@ export function AddressFilterField({
 }: AddressFilterFieldProps): ReactElement {
   const { t } = useI18n()
   const [input, setInput] = useState('')
-  const contacts = useContactSuggestions(input)
+  const { contacts, loadMore } = useContactSuggestions(input)
   const suggestions = useMemo(
     () =>
-      contacts.map(contact => {
-        const name = `${contact.firstname} ${contact.surname}`.trim()
-        return {
-          id: contact.emailAddress,
-          label: name === '' ? contact.emailAddress : name,
-          ...(name === '' ? {} : { secondary: contact.emailAddress }),
-          isAdded: values.some(value => sameEntry(value, contact.emailAddress))
-        }
-      }),
-    [contacts, values]
+      withTypedAddressFirst(
+        contacts.map(contact => {
+          const name = `${contact.firstname} ${contact.surname}`.trim()
+          return {
+            id: contact.emailAddress,
+            label: name === '' ? contact.emailAddress : name,
+            ...(name === '' ? {} : { secondary: contact.emailAddress })
+          }
+        }),
+        input,
+        email => ({ id: email, label: email }),
+        email => values.some(value => sameEntry(value, email))
+      ),
+    [contacts, values, input]
   )
 
   /** The tag taken back into the input, and where it stood */
@@ -109,7 +114,6 @@ export function AddressFilterField({
       labels={{
         field: label,
         suggestions: t('composer.recipients.suggestions'),
-        alreadyAdded: t('composer.recipients.alreadyAdded'),
         invalid: t('composer.recipients.invalid'),
         chipHelp: `${t('search.addresses.chipHelp')} ${t('composer.recipients.moveHelp')}`,
         removed: address => t('composer.recipients.removed', { address }),
@@ -144,6 +148,7 @@ export function AddressFilterField({
         ])
       }}
       suggestions={suggestions}
+      onLoadMore={loadMore}
       onSelectSuggestion={id => {
         add([id])
       }}

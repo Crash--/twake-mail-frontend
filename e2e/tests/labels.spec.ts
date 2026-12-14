@@ -312,6 +312,80 @@ test.describe('LBL labels', () => {
       .poll(async () => (await jmap.getEmail(emailId)).keywords)
       .not.toHaveProperty(tag.keyword)
   })
+
+  test(
+    'LBL-16 scrolling an email, its labels go under the bar of the reading view, as the rest of it (issue #1040)',
+    { tag: '@mobile' },
+    async ({ page, user, jmap }) => {
+      const subject = 'Labels under the bar'
+      await jmap.sendEmail({
+        to: user.email,
+        subject,
+        text: Array.from(
+          { length: 120 },
+          (_, index) => `Line ${String(index + 1)}`
+        ).join('\n')
+      })
+      const email = await jmap.waitForEmail({ subject })
+      const tags = [
+        await jmap.createLabel('Design'),
+        await jmap.createLabel('Notion')
+      ]
+      await jmap.setKeywords(
+        email.id,
+        Object.fromEntries(tags.map(tag => [tag.keyword, true]))
+      )
+      const mailbox = await new LoginPage(page).loginAs(user)
+      const view = await mailbox.openEmail(subject)
+      const chip = view.root.getByTestId('label-chip').first()
+      await expect(chip).toBeVisible()
+
+      // The sticky bar holding the back button
+      const bar = await view.backButton.evaluateHandle(back => {
+        let element: Element | null = back
+        while (
+          element !== null &&
+          getComputedStyle(element).position !== 'sticky'
+        ) {
+          element = element.parentElement
+        }
+        if (element === null) throw new Error('No sticky bar')
+        return element
+      })
+      // Scrolled until the tag is in the middle of the bar
+      await chip.evaluate((tag, sticky) => {
+        let scroller = tag.parentElement
+        while (
+          scroller !== null &&
+          !['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY)
+        ) {
+          scroller = scroller.parentElement
+        }
+        if (scroller === null) throw new Error('No scrolling area')
+        const barBox = sticky.getBoundingClientRect()
+        const tagBox = tag.getBoundingClientRect()
+        scroller.scrollTop +=
+          tagBox.top +
+          tagBox.height / 2 -
+          (barBox.top + barBox.height / 2)
+      }, bar)
+      // The bar is drawn over it; the point is read once the view
+      // transition of the opening is over (it takes the pointer meanwhile)
+      await expect
+        .poll(() =>
+          chip.evaluate((tag, sticky) => {
+            const box = tag.getBoundingClientRect()
+            const at = document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2
+            )
+            if (at === null || at === document.documentElement) return 'none'
+            return sticky.contains(at) ? 'bar' : 'tag'
+          }, bar)
+        )
+        .toBe('bar')
+    }
+  )
 })
 
 test.describe('LBL labels of a conversation', () => {
@@ -349,7 +423,7 @@ test.describe('LBL labels of a conversation', () => {
   })
 
   test(
-    'LBL-13 an expanded message of a conversation shows its own labels, taken off it alone',
+    'LBL-13 a one-message conversation shows each of its labels once, on the line of its subject, not in the message',
     { tag: '@mobile' },
     async ({ page, user, jmap }) => {
       const tag = await jmap.createLabel('Message tag')
@@ -371,15 +445,17 @@ test.describe('LBL labels of a conversation', () => {
       const conversation = new ConversationPage(page)
       await conversation.expectLoaded('Labelled message')
       const message = conversation.messages.first()
-      const chip = conversation.messageLabelChips(message)
-      await expect(chip).toContainText('Message tag')
+      await expect(conversation.labelChips).toContainText('Message tag')
+      // Issue #668: not a second time in the expanded message
+      await expect(conversation.messageLabelChips(message)).toHaveCount(0)
+      const remove = conversation.root.getByRole('button', {
+        name: 'Remove the label Message tag'
+      })
+      await expect(remove).toHaveCount(1)
       await expectNoA11yViolations(page)
 
-      await chip
-        .getByRole('button', { name: 'Remove the label Message tag' })
-        .click()
+      await remove.click()
 
-      await expect(chip).toHaveCount(0)
       await expect(conversation.labelChips).toHaveCount(0)
       await expect
         .poll(async () => (await jmap.getEmail(first.id)).keywords)
@@ -390,7 +466,7 @@ test.describe('LBL labels of a conversation', () => {
 
 test.describe('LBL label colours', () => {
   test(
-    'LBL-14 a label is created with a custom colour, typed as hexadecimal or picked, and the server keeps it as #RRGGBB',
+    'LBL-14 a label is created with a custom colour, typed as hexadecimal, and the server keeps it as #RRGGBB',
     { tag: '@mobile' },
     async ({ page, user, jmap }) => {
       const mailbox = await new LoginPage(page).loginAs(user)
@@ -402,8 +478,9 @@ test.describe('LBL label colours', () => {
       await labels.nameInput.fill('Custom tag')
 
       await expect(labels.customColorHexInput).toHaveCount(0)
-      await labels.customColorSwatch.check()
-      await expect(labels.customColorSwatch).toBeChecked()
+      await labels.openColors()
+      await labels.customColorOption.click()
+      await expect(labels.colorOptions).toBeHidden()
       // Not a colour: the form stays open and the field says why
       await labels.customColorHexInput.fill('#12')
       await labels.saveButton.click()
@@ -413,21 +490,15 @@ test.describe('LBL label colours', () => {
         'true'
       )
       await expect(labels.customColorHexInput).toBeFocused()
-      await expect(labels.labelModal.getByRole('alert')).toContainText(
-        'Enter a color as #RRGGBB'
-      )
+      // Beside the (empty) alert region of the toasts, drawn in the dialog
+      await expect(
+        labels.labelModal
+          .getByRole('alert')
+          .filter({ hasText: 'Enter a color as #RRGGBB' })
+      ).toBeVisible()
 
-      // The native picker updates the field, the swatch says the value
-      await labels.customColorNativeInput.fill('#1a2b3c')
-      await expect(labels.customColorHexInput).toHaveValue('#1A2B3C')
-      await expect(labels.customColorSwatch).toHaveAccessibleName(
-        'Custom color #1A2B3C'
-      )
       await expectNoA11yViolations(page)
       await labels.customColorHexInput.fill('c0ffee')
-      await expect(labels.customColorSwatch).toHaveAccessibleName(
-        'Custom color #C0FFEE'
-      )
       await labels.saveButton.click()
       await expect(labels.labelModal).toBeHidden()
 
@@ -455,9 +526,13 @@ test.describe('LBL label colours', () => {
 
       // tmail-backend refuses `color: null`: nothing offers to remove a colour
       await labels.runMenu('Edit custom', 'edit')
-      await expect(labels.customColorSwatch).toBeChecked()
       await expect(labels.customColorHexInput).toHaveValue('#1A2B3C')
-      await expect(labels.colorSwatch('No color')).toHaveCount(0)
+      await labels.openColors()
+      await expect(labels.customColorOption).toBeChecked()
+      await expect(labels.noColorOption).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(labels.colorOptions).toBeHidden()
+      await expect(labels.colorPicker).toBeFocused()
       await expectNoA11yViolations(page)
       await labels.customColorHexInput.fill('#e0465c')
       await labels.saveButton.click()
@@ -473,16 +548,33 @@ test.describe('LBL label colours', () => {
       // A label without colour keeps its "No color", and a swatch of the
       // palette still works
       await labels.runMenu('Edit plain', 'edit')
-      await expect(labels.colorSwatch('No color')).toBeChecked()
-      await expect(labels.customColorSwatch).not.toBeChecked()
-      await labels.colorSwatch('Navy blue').check()
+      await expect(labels.colorPicker).toHaveAccessibleName(
+        'Label color: No color'
+      )
       await expect(labels.customColorHexInput).toHaveCount(0)
-      // The arrows go round the group up to the custom swatch, which opens
-      // its field (No color, then the custom one before the first swatch)
-      await labels.colorSwatch('Navy blue').focus()
+      await labels.colorPicker.focus()
+      await page.keyboard.press('Enter')
+      await expect(labels.noColorOption).toBeChecked()
+      await expect(labels.noColorOption).toBeFocused()
+      await expectNoA11yViolations(page)
+      await page.keyboard.press('ArrowRight')
+      await expect(labels.colorOption('Navy blue')).toBeChecked()
+      await expect(labels.colorOptions).toBeVisible()
+      await page.keyboard.press('Enter')
+      await expect(labels.colorOptions).toBeHidden()
+      await expect(labels.colorPicker).toBeFocused()
+      await expect(labels.colorPicker).toHaveAccessibleName(
+        'Label color: Navy blue'
+      )
+      await expect(labels.customColorHexInput).toHaveCount(0)
+      // The custom colour is last: back past "No color", it opens its field
+      await page.keyboard.press('Enter')
+      await expect(labels.colorOption('Navy blue')).toBeFocused()
       await page.keyboard.press('ArrowLeft')
       await page.keyboard.press('ArrowLeft')
-      await expect(labels.customColorSwatch).toBeChecked()
+      await expect(labels.customColorOption).toBeChecked()
+      await page.keyboard.press('Enter')
+      await expect(labels.colorOptions).toBeHidden()
       await page.keyboard.press('Tab')
       await expect(labels.customColorHexInput).toBeFocused()
       await page.keyboard.press('Control+A')

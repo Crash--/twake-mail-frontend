@@ -1,9 +1,7 @@
-import { Icon } from '@linagora/twake-icons'
+import { Icon, Forward, Reply, ReplyAll } from '@linagora/twake-icons'
 import type { ReactElement, ReactNode } from 'react'
 
-import { Reply } from '@/ds/FlutterIcons/FlutterIcons'
 import { ActionBar, ActionBarButton } from '@/ds/ActionBar/ActionBar'
-import { ForwardIcon, ReplyAllIcon } from '@/ds/ReplyIcons/ReplyIcons'
 import { useI18n } from '@common/i18n/useI18n'
 import type { ReplyAction } from '@common/features/composer/replyRecipients'
 
@@ -18,11 +16,13 @@ export interface ReplyActionsProps {
   email: EmailDetail
 }
 
+// Reply fills its box with a single arrow: at 15 px it is as high as the
+// double arrows of Reply all and Forward at 20, as the Figma draws them
 const ICONS: Record<ReplyAction, ReactNode> = {
-  reply: <Icon icon={Reply} size={20} aria-hidden="true" />,
-  replyAll: <ReplyAllIcon />,
-  replyToList: <Icon icon={Reply} size={20} aria-hidden="true" />,
-  forward: <ForwardIcon />
+  reply: <Icon icon={Reply} size={15} aria-hidden="true" />,
+  replyAll: <Icon icon={ReplyAll} size={20} aria-hidden="true" />,
+  replyToList: <Icon icon={Reply} size={15} aria-hidden="true" />,
+  forward: <Icon icon={Forward} size={20} aria-hidden="true" />
 }
 
 /** The order of the mock: Reply all, Reply, Reply to list, Forward */

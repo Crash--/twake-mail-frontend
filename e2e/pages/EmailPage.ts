@@ -38,7 +38,7 @@ export class EmailPage {
   readonly replyToListButton: Locator
   readonly forwardButton: Locator
   readonly moreButton: Locator
-  /** The contact card (dialog, bottom sheet on a phone) of an address of the header */
+  /** The contact card (a dialog next to it) of an address of the header */
   readonly addressCard: Locator
   /** "Unsubscribe" link after the sender, and the note once unsubscribed */
   readonly unsubscribeLink: Locator
@@ -105,6 +105,18 @@ export class EmailPage {
   async writeFromBodyLink(name: string): Promise<ComposerPage> {
     await this.bodyLink(name).focus()
     await this.bodyLink(name).press('Enter')
+    return this.#composer()
+  }
+
+  /** Follows a `mailto:` link of the body with the pointer: a new composer */
+  async openComposerFromBodyLink(name: string): Promise<ComposerPage> {
+    const link = this.bodyLink(name)
+    // In the middle of the pane: at its bottom edge, the reply bar of a phone
+    // covers it, and Playwright does not scroll what is already in view
+    await link.evaluate(element => {
+      element.scrollIntoView({ block: 'center' })
+    })
+    await link.click()
     return this.#composer()
   }
 

@@ -1,10 +1,13 @@
 // Upstream to twake-ui: yes. A modal dialog holding another application in
 // an iframe (the Twake Drive picker; Calendar and Chat embed it too): a
-// named dialog, a loading state until the framed page says it is ready, the
-// focus moved into the frame then, the size the framed page asks for, a
-// close button the framed page can take over, full screen on phones.
-// twake-mui's Dialog has no such variant.
-import { Icon } from '@linagora/twake-icons'
+// named dialog, a loading state until the framed page says it is ready (a
+// progress indicator, or the skeleton of the page), the focus moved into the
+// frame then, the size the framed page asks for, a close button the framed
+// page can take over, full screen on phones.
+// The frame is cozy-interapp's: it appends it to the frame box and styles
+// that box as the framed page asks (`resize`). twake-mui's Dialog has no
+// such variant.
+import { Icon, Cross } from '@linagora/twake-icons'
 import {
   Box,
   CircularProgress,
@@ -14,15 +17,14 @@ import {
   Typography
 } from '@linagora/twake-mui'
 import {
+  useCallback,
   useEffect,
   useId,
-  useRef,
+  useState,
   type ReactElement,
-  type ReactNode,
-  type RefObject
+  type ReactNode
 } from 'react'
 
-import { Cross } from '@/ds/FlutterIcons/FlutterIcons'
 import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
 
 /**
@@ -30,7 +32,7 @@ import { useScreenSize } from '@/ds/useScreenSize/useScreenSize'
  * Calendar and Twake Drive's own picker dialog (MUI `md`), 800 high as
  * Calendar
  */
-export const FRAMED_DIALOG_DEFAULT_SIZE = { width: 900, height: 800 } as const
+const FRAMED_DIALOG_DEFAULT_SIZE = { width: 900, height: 800 } as const
 
 /**
  * The dialog keeps a 16 px margin (MUI's 32 px default is reduced) and is
@@ -39,26 +41,54 @@ export const FRAMED_DIALOG_DEFAULT_SIZE = { width: 900, height: 800 } as const
 const SCREEN_MARGIN = 'calc(100% - 32px)'
 
 /**
- * The size the framed page asks for, in CSS pixels (the `resize` message of
- * the cozy intents: `width` and `height` set the size, `maxWidth` and
- * `maxHeight` cap it), and the CSS transition to get there. The screen
- * still caps it all.
+ * The box of the frame, which sizes the dialog: 900 × 800 by default, the
+ * size the framed page asks for once cozy-interapp sets it as inline styles
+ * (`resize`: `width`, `height`, `maxWidth`, `maxHeight`, `transition`).
+ * shortcut: the screen caps win over a `maxWidth` or `maxHeight` the page
+ * asks for (`!important`), Drive asks for none; take the smaller if one does.
  */
-export interface FrameSize {
-  width?: number
-  height?: number
-  maxWidth?: number
-  maxHeight?: number
-  /** A CSS `transition` value, e.g. `height .2s ease-out` */
-  transition?: string
-}
-
 const FRAME_SX = {
   position: 'relative',
-  flex: 1,
+  flex: '0 1 auto',
   minHeight: 0,
-  '& iframe': { display: 'block', width: '100%', height: '100%', border: 0 }
+  width: FRAMED_DIALOG_DEFAULT_SIZE.width,
+  height: FRAMED_DIALOG_DEFAULT_SIZE.height,
+  maxWidth: '100% !important',
+  maxHeight: '100% !important',
+  '& iframe': { display: 'block', width: '100%', height: '100%', border: 0 },
+  '@media (prefers-reduced-motion: reduce)': {
+    transition: 'none !important'
+  }
 } as const
+
+/** Full screen on phones, whatever size the page asks for */
+const PHONE_FRAME_SX = {
+  ...FRAME_SX,
+  flex: 1,
+  width: 'auto !important',
+  height: 'auto !important',
+  maxWidth: 'none !important',
+  maxHeight: 'none !important'
+} as const
+
+/**
+ * The paper wraps the frame box, within the screen. Twice the class:
+ * twake-mui caps the paper with `&.<size>` (544 px for its default
+ * `medium`, which cut the 800 px asked here before)
+ */
+const PAPER_SX = {
+  display: 'flex',
+  flexDirection: 'column',
+  '&&': {
+    m: 2,
+    width: 'auto',
+    height: 'auto',
+    maxWidth: SCREEN_MARGIN,
+    maxHeight: SCREEN_MARGIN
+  }
+} as const
+
+const PHONE_PAPER_SX = { display: 'flex', flexDirection: 'column' } as const
 
 const OVERLAY_SX = {
   position: 'absolute',
@@ -73,48 +103,38 @@ const OVERLAY_SX = {
   textAlign: 'center'
 } as const
 
+const VIEW_OVERLAY_SX = {
+  position: 'absolute',
+  inset: 0,
+  bgcolor: 'background.paper'
+} as const
+
 const CLOSE_SX = { position: 'absolute', top: 8, right: 8, zIndex: 1 } as const
 
-// What a CSS transition can hold: names, durations, timing functions. No
-// `;`, `{` or `}`: the value goes into a style sheet.
-const TRANSITION_PATTERN = /^[\w\s.,()%-]+$/
-
-function cap(size: number | undefined, screen: string): string {
-  return size === undefined ? screen : `min(${size}px, ${screen})`
-}
-
-function paperSx(size: FrameSize | null): Record<string, unknown> {
-  const transition =
-    size?.transition !== undefined && TRANSITION_PATTERN.test(size.transition)
-      ? size.transition
-      : undefined
-  return {
-    display: 'flex',
-    flexDirection: 'column',
-    // Twice the class: twake-mui caps the paper with `&.<size>` (544 px for
-    // its default `medium`, which cut the 800 px asked here before)
-    '&&': {
-      m: 2,
-      width: size?.width ?? FRAMED_DIALOG_DEFAULT_SIZE.width,
-      height: size?.height ?? FRAMED_DIALOG_DEFAULT_SIZE.height,
-      maxWidth: cap(size?.maxWidth, SCREEN_MARGIN),
-      maxHeight: cap(size?.maxHeight, SCREEN_MARGIN),
-      ...(transition === undefined ? {} : { transition })
-    },
-    '@media (prefers-reduced-motion: reduce)': {
-      '&&': { transition: 'none' }
-    }
-  }
-}
+/**
+ * Over a full window page, at the top centre: the framed page keeps its
+ * corners (a back button on the left, its actions on the right)
+ */
+const FLOATING_CLOSE_SX = {
+  position: 'absolute',
+  top: 8,
+  left: '50%',
+  transform: 'translateX(-50%)',
+  zIndex: 1,
+  bgcolor: 'background.paper',
+  boxShadow: 2,
+  '&:hover': { bgcolor: 'background.paper' }
+} as const
 
 export interface FramedDialogProps {
   open: boolean
   /** Name of the dialog for screen readers; the framed page shows its own header */
   title: string
-  /** The page to frame, null while it is not known yet */
-  src: string | null
-  /** Title of the iframe, for screen readers */
-  frameTitle: string
+  /**
+   * Gets the box the frame goes in (cozy-interapp's `start`), null once it
+   * is gone
+   */
+  frameContainerRef: (element: HTMLElement | null) => void
   /** The framed page said it is ready: the loading state goes, the focus enters */
   isReady: boolean
   loadingLabel: string
@@ -124,28 +144,36 @@ export interface FramedDialogProps {
    * The close button of the dialog. Hide it when the framed page shows its
    * own, so that there is only one; Escape still closes the dialog when the
    * focus is outside the frame. Always shown while loading and with a
-   * `message`.
+   * `message`, unless not `isClosable`.
    */
   showCloseButton?: boolean
-  /** The size the framed page asks for, null for the default (900 × 800) */
-  frameSize?: FrameSize | null
+  /**
+   * False while the framed page forbids closing (busy): no close button,
+   * Escape and the backdrop do nothing
+   */
+  isClosable?: boolean
   /**
    * What the loading state shows instead of the progress indicator and its
-   * text (Figma "Drive loading": the logo of the framed application in the
-   * middle, its name at the bottom); the text stays for screen readers
+   * text, filling the box: e.g. the skeleton of the framed page, which then
+   * takes its place without a jump. The text stays for screen readers
    */
-  loadingBrand?: { logo: ReactNode; name: ReactNode }
+  loadingView?: ReactNode
   /** Shown instead of the frame (an error and its actions) */
   message?: ReactNode
-  frameRef?: RefObject<HTMLIFrameElement | null>
-  /** Permissions of the framed page (`allow`) */
-  allow?: string
   /**
    * The owner moves the focus itself on close (e.g. into what the dialog
    * inserted) instead of back to what opened the dialog
    */
   disableRestoreFocus?: boolean
+  /**
+   * The whole window, whatever size the framed page asks for (a viewer). The
+   * close button stays, small, over the page: the framed page may show a
+   * state without a way out (an error, an editor), and Escape does not reach
+   * the dialog from inside a frame of another origin
+   */
+  fullScreen?: boolean
   'data-testid'?: string
+  /** Test id of the box the frame goes in */
   frameTestId?: string
 }
 
@@ -154,101 +182,100 @@ export interface FramedDialogProps {
  * indicator (`aria-busy`) until `isReady`, then the focus in the frame;
  * Escape (outside the frame) and the close button close it and give the
  * focus back to what opened it. Named by `title` (visually hidden: the
- * framed page has its own header). Full screen on phones; elsewhere
- * centred, at the size the framed page asks for (900 × 800 by default),
- * never larger than the screen.
+ * framed page has its own header). Full screen on phones and with
+ * `fullScreen`; elsewhere centred, at the size the framed page asks for
+ * (900 × 800 by default), never larger than the screen.
  */
 export function FramedDialog({
   open,
   title,
-  src,
-  frameTitle,
+  frameContainerRef,
   isReady,
   loadingLabel,
   closeLabel,
   onClose,
   showCloseButton = true,
-  frameSize = null,
+  isClosable = true,
   message,
-  loadingBrand,
-  frameRef,
-  allow,
+  loadingView,
   disableRestoreFocus = false,
+  fullScreen = false,
   'data-testid': testId,
   frameTestId
 }: FramedDialogProps): ReactElement {
   const titleId = useId()
-  const isPhone = useScreenSize() === 'mobile'
-  const localRef = useRef<HTMLIFrameElement | null>(null)
-  const ref = frameRef ?? localRef
+  const isFullWindow = useScreenSize() === 'mobile' || fullScreen
+  const [container, setContainer] = useState<HTMLElement | null>(null)
+  const containerRef = useCallback(
+    (element: HTMLElement | null): void => {
+      setContainer(element)
+      frameContainerRef(element)
+    },
+    [frameContainerRef]
+  )
   const hasMessage = message !== undefined
   const isLoading = !isReady && !hasMessage
 
   useEffect(() => {
-    if (open && isReady) ref.current?.focus()
-  }, [open, isReady, ref])
+    if (open && isReady) container?.querySelector('iframe')?.focus()
+  }, [open, isReady, container])
 
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={isClosable ? onClose : undefined}
       size="full"
-      fullScreen={isPhone}
-      fullWidth
+      fullScreen={isFullWindow}
       maxWidth={false}
       aria-labelledby={titleId}
       disableRestoreFocus={disableRestoreFocus}
       slotProps={{
         paper: {
-          sx: isPhone
-            ? { display: 'flex', flexDirection: 'column' }
-            : paperSx(frameSize)
+          sx: isFullWindow ? PHONE_PAPER_SX : PAPER_SX
         }
       }}
       data-testid={testId}
+      // Whether Escape and a click outside close it now: the frame changes
+      // it by a message, which a test must wait for before pressing Escape
+      data-closable={isClosable}
     >
       <h2 id={titleId} className="u-visuallyhidden">
         {title}
       </h2>
-      <Box sx={FRAME_SX} aria-busy={isLoading}>
-        {src !== null && !hasMessage ? (
-          <iframe
-            ref={ref}
-            src={src}
-            title={frameTitle}
-            allow={allow}
-            referrerPolicy="strict-origin-when-cross-origin"
-            data-testid={frameTestId}
-          />
-        ) : null}
+      <Box
+        ref={containerRef}
+        sx={isFullWindow ? PHONE_FRAME_SX : FRAME_SX}
+        aria-busy={isLoading}
+        data-testid={frameTestId}
+      >
         {hasMessage ? (
           <Box sx={OVERLAY_SX} role="alert">
             {message}
           </Box>
         ) : isLoading ? (
-          <Box sx={OVERLAY_SX} role="status">
-            {loadingBrand === undefined ? (
-              <>
-                <CircularProgress aria-hidden="true" />
-                <Typography>{loadingLabel}</Typography>
-              </>
-            ) : (
-              <>
-                <span className="u-visuallyhidden">{loadingLabel}</span>
-                <Box aria-hidden="true">{loadingBrand.logo}</Box>
-                <Box
-                  aria-hidden="true"
-                  sx={{ position: 'absolute', bottom: 24, left: 0, right: 0 }}
-                >
-                  {loadingBrand.name}
-                </Box>
-              </>
-            )}
-          </Box>
+          loadingView === undefined ? (
+            <Box sx={OVERLAY_SX} role="status">
+              <CircularProgress aria-hidden="true" />
+              <Typography>{loadingLabel}</Typography>
+            </Box>
+          ) : (
+            <Box sx={VIEW_OVERLAY_SX} role="status">
+              <span className="u-visuallyhidden">{loadingLabel}</span>
+              <Box aria-hidden="true" className="u-h-100">
+                {loadingView}
+              </Box>
+            </Box>
+          )
         ) : null}
-        {showCloseButton || !isReady || hasMessage ? (
+        {isClosable &&
+        (fullScreen || showCloseButton || !isReady || hasMessage) ? (
           <Tooltip title={closeLabel}>
-            <IconButton aria-label={closeLabel} onClick={onClose} sx={CLOSE_SX}>
+            <IconButton
+              aria-label={closeLabel}
+              onClick={onClose}
+              size={fullScreen ? 'small' : undefined}
+              sx={fullScreen ? FLOATING_CLOSE_SX : CLOSE_SX}
+            >
               <Icon icon={Cross} aria-hidden="true" />
             </IconButton>
           </Tooltip>

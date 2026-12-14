@@ -1,26 +1,25 @@
-import { Button } from '@linagora/twake-mui'
-import { useState, type MouseEvent, type ReactElement } from 'react'
-
 import {
-  AllEmail,
-  AttachmentSB,
-  CalendarEvent,
-  CalendarSB,
   EmailNotification,
   FolderOutlined,
   LabelOutlined,
-  MoveFolderContent,
-  SelectedCheck,
   StarOutline,
-  UserSB
-} from '@/ds/FlutterIcons/FlutterIcons'
+  Attachment,
+  CalendarToday,
+  Check,
+  Account
+} from '@linagora/twake-icons'
+import { Button } from '@linagora/twake-mui'
+import { useState, type MouseEvent, type ReactElement } from 'react'
+
 import { ChoiceMenu } from '@/ds/ChoiceMenu/ChoiceMenu'
+import { formatDayText } from '@/ds/DateRangePicker/calendarDays'
 import { FilterChip } from '@/ds/FilterChip/FilterChip'
 import { ScrollRow } from '@/ds/ScrollRow/ScrollRow'
+import { labelDisplayName } from '@common/features/labels/labelDisplayName'
 import { useLabels, useLabelsAvailable } from '@common/features/labels/queries'
-import { usePickFolderOrChoice } from '@common/features/mailbox/MailboxPickerProvider'
 import { useI18n } from '@common/i18n/useI18n'
 
+import { FILTER_ICON_SIZES } from './filterIconSizes'
 import {
   DATE_RANGES,
   DEFAULT_SORT_ORDER,
@@ -30,13 +29,10 @@ import {
 } from './searchFilter'
 import { SearchAddressDialog } from './SearchAddressDialog'
 import { DATE_LABELS } from './searchLabels'
-import { useMailboxOptions } from './useMailboxOptions'
+import { usePickSearchScope, useSearchScopeLabel } from './usePickSearchScope'
 
 type MenuName = 'labels' | 'date'
 
-/** The scopes listed before the folders; not mailbox ids: they hold a space */
-const DEFAULT_SCOPE_ID = 'all email'
-const EVERYWHERE_SCOPE_ID = 'all email trash spam'
 type AddressField = 'from' | 'to'
 
 interface MenuChoice {
@@ -61,9 +57,10 @@ export interface SearchFiltersBarProps {
 
 /**
  * The filters of the list toolbar while a search runs, in place of the
- * filter of a folder, as in tmail-flutter: folder, senders and
- * recipients (removable), date, attachment, starred, unread and order. Each
- * change runs the search again; "Clear filter" keeps the order only.
+ * filter of a folder, as in tmail-flutter: folder, senders, recipients,
+ * subject and excluded words (removable), date, attachment, starred, unread
+ * and order. Each change runs the search again; "Clear filter" keeps the
+ * order only.
  */
 export function SearchFiltersBar({
   filter,
@@ -71,12 +68,12 @@ export function SearchFiltersBar({
   trailing
 }: SearchFiltersBarProps): ReactElement {
   const { t } = useI18n()
-  const mailboxes = useMailboxOptions()
+  const scopeLabelOf = useSearchScopeLabel()
   const labelsAvailable = useLabelsAvailable()
   const labelList = useLabels().data?.list
   const labels = labelsAvailable ? (labelList ?? []) : []
   const [addressField, setAddressField] = useState<AddressField | null>(null)
-  const pickFolderOrChoice = usePickFolderOrChoice()
+  const pickSearchScope = usePickSearchScope()
   const [isPickingFolder, setIsPickingFolder] = useState(false)
   const [menu, setMenu] = useState<{
     name: MenuName
@@ -94,22 +91,14 @@ export function SearchFiltersBar({
   }
 
   const scope = filter.scope
-  const scopeLabel =
-    scope.kind === 'mailbox'
-      ? (mailboxes.find(mailbox => mailbox.id === scope.mailboxId)?.name ??
-        t('search.fields.folder'))
-      : t(
-          scope.kind === 'everywhere'
-            ? 'search.scope.everywhere'
-            : 'search.scope.default'
-        )
+  const scopeLabel = scopeLabelOf(scope)
   const dateLabel =
     filter.dateRange === 'custom' &&
     filter.startDate !== null &&
     filter.endDate !== null
       ? t('search.dates.range', {
-          startDate: filter.startDate,
-          endDate: filter.endDate
+          startDate: formatDayText(filter.startDate),
+          endDate: formatDayText(filter.endDate)
         })
       : t(DATE_LABELS[filter.dateRange])
 
@@ -127,7 +116,7 @@ export function SearchFiltersBar({
           },
           ...labels.map(label => ({
             key: label.id,
-            label: label.displayName,
+            label: labelDisplayName(label, t),
             isSelected: filter.label === label.keyword,
             apply: () => {
               onChange({ ...filter, label: label.keyword })
@@ -152,49 +141,13 @@ export function SearchFiltersBar({
     }
   }
 
-  // As tmail-flutter: the destination picker, "All email" and "All Email,
-  // trash & spam" before the folders, the current scope marked
+  // As tmail-flutter: the destination picker
   const pickScope = (): void => {
     setIsPickingFolder(true)
-    pickFolderOrChoice({
-      title: t('search.selectFolder'),
-      currentLabel: t('search.scope.selected'),
-      currentId:
-        scope.kind === 'mailbox'
-          ? scope.mailboxId
-          : scope.kind === 'everywhere'
-            ? EVERYWHERE_SCOPE_ID
-            : DEFAULT_SCOPE_ID,
-      choices: [
-        {
-          id: DEFAULT_SCOPE_ID,
-          label: t('search.scope.default'),
-          icon: AllEmail
-        },
-        {
-          id: EVERYWHERE_SCOPE_ID,
-          label: t('search.scope.everywhere'),
-          icon: MoveFolderContent,
-          placement: 'section'
-        }
-      ]
-    })
+    pickSearchScope(scope)
       .then(picked => {
         setIsPickingFolder(false)
-        if (picked === null) return
-        if ('icon' in picked) {
-          onChange({
-            ...filter,
-            scope: {
-              kind: picked.id === EVERYWHERE_SCOPE_ID ? 'everywhere' : 'default'
-            }
-          })
-          return
-        }
-        onChange({
-          ...filter,
-          scope: { kind: 'mailbox', mailboxId: picked.id }
-        })
+        if (picked !== null) onChange({ ...filter, scope: picked })
       })
       .catch((error: unknown) => {
         setIsPickingFolder(false)
@@ -203,23 +156,6 @@ export function SearchFiltersBar({
   }
 
   const removable = [
-    ...filter.from.map(value => ({
-      key: `from:${value}`,
-      label: `${t('search.fields.from')}: ${value}`,
-      remove: () => {
-        onChange({
-          ...filter,
-          from: filter.from.filter(item => item !== value)
-        })
-      }
-    })),
-    ...filter.to.map(value => ({
-      key: `to:${value}`,
-      label: `${t('search.fields.to')}: ${value}`,
-      remove: () => {
-        onChange({ ...filter, to: filter.to.filter(item => item !== value) })
-      }
-    })),
     ...(filter.subject === ''
       ? []
       : [
@@ -244,9 +180,26 @@ export function SearchFiltersBar({
         ])
   ]
 
+  // As tmail-flutter: one chip per field, naming the addresses once chosen;
+  // they are removed in its dialog
+  const addressLabel = (field: AddressField): string => {
+    const name = t(`search.fields.${field}`)
+    return filter[field].length === 0
+      ? name
+      : `${name}: ${filter[field].join(', ')}`
+  }
+
+  // A keyword no label has (e.g. a deleted one) still filters: say so
+  const filterLabel =
+    filter.label === null
+      ? null
+      : (labels.find(label => label.keyword === filter.label) ?? null)
   const labelName =
-    labels.find(label => label.keyword === filter.label)?.displayName ??
-    t('search.labels.all')
+    filter.label === null
+      ? t('search.labels.all')
+      : filterLabel === null
+        ? t('search.labels.unknown')
+        : labelDisplayName(filterLabel, t)
 
   const canClear = !isEmptySearch(filter) || filter.sort !== DEFAULT_SORT_ORDER
 
@@ -256,6 +209,7 @@ export function SearchFiltersBar({
         <FilterChip
           label={scopeLabel}
           icon={FolderOutlined}
+          iconSize={FILTER_ICON_SIZES.folder}
           isSelected={scope.kind !== 'default'}
           popup="dialog"
           isExpanded={isPickingFolder}
@@ -269,6 +223,7 @@ export function SearchFiltersBar({
           <FilterChip
             label={labelName}
             icon={LabelOutlined}
+            iconSize={FILTER_ICON_SIZES.label}
             isSelected={filter.label !== null}
             popup="menu"
             isExpanded={menu?.name === 'labels'}
@@ -280,8 +235,9 @@ export function SearchFiltersBar({
       {(['from', 'to'] as const).map(field => (
         <Slot key={field}>
           <FilterChip
-            label={t(`search.fields.${field}`)}
-            icon={UserSB}
+            label={addressLabel(field)}
+            icon={Account}
+            iconSize={FILTER_ICON_SIZES.person}
             isSelected={filter[field].length > 0}
             popup="dialog"
             isExpanded={addressField === field}
@@ -307,7 +263,8 @@ export function SearchFiltersBar({
       <Slot>
         <FilterChip
           label={dateLabel}
-          icon={CalendarSB}
+          icon={CalendarToday}
+          iconSize={FILTER_ICON_SIZES.calendar}
           isSelected={filter.dateRange !== 'allTime'}
           popup="menu"
           isExpanded={menu?.name === 'date'}
@@ -318,8 +275,9 @@ export function SearchFiltersBar({
       <Slot>
         <FilterChip
           label={t('search.filters.hasAttachment')}
-          icon={AttachmentSB}
-          selectedIcon={SelectedCheck}
+          icon={Attachment}
+          iconSize={FILTER_ICON_SIZES.attachment}
+          selectedIcon={Check}
           isSelected={filter.hasAttachment}
           onClick={() => {
             onChange({ ...filter, hasAttachment: !filter.hasAttachment })
@@ -331,7 +289,8 @@ export function SearchFiltersBar({
         <FilterChip
           label={t('search.filters.starred')}
           icon={StarOutline}
-          selectedIcon={SelectedCheck}
+          iconSize={FILTER_ICON_SIZES.star}
+          selectedIcon={Check}
           isSelected={filter.starred}
           onClick={() => {
             onChange({ ...filter, starred: !filter.starred })
@@ -343,7 +302,8 @@ export function SearchFiltersBar({
         <FilterChip
           label={t('search.filters.unread')}
           icon={EmailNotification}
-          selectedIcon={SelectedCheck}
+          iconSize={FILTER_ICON_SIZES.unread}
+          selectedIcon={Check}
           isSelected={filter.unread}
           onClick={() => {
             onChange({ ...filter, unread: !filter.unread })
@@ -354,7 +314,8 @@ export function SearchFiltersBar({
       <Slot>
         <FilterChip
           label={t('search.filters.notIncludeEvents')}
-          icon={CalendarEvent}
+          icon={CalendarToday}
+          iconSize={FILTER_ICON_SIZES.events}
           isSelected={filter.notIncludeEvents}
           onClick={() => {
             onChange({ ...filter, notIncludeEvents: !filter.notIncludeEvents })

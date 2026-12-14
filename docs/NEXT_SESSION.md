@@ -17,7 +17,7 @@ il reste des finitions et les **décisions en attente de Quentin** (§5).
 | Quoi | Où |
 |---|---|
 | App (public) | `github.com/Crash--/twake-mail-frontend`, clone `~/Sites/Linagora/twake-mail-frontend` |
-| Client JMAP (public) | `github.com/Crash--/jmap-client-ts`, branche **`v2`**, clone `~/Sites/Linagora/jmap-client-ts` ; entrée `jmap-client-ts/linagora` pour les extensions |
+| Client JMAP (public) | `github.com/linagora/jmap-client-ts`, branche **`v2`**, clone `~/Sites/Linagora/jmap-client-ts`, publié sur npm sous `@linagora/jmap-client-ts` ; entrée `@linagora/jmap-client-ts/linagora` pour les extensions |
 | Référence Flutter | `~/.paseo/worktrees/1d578va0/spiffy-pony` (worktree de tmail-flutter à jour de `master` ; `sharp-mouse` n'existe plus) |
 | Design (hors dépôt) | `~/Sites/Linagora/twake-mail-design-cache/` (git local, jamais poussé) : `design-reference.md` (point d'entrée), specs `sidebar-spec.md`, `list-spec.md`, `reading-spec.md`, `composer-spec.md`, `editor-spec.md`, `e4-audit.md`, `component-check.md`, **`questions-quentin.md`** (décisions en attente), captures Figma (`twake-mui-page/`, `other-pages/`, `editor/`), captures avant/après par lot, scripts `tools/` (dont `automerge.sh`). **Ne rien en copier dans le dépôt public.** |
 | Démo (Tailscale seulement) | **https://mail-react.twake.valmoriq.fr**, branchée sur le Workplace `twake.valmoriq.fr` (tmail-backend 1.0.19.1, SSO LemonLDAP), compte `user1` (≈ 3 400 mails de démo) |
@@ -33,7 +33,7 @@ il reste des finitions et les **décisions en attente de Quentin** (§5).
   UI manquante → **`@/ds/`** (`common/src/ds/`), **sans logique métier**. Candidats à remonter dans twake-ui.
 - **Accessibilité RGAA 4.1 obligatoire** (jsx-a11y, axe dans chaque spec e2e, navigation clavier). **Responsive** (desktop, tablette, mobile).
 - Données : TanStack Query. Synchronisation incrémentale par `/changes` (pas de refetch global).
-- Langues : en, fr, ru, vi (import des ARB Flutter via `scripts/import-flutter-arb.mjs`) ; les 9 langues = issue #62.
+- Langues : en, fr, ru, vi, it, de, mn, es (import des ARB Flutter via `scripts/import-flutter-arb.mjs`, #662) ; l'arabe et la lecture de droite à gauche = issue #62.
 - React 19 (depuis #63) : `@linagora/twake-mui` 12 (depuis le mode sombre : 10 lisait encore `theme.palette.*`, figé en clair ; 12 ajoute les pairs `cozy-intent` et `@linagora/twake-css`, et importe `react-markdown`, remplacé par `common/src/testing/markdownMock.ts` dans Jest), `@linagora/twake-icons` 2.13 et `twake-i18n` 0.6 l'acceptent (twake-ui#130 et cozy-libs#3165 publiées). Pas d'`overrides`. Types dépréciés (`FormEvent`, `MutableRefObject`) remplacés par `SubmitEvent` et `RefObject`.
 - Workflow : **une branche + une PR par lot sur `Crash--/twake-mail-frontend`, merge en rebase quand la CI est verte**, puis redéploiement démo (`deploy.sh`). Conventional Commits, trailer `Co-Authored-By: Claude …`.
 - Issues : Quentin en crée souvent en cours de route → les créer sur **notre** dépôt (anglais, checklist, labels existants).
@@ -90,9 +90,8 @@ il reste des finitions et les **décisions en attente de Quentin** (§5).
 - **Mode sombre** (fait le 2026-10-08/09) : le schéma est le réglage `appearance.theme` du compte (tmail-backend,
   `light`/`dark`/`auto`), clair quand il est absent ; choix Clair / Sombre / Automatique dans Réglages > Préférences,
   seulement quand le serveur le laisse modifier (absent de `readOnlyProperties`) ; copie dans le navigateur pour le
-  premier rendu (script de `index.html`) ; schéma sombre de twake-mui. Les couleurs de tmail-flutter de `@/ds/` sont
-  des jetons `TMAIL` (`ds/TmailColors`) : valeur exacte en clair, couleur de twake-mui de même rôle en sombre ;
-  `theme.vars.palette.*` dans les fonctions de style. Le corps des mails reste sur fond blanc (voir `emailBody.ts`).
+  premier rendu (script de `index.html`) ; schéma sombre de twake-mui. Les couleurs de `@/ds/` sont les rôles de la
+  palette de twake-mui (`theme.vars.palette.*` dans les fonctions de style, variable CSS `--twake-palette-*` ailleurs). Le corps des mails reste sur fond blanc (voir `emailBody.ts`).
   Pas de maquette Figma sombre : à faire valider par Quentin.
 - **Reste à faire** : réglages, mobile
   hors composer (`n29045`, menus `n29085…`), pages Figma sans équivalent Flutter (multi-comptes, délégation, migration,
@@ -124,14 +123,14 @@ il reste des finitions et les **décisions en attente de Quentin** (§5).
 
 ## 7. Pièges connus
 
-- Après chaque push sur `jmap-client-ts` v2 : mettre à jour le lockfile de l'app puis `npm approve-scripts jmap-client-ts`.
+- `jmap-client-ts` v2 est publié sur npm sous `@linagora/jmap-client-ts` (étiquette `next`, depuis linagora/jmap-client-ts, branche `v2`, release GitHub en prerelease) : pour une nouvelle version, publier une prerelease puis monter la version exacte dans `common/package.json`.
 - E2E sur l'image **memory** : bugs #2684 (Email/set bloqué/corrompu au-delà de ~256 messages), Lucene (recherche, expunge) →
   **redémarrer la stack** (`e2e/scripts/stop.sh` puis `start.sh`) entre les campagnes ; un projet compose et des ports par agent.
   Ports déjà utilisés par d'autres environnements : 80, 8080, 8090, 5984, 6060 ; publier seulement sur 127.0.0.1.
 - La CI e2e tourne **contre l'image Docker** avec une **garde CSP** : toute violation fait échouer le test.
 - Prettier : toujours depuis la racine du dépôt (lancé dans `e2e/`, il reformate des specs).
 - Node 24 : `source ~/.nvm/nvm.sh && nvm use 24`.
-- E2E en parallèle : chaque agent a son `E2E_PROJECT` et ses ports (`E2E_JMAP_PORT`, `E2E_WEBADMIN_PORT`, `E2E_APP_PORT`) **et** exporte
+- E2E en parallèle : chaque agent a son `E2E_PROJECT` et ses ports (`E2E_JMAP_PORT`, `E2E_WEBADMIN_PORT`, `E2E_APP_PORT`, `E2E_SSO_PORT`) **et** exporte
   `E2E_BASE_URL`, `E2E_JMAP_URL`, `E2E_WEBADMIN_URL` pour Playwright ; toujours passer son `E2E_PROJECT` à `stop.sh`.
 - Avant de merger : vérifier la CI du **commit de tête** (`gh run list --commit <sha>`), pas seulement `statusCheckRollup`.
   `twake-mail-design-cache/tools/automerge.sh <pr> <worktree>` le fait : attend la CI du HEAD, relance une fois les jobs en

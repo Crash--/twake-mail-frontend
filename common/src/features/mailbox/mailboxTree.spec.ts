@@ -10,8 +10,11 @@ import {
   findTrashAndSpamIds,
   isDraftsMailbox,
   isFirstLevelTeamFolder,
+  isSharedMailbox,
+  isSharedRoot,
   isTeamDrafts,
   isTeamFolder,
+  isTeamMailbox,
   isTeamRoot,
   isTeamTemplates,
   isTeamTrash,
@@ -24,7 +27,11 @@ import {
   findDescendantIds,
   findMailboxIdByRole,
   listVisibleMailboxes,
+  pruneMailboxRoles,
+  sharedMailboxOwner,
+  isTeamMailboxAddress,
   teamMailboxAddress,
+  withoutPartialTeamMailboxes,
   type MailboxNode
 } from './mailboxTree'
 
@@ -199,6 +206,36 @@ describe('buildMailboxSections', () => {
       'Projects'
     ])
   })
+
+  it('puts the folders other users share in a section of their own, never hidden', () => {
+    const SHARED = 'Delegated[bob@example.com]'
+    const { team, shared, hiddenCount } = buildMailboxSections(
+      [
+        ...mailboxes,
+        makeMailbox({
+          id: 'abc',
+          name: 'abc',
+          namespace: SHARED,
+          isSubscribed: false
+        }),
+        makeMailbox({
+          id: 'abc-sub',
+          name: 'Sub',
+          namespace: SHARED,
+          parentId: 'abc',
+          isSubscribed: false
+        })
+      ],
+      false
+    )
+
+    expect(team.map(node => node.mailbox.id)).toEqual(['team'])
+    expect(shared.map(node => node.mailbox.id)).toEqual(['abc'])
+    expect(shared[0]?.children.map(node => node.mailbox.id)).toEqual([
+      'abc-sub'
+    ])
+    expect(hiddenCount).toBe(2)
+  })
 })
 
 describe('findDescendantIds', () => {
@@ -246,9 +283,37 @@ describe('teamMailboxAddress', () => {
     expect(
       teamMailboxAddress({ namespace: 'TeamMailbox[team@example.com]' })
     ).toBe('team@example.com')
+  })
+
+  it('gives none for a folder shared by another user, its owner instead', () => {
+    const shared = { namespace: 'Delegated[bob@example.com]' }
+    expect(teamMailboxAddress(shared)).toBe(null)
+    expect(sharedMailboxOwner(shared)).toBe('bob@example.com')
     expect(
-      teamMailboxAddress({ namespace: 'Delegated[bob@example.com]' })
-    ).toBe('bob@example.com')
+      sharedMailboxOwner({ namespace: 'TeamMailbox[team@example.com]' })
+    ).toBe(null)
+    expect(sharedMailboxOwner({ namespace: 'Personal' })).toBe(null)
+  })
+
+  it('tells a team mailbox from a folder shared by another user', () => {
+    const shared = makeMailbox({
+      id: 'abc',
+      name: 'abc',
+      namespace: 'Delegated[bob@example.com]'
+    })
+    expect(isSharedMailbox(shared)).toBe(true)
+    expect(isSharedRoot(shared)).toBe(true)
+    expect(isTeamMailbox(shared)).toBe(false)
+    expect(isTeamRoot(shared)).toBe(false)
+    expect(isTeamFolder({ ...shared, parentId: 'abc' })).toBe(false)
+    const team = makeMailbox({
+      id: 't',
+      name: 't',
+      namespace: teamNamespace('t@example.com')
+    })
+    expect(isTeamMailbox(team)).toBe(true)
+    expect(isSharedMailbox(team)).toBe(false)
+    expect(isSharedRoot(team)).toBe(false)
   })
 
   it('takes the whole namespace without brackets', () => {
@@ -261,6 +326,21 @@ describe('teamMailboxAddress', () => {
   it('gives none for the folders of the user', () => {
     expect(teamMailboxAddress({ namespace: 'Personal' })).toBe(null)
     expect(teamMailboxAddress({ namespace: null })).toBe(null)
+  })
+})
+
+describe('isTeamMailboxAddress', () => {
+  it('knows the address of a team mailbox the user sees, in any case', () => {
+    const mailboxes = [
+      { namespace: 'Personal' },
+      { namespace: 'Delegated[alice@example.com]' },
+      { namespace: 'TeamMailbox[team@example.com]' }
+    ]
+
+    expect(isTeamMailboxAddress(mailboxes, 'Team@Example.com')).toBe(true)
+    expect(isTeamMailboxAddress(mailboxes, 'alice@example.com')).toBe(false)
+    expect(isTeamMailboxAddress(mailboxes, 'bob@example.com')).toBe(false)
+    expect(isTeamMailboxAddress(mailboxes, '')).toBe(false)
   })
 })
 
@@ -288,9 +368,98 @@ describe('the folders of a team mailbox', () => {
     // The root of a team mailbox named like a system folder is not one
     expect(
       isTeamTrash(
-        makeMailbox({ id: 'r', name: 'trash', namespace: teamNamespace('t@x') })
+        makeMailbox({
+          id: 'r',
+          name: 'trash',
+          namespace: teamNamespace('trash@x')
+        })
       )
     ).toBe(false)
+  })
+
+  it('takes the folders whose root is not shown for folders, not roots', () => {
+    // James leaves `parentId` null when the user cannot see the parent: the
+    // root alone is named after the address of the namespace
+    const orphans = folders
+      .filter(folder => folder.id !== 'team')
+      .map(folder => ({ ...folder, parentId: null }))
+    expect(orphans.filter(isTeamRoot)).toEqual([])
+    expect(orphans.every(isTeamFolder)).toBe(true)
+    expect(isTeamTrash(byName('Trash'))).toBe(true)
+    expect(
+      isTeamTrash(
+        makeMailbox({
+          id: 'r',
+          name: 'Trash',
+          namespace: teamNamespace('t@x')
+        })
+      )
+    ).toBe(true)
+    expect(
+      isTeamRoot(
+        makeMailbox({
+          id: 'T',
+          name: 'Team',
+          namespace: teamNamespace('team@x')
+        })
+      )
+    ).toBe(true)
+  })
+
+  describe('withoutPartialTeamMailboxes', () => {
+    const personal = makeMailbox({ id: 'inbox', name: 'Inbox', role: 'inbox' })
+    const shared = makeMailbox({
+      id: 'abc',
+      name: 'abc',
+      namespace: 'Delegated[bob@example.com]'
+    })
+
+    it('keeps a team mailbox whose root and folders the user sees', () => {
+      const mailboxes = [personal, shared, ...folders]
+
+      expect(withoutPartialTeamMailboxes(mailboxes)).toBe(mailboxes)
+    })
+
+    it('hides the folders whose root the user cannot see', () => {
+      // Rights left on the folders once the user lost the root: James gives
+      // them without parent
+      const orphans = makeTeamMailboxes({
+        id: 'old',
+        address: 'old@example.com'
+      })
+        .filter(folder => folder.id !== 'old')
+        .map(folder => ({ ...folder, parentId: null }))
+
+      expect(
+        withoutPartialTeamMailboxes([personal, ...folders, ...orphans])
+      ).toEqual([personal, ...folders])
+    })
+
+    it('hides a root the user sees without any of its folders', () => {
+      // What an extra sender sees: Lookup and Post on the root alone
+      const root = makeTeamMailboxes({
+        id: 'sender',
+        address: 'sender@example.com'
+      }).filter(folder => folder.id === 'sender')
+
+      expect(
+        withoutPartialTeamMailboxes([personal, shared, ...root, ...folders])
+      ).toEqual([personal, shared, ...folders])
+    })
+
+    it('matches the root and the folders whatever the case of the address', () => {
+      const [root, ...rest] = makeTeamMailboxes({
+        id: 'Team',
+        address: 'Team@Example.com'
+      })
+      if (root === undefined) throw new Error('No root')
+      const mailboxes = [
+        { ...root, namespace: teamNamespace('team@example.com') },
+        ...rest
+      ]
+
+      expect(withoutPartialTeamMailboxes(mailboxes)).toBe(mailboxes)
+    })
   })
 
   it('knows the Trash and Drafts of the user or of a team mailbox', () => {
@@ -447,5 +616,46 @@ describe('splitPersonalTree', () => {
 
     expect(names(system)).toEqual(['INBOX', 'Spam', 'templates', 'Archive'])
     expect(names(folders)).toEqual(['Clients', 'Projects'])
+  })
+})
+
+describe('pruneMailboxRoles', () => {
+  it('leaves out the folders of the roles and what they hold, in the team mailboxes too', () => {
+    const tree = buildMailboxTree([
+      makeMailbox({ id: 'inbox', name: 'INBOX', role: 'inbox' }),
+      makeMailbox({ id: 'outbox', name: 'Outbox', role: 'outbox' }),
+      makeMailbox({ id: 'drafts', name: 'Drafts', role: 'drafts' }),
+      makeMailbox({ id: 'old', name: 'Old', parentId: 'drafts' }),
+      makeMailbox({ id: 'templates', name: 'Templates' }),
+      makeMailbox({ id: 'projects', name: 'Projects' }),
+      makeMailbox({ id: 'sub', name: 'Drafts', parentId: 'projects' }),
+      ...makeTeamMailboxes({ id: 'team' })
+    ])
+
+    const pruned = pruneMailboxRoles(tree, ['outbox', 'drafts', 'templates'])
+
+    expect(
+      listVisibleMailboxes(pruned, () => true)
+        .map(({ mailbox }) => mailbox.id)
+        .sort()
+    ).toEqual(
+      [
+        'inbox',
+        'projects',
+        'sub',
+        'team',
+        'team-inbox',
+        'team-sent',
+        'team-trash'
+      ].sort()
+    )
+  })
+
+  it('keeps every folder without roles to leave out', () => {
+    const tree = buildMailboxTree([
+      makeMailbox({ id: 'outbox', name: 'Outbox', role: 'outbox' })
+    ])
+
+    expect(names(pruneMailboxRoles(tree, []))).toEqual(['Outbox'])
   })
 })

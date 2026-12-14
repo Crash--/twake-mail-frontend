@@ -1,4 +1,4 @@
-import type { EmailBodyPart, EmailBodyValue } from 'jmap-client-ts'
+import type { EmailBodyPart, EmailBodyValue } from '@linagora/jmap-client-ts'
 
 import {
   FOCUS_RING_WIDTH,
@@ -6,6 +6,7 @@ import {
 } from '@/ds/FocusIndicator/focusIndicator'
 
 import { autolink } from './autolink'
+import { FIT_SCALED_CLASS, FIT_ZOOM_PROPERTY } from './fitEmailLayout'
 import {
   normalizeCid,
   readCid,
@@ -29,36 +30,59 @@ import {
 /** Id of the element wrapping the content, measured to size the iframe */
 export const EMAIL_CONTENT_ID = 'tmail-content'
 
-function contentSecurityPolicy(allowRemoteContent: boolean): string {
+// Absolute: the frame is a blob: document, where a relative URL resolves to
+// nothing. Same origin as the app (`allow-same-origin`): no CORS header needed
+function interFontUrl(): string {
+  return new URL('/fonts/InterVariable.ttf', window.location.origin).href
+}
+
+function contentSecurityPolicy(
+  allowRemoteContent: boolean,
+  fontUrl: string
+): string {
   const remote = allowRemoteContent ? ' https: http:' : ''
   return [
     "default-src 'none'",
     `img-src data: blob:${remote}`,
     "style-src 'unsafe-inline'",
-    `font-src data:${remote}`
+    `font-src data: ${fontUrl}${remote}`
   ].join('; ')
+}
+
+function interFontFace(fontUrl: string): string {
+  return `@font-face { font-family: Inter; src: url("${fontUrl}") format("truetype"); font-weight: 100 900; font-style: normal; font-display: swap; }`
 }
 
 // The stylesheet of the email document, not of the app: twake-mui does not
 // reach inside the iframe. Images never overflow the reading pane, as in
-// tmail-flutter (EML-04). Its text style too (`HtmlTemplate.defaultFontStyle`):
-// Regular 14 in black, the default line height, paragraphs without margins.
-// The document stays light whatever the colour scheme of the app: an email is
-// designed for a white page, and the colours it sets would not read on a dark
-// one.
-const EMAIL_DOCUMENT_CSS = `
+// tmail-flutter (EML-04). Its text style is the design's Regular one,
+// twake-mui's `body3` in the `text.primary` of the light scheme, set on the
+// body only so that any style an email sets wins; paragraphs without margins,
+// as tmail-flutter. The document stays light whatever the colour scheme of
+// the app: an email is designed for a white page, and the colours it sets
+// would not read on a dark one.
+const emailDocumentCss = (textColor: string): string => `
 html, body { margin: 0; padding: 0; }
 html { background: #ffffff; color-scheme: light; }
 body {
   font-family: Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 14px;
   font-weight: 400;
-  line-height: normal;
-  color: #000000;
+  line-height: 1.313;
+  letter-spacing: 0.25px;
+  color: ${textColor};
   overflow-wrap: anywhere;
   overflow-y: hidden;
 }
-#${EMAIL_CONTENT_ID} { overflow-x: auto; }
+/* A wide email is fitted in the width of the frame (\`fitEmailLayout\`):
+   sideways scrolling is only the way out of a layout it could not fit. Never
+   up and down: the frame takes the height of the content, and
+   \`overflow-x: auto\` alone would also make the wrapper scroll vertically for
+   the fraction of a pixel that its lines add up to over its rounded height */
+#${EMAIL_CONTENT_ID} { overflow-x: auto; overflow-y: hidden; }
+/* Unlike a transform, a zoom scales the layout box: the frame takes the
+   height of the scaled content, and links and selection keep working */
+.${FIT_SCALED_CLASS} { zoom: var(${FIT_ZOOM_PROPERTY}) !important; }
 img { max-width: 100%; height: auto; }
 p { margin: 0; }
 /* tmail-flutter writes 16 px on phones (the frame is as wide as the screen) */
@@ -84,9 +108,25 @@ function escapeHtml(text: string): string {
     .replaceAll("'", '&#39;')
 }
 
-/** Plain text as HTML, line breaks and spaces kept */
+/** Inline: this HTML leaves the app, where the reader's stylesheet is absent */
+const PLAIN_TEXT_STYLE = 'white-space:pre-wrap;'
+
+/**
+ * The spaces HTML would collapse (at the start of a line, or after another
+ * space) as `&nbsp;`: the editor drops the inline style of a quote, not them
+ */
+function keepSpaces(line: string): string {
+  return line.replace(/(?<=^| ) /g, '&nbsp;')
+}
+
+/**
+ * Plain text as HTML for an email the app sends (a quote, a draft): line
+ * breaks become `<br>` and spaces are kept by an inline style and `&nbsp;`,
+ * as other mail clients ignore the reader's stylesheet
+ */
 export function plainTextToHtml(text: string): string {
-  return `<div class="tmail-plain-text">${escapeHtml(text)}</div>`
+  const lines = escapeHtml(text).split(/\r?\n/).map(keepSpaces).join('<br>')
+  return `<div class="tmail-plain-text" style="${PLAIN_TEXT_STYLE}">${lines}</div>`
 }
 
 /**
@@ -143,6 +183,37 @@ export function renderBodyParts(
   return { html, blockedRemoteContent }
 }
 
+/** What the server could not give of the body parts of an email */
+export interface BodyValueIssues {
+  /**
+   * A text part came without its value (`fetchHTMLBodyValues` asked for
+   * it): the server could not read it, shown empty it would lie
+   */
+  hasMissingValues: boolean
+  /** At least one text part has its value: there is something to show */
+  hasValues: boolean
+  /** A value was cut by the server (`isTruncated`) */
+  isTruncated: boolean
+}
+
+/**
+ * The issues of the values of the body parts JMAP selected (`htmlBody`).
+ * Only the text parts have a value: an image of the body has none
+ */
+export function inspectBodyValues(
+  parts: readonly EmailBodyPart[],
+  bodyValues: Readonly<Record<string, EmailBodyValue>>
+): BodyValueIssues {
+  const values = parts
+    .filter(part => part.type.startsWith('text/'))
+    .map(part => (part.partId === null ? undefined : bodyValues[part.partId]))
+  return {
+    hasMissingValues: values.some(value => value === undefined),
+    hasValues: values.some(value => value !== undefined),
+    isTruncated: values.some(value => value?.isTruncated === true)
+  }
+}
+
 /** The raw HTML of the body, to find the inline images it references */
 export function joinHtmlValues(
   parts: readonly EmailBodyPart[],
@@ -155,6 +226,8 @@ export function joinHtmlValues(
 }
 
 export interface EmailDocumentOptions {
+  /** The theme does not reach the frame: from `useEmailTextColor` */
+  textColor: string
   /** Lets the CSP load the remote images and fonts the content kept */
   allowRemoteContent?: boolean
   /** The focus indicator the user chose: the theme does not reach the frame */
@@ -172,16 +245,18 @@ function focusCss(focusIndicator: FocusIndicator): string {
 export function buildEmailDocument(
   sanitizedContent: string,
   {
+    textColor,
     allowRemoteContent = false,
     focusIndicator = 'discreet'
-  }: EmailDocumentOptions = {}
+  }: EmailDocumentOptions
 ): string {
+  const fontUrl = interFontUrl()
   return [
     '<!doctype html><html><head><meta charset="utf-8">',
-    `<meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy(allowRemoteContent)}">`,
+    `<meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy(allowRemoteContent, fontUrl)}">`,
     '<meta name="referrer" content="no-referrer">',
     '<base target="_blank">',
-    `<style>${EMAIL_DOCUMENT_CSS}${focusCss(focusIndicator)}</style>`,
+    `<style>${interFontFace(fontUrl)}${emailDocumentCss(textColor)}${focusCss(focusIndicator)}</style>`,
     `</head><body><div id="${EMAIL_CONTENT_ID}">${sanitizedContent}</div></body></html>`
   ].join('')
 }

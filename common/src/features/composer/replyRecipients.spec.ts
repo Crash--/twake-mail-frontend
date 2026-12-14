@@ -1,3 +1,5 @@
+import { elapsedMs, STRESS_TIME_LIMIT_MS } from '@common/testing/redos'
+
 import {
   canReplyAll,
   hasListPost,
@@ -123,6 +125,39 @@ describe('replyRecipients', () => {
     expect(emails(lists.to)).toEqual(['emma@example.com', 'dan@example.com'])
   })
 
+  it('names a bare Reply-To address after the From, To or Cc (ADR 0065)', () => {
+    const bare = {
+      ...EMMA,
+      to: [address('bob@example.com'), address('dan@example.com')],
+      cc: [address('alice@example.com', 'Alice')],
+      replyTo: [address('EMMA@example.com')]
+    }
+    expect(replyRecipients(bare, 'reply', isSelf).to).toEqual([
+      address('EMMA@example.com', 'Emma')
+    ])
+    expect(
+      replyRecipients(
+        { ...bare, replyTo: [address('alice@example.com')] },
+        'replyAll',
+        isSelf
+      )
+    ).toEqual({
+      to: [address('alice@example.com', 'Alice'), address('dan@example.com')],
+      cc: [],
+      bcc: [address('brian@example.com')]
+    })
+  })
+
+  it('keeps the name a recipient already has', () => {
+    const named = {
+      ...EMMA,
+      replyTo: [address('emma@example.com', 'Emma Support')]
+    }
+    expect(replyRecipients(named, 'reply', isSelf).to).toEqual([
+      address('emma@example.com', 'Emma Support')
+    ])
+  })
+
   it('puts nobody in a forward', () => {
     expect(replyRecipients(EMMA, 'forward', isSelf)).toEqual({
       to: [],
@@ -158,5 +193,33 @@ describe('canReplyAll', () => {
         isSelf
       )
     ).toBe(false)
+  })
+})
+
+describe('listPostRecipients against ReDoS', () => {
+  it('reads a header with spaces around it as before', () => {
+    expect(
+      listPostRecipients([' \t<mailto:list@example.com?cc=a@b.c  >  '])
+    ).toEqual({
+      to: [{ name: null, email: 'list@example.com' }],
+      cc: [{ name: null, email: 'a@b.c' }],
+      bcc: []
+    })
+    expect(listPostRecipients(['mailto:list@example.com?cc  '])).toEqual({
+      to: [{ name: null, email: 'list@example.com' }],
+      cc: [],
+      bcc: []
+    })
+  })
+
+  it('rejects a long header in a linear time', () => {
+    const header = 'mailto:?' + '\t'.repeat(50_000) + '>>'
+    let recipients = null
+    expect(
+      elapsedMs(() => {
+        recipients = listPostRecipients([header])
+      })
+    ).toBeLessThan(STRESS_TIME_LIMIT_MS)
+    expect(recipients).toEqual({ to: [], cc: [], bcc: [] })
   })
 })

@@ -3,12 +3,13 @@ import {
   assertSetSucceeded,
   type Mailbox,
   type PatchObject
-} from 'jmap-client-ts'
+} from '@linagora/jmap-client-ts'
 import {
   createContext,
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode
@@ -30,7 +31,7 @@ import {
 } from '@common/features/mailbox/mailboxTree'
 import {
   mailboxesQueryOptions,
-  mailboxKeys,
+  mailboxRightsQueryOptions,
   type MailboxSummary
 } from '@common/features/mailbox/queries'
 import { useMailboxName } from '@common/features/mailbox/useMailboxName'
@@ -43,6 +44,7 @@ import { threadKeys } from '@common/features/thread/queries'
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
+import { maxCallsInRequest } from '@common/jmap/maxCallsInRequest'
 import {
   focusTargetsAround,
   keepFocusInPage
@@ -53,10 +55,19 @@ import { emailSetBatchSize } from '@common/features/emailActions/sendEmailChange
 import { destroyMailboxes } from './emptyFolder'
 import { useFolderActionProgress } from './FolderActionProgress'
 import type { FolderActionId } from './folderActionItems'
-import { validateFolderName } from './folderName'
+import { findClashingParentIds, validateFolderName } from './folderName'
 import { MailboxNameDialog } from './MailboxNameDialog'
 import { moveFolderContent, undoMoveFolderContent } from './moveFolderContent'
-import { maxCallsInRequest, useEmptyFolder } from './useEmptyFolder'
+import { SubaddressingDialog } from './SubaddressingDialog'
+import {
+  anyoneRightsWith,
+  subaddress,
+  subaddressDetail,
+  subaddressingRecipient
+} from './subaddressing'
+import { syncMailboxes } from './syncMailboxes'
+import { useCreateFolder } from './useCreateFolder'
+import { useEmptyFolder } from './useEmptyFolder'
 
 export interface FolderActions {
   /**
@@ -71,7 +82,20 @@ export interface FolderActions {
   ) => void
   /** Creates a folder, under `parentId` (null: the top level) */
   create: (parentId: string | null) => void
+  /**
+   * Moves a folder under `parentId` (null: the top level), with Undo; what
+   * a folder dropped onto another does
+   */
+  moveUnder: (mailbox: MailboxSummary, parentId: string | null) => void
+  /**
+   * Calls `listener` each time a folder moved under another, with the ids of
+   * the new parent and its ancestors: the tree expands them, so that the
+   * user sees where the folder went. Returns the unsubscription
+   */
+  onMovedUnder: (listener: MovedUnderListener) => () => void
 }
+
+export type MovedUnderListener = (parentIds: readonly string[]) => void
 
 const FolderActionsContext = createContext<FolderActions | null>(null)
 
@@ -97,7 +121,8 @@ export function FolderActionsProvider({
   const { t } = useI18n()
   const recovery = useRecovery()
   const client = useJmapClient()
-  const { accountId, session, extraCapabilities } = useJmapSession()
+  const { accountId, session, extraCapabilities, mailAddress } =
+    useJmapSession()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const openMailboxId = useMatch('/mailbox/:mailboxId/*')?.params.mailboxId
@@ -111,7 +136,25 @@ export function FolderActionsProvider({
   const [dialog, setDialog] = useState<NameDialog | null>(null)
   const [mailboxes, setMailboxes] = useState<readonly MailboxSummary[]>([])
   const [ruleFolder, setRuleFolder] = useState<MailboxSummary | null>(null)
+  /** The folder whose sub-addressing is to be allowed, and its address */
+  const [subaddressing, setSubaddressing] = useState<{
+    mailbox: MailboxSummary
+    address: string
+  } | null>(null)
   const addRule = useAddRule()
+  const createFolder = useCreateFolder()
+  const movedUnderListeners = useRef(new Set<MovedUnderListener>())
+
+  const onMovedUnder = useCallback(
+    (listener: MovedUnderListener): (() => void) => {
+      const listeners = movedUnderListeners.current
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    []
+  )
 
   const loadMailboxes = useCallback(async (): Promise<MailboxSummary[]> => {
     const data = await queryClient.query({
@@ -126,36 +169,24 @@ export function FolderActionsProvider({
    * created since the last push must go (delete) or hide with their parent
    */
   const fetchMailboxes = useCallback(async (): Promise<MailboxSummary[]> => {
-    const data = await queryClient.query({
-      ...mailboxesQueryOptions(client, accountId),
-      staleTime: 0
-    })
+    const data = await syncMailboxes(client, queryClient, accountId)
     return data.list
   }, [queryClient, client, accountId])
 
+  /** After our own `Mailbox/set`: its changes, not every folder again */
   const refreshMailboxes = useCallback((): void => {
-    queryClient
-      .invalidateQueries({ queryKey: mailboxKeys.list(accountId) })
-      .catch(() => undefined)
-  }, [queryClient, accountId])
+    // Push catches the folders up when this fails
+    syncMailboxes(client, queryClient, accountId).catch(() => undefined)
+  }, [client, queryClient, accountId])
 
   /** One `Mailbox/set`; throws when the server refuses any part of it */
   const sendMailboxSet = useCallback(
     async (args: {
-      create?: Record<
-        string,
-        { name: string; parentId: string | null; isSubscribed: boolean }
-      >
-      update?: Record<string, PatchObject<Mailbox>>
-    }): Promise<Record<string, { id: string }>> => {
+      update: Record<string, PatchObject<Mailbox>>
+    }): Promise<void> => {
       const response = await client.call('Mailbox/set', { accountId, ...args })
       assertSetSucceeded(response)
       refreshMailboxes()
-      const created: Record<string, { id: string }> = {}
-      for (const [key, value] of Object.entries(response.created ?? {})) {
-        created[key] = { id: value.id }
-      }
-      return created
     },
     [client, accountId, refreshMailboxes]
   )
@@ -183,22 +214,9 @@ export function FolderActionsProvider({
     parentId: string | null
   ): Promise<void> => {
     setDialog(null)
-    try {
-      const created = await sendMailboxSet({
-        create: { folder: { name, parentId, isSubscribed: true } }
-      })
-      notify({
-        message: t('folders.create.success', { folderName: name }),
-        severity: 'success'
-      })
-      const id = created.folder?.id
-      // The folder must be known before the app shows it: no redirection
-      await queryClient
-        .invalidateQueries({ queryKey: mailboxKeys.list(accountId) })
-        .catch(() => undefined)
-      if (id !== undefined) void navigate(`/mailbox/${encodeURIComponent(id)}`)
-    } catch (error: unknown) {
-      fail('folders.create.failure', error)
+    const created = await createFolder(name, parentId)
+    if (created !== null) {
+      void navigate(`/mailbox/${encodeURIComponent(created.id)}`)
     }
   }
 
@@ -214,22 +232,19 @@ export function FolderActionsProvider({
     }
   }
 
-  const move = useCallback(
-    async (mailbox: MailboxSummary): Promise<void> => {
-      const list = await loadMailboxes()
-      // As tmail-flutter: "Move To", "All folders" first, the folder and
-      // its subfolders faded
-      const destination = await pickMailbox({
-        rootLabel: t('mailboxPicker.allFolders'),
-        personalOnly: true,
-        disabledIds: [mailbox.id, ...findDescendantIds(list, mailbox.id)]
-      })
-      if (destination === null) return
-      const parentId = destination === PICKED_ROOT ? null : destination.id
+  const moveUnder = useCallback(
+    async (mailbox: MailboxSummary, parentId: string | null): Promise<void> => {
       if (parentId === mailbox.parentId) return
+      const list = await loadMailboxes()
       const previousParentId = mailbox.parentId
       try {
         await sendMailboxSet({ update: { [mailbox.id]: { parentId } } })
+        if (parentId !== null) {
+          const parentIds = [parentId, ...findAncestorIds(list, parentId)]
+          movedUnderListeners.current.forEach(listener => {
+            listener(parentIds)
+          })
+        }
         notify({
           message: t('emailActions.toast.movedTo', {
             destinationMailboxPath:
@@ -255,7 +270,33 @@ export function FolderActionsProvider({
         fail('common.unknownError', error)
       }
     },
-    [loadMailboxes, pickMailbox, t, sendMailboxSet, notify, getName, fail]
+    [loadMailboxes, t, sendMailboxSet, notify, getName, fail]
+  )
+
+  const move = useCallback(
+    async (mailbox: MailboxSummary): Promise<void> => {
+      const list = await loadMailboxes()
+      // As tmail-flutter: "Move To", "All folders" first, the folder and
+      // its subfolders faded; so are the places holding a folder of the
+      // same name, which the server refuses
+      const clashingIds = findClashingParentIds(list, mailbox)
+      const destination = await pickMailbox({
+        rootLabel: t('mailboxPicker.allFolders'),
+        isRootDisabled: clashingIds.includes(null),
+        personalOnly: true,
+        disabledIds: [
+          mailbox.id,
+          ...findDescendantIds(list, mailbox.id),
+          ...clashingIds.filter(id => id !== null)
+        ]
+      })
+      if (destination === null) return
+      await moveUnder(
+        mailbox,
+        destination === PICKED_ROOT ? null : destination.id
+      )
+    },
+    [loadMailboxes, pickMailbox, t, moveUnder]
   )
 
   const refreshEmailLists = useCallback(
@@ -511,6 +552,76 @@ export function FolderActionsProvider({
     [loadMailboxes, setSubscribed, notify, t, fail]
   )
 
+  /** The sub-address of a folder, null (said) when it cannot be written */
+  const subaddressOf = useCallback(
+    async (mailbox: MailboxSummary): Promise<string | null> => {
+      const detail = subaddressDetail(await loadMailboxes(), mailbox.id)
+      // A team folder takes the address of its team mailbox
+      const recipient = subaddressingRecipient(mailbox, mailAddress)
+      const address =
+        detail === null || recipient === null
+          ? null
+          : subaddress(recipient, detail)
+      if (address === null) {
+        notify({
+          message: t('folders.subaddressing.addressFailed'),
+          severity: 'error'
+        })
+      }
+      return address
+    },
+    [loadMailboxes, mailAddress, notify, t]
+  )
+
+  const copySubaddress = useCallback(
+    (address: string): void => {
+      navigator.clipboard
+        .writeText(address)
+        .then(() => {
+          notify({
+            message: t('folders.subaddressing.copied'),
+            severity: 'success'
+          })
+        })
+        .catch((error: unknown) => {
+          console.warn('[mailbox] Cannot copy the subaddress', error)
+        })
+    },
+    [notify, t]
+  )
+
+  /**
+   * Gives anyone the right to post in the folder, or takes it back: the
+   * other rights of `anyone`, read afresh, stay
+   */
+  const changeSubaddressing = useCallback(
+    async (mailbox: MailboxSummary, isAllowed: boolean): Promise<void> => {
+      const options = mailboxRightsQueryOptions(client, accountId, mailbox.id)
+      try {
+        const rights = await queryClient.query({ ...options, staleTime: 0 })
+        await sendMailboxSet({
+          update: {
+            [mailbox.id]: {
+              'sharedWith/anyone': anyoneRightsWith(rights, isAllowed)
+            }
+          }
+        })
+        await queryClient.invalidateQueries({ queryKey: options.queryKey })
+        notify({
+          message: t(
+            isAllowed
+              ? 'folders.subaddressing.allowed'
+              : 'folders.subaddressing.disallowed'
+          ),
+          severity: 'success'
+        })
+      } catch (error: unknown) {
+        fail('folders.subaddressing.failed', error)
+      }
+    },
+    [client, accountId, queryClient, sendMailboxSet, notify, t, fail]
+  )
+
   const run = useCallback(
     (
       id: FolderActionId,
@@ -557,6 +668,19 @@ export function FolderActionsProvider({
           return
         case 'recover-deleted-messages':
           recovery.open()
+          return
+        case 'allow-subaddressing':
+          void subaddressOf(mailbox).then(address => {
+            if (address !== null) setSubaddressing({ mailbox, address })
+          })
+          return
+        case 'disallow-subaddressing':
+          void changeSubaddressing(mailbox, false)
+          return
+        case 'copy-subaddress':
+          void subaddressOf(mailbox).then(address => {
+            if (address !== null) copySubaddress(address)
+          })
       }
     },
     [
@@ -569,11 +693,26 @@ export function FolderActionsProvider({
       hide,
       show,
       emptyFolder,
-      recovery
+      recovery,
+      subaddressOf,
+      changeSubaddressing,
+      copySubaddress
     ]
   )
 
-  const api = useMemo<FolderActions>(() => ({ run, create }), [run, create])
+  const api = useMemo<FolderActions>(
+    () => ({
+      run,
+      create,
+      moveUnder: (mailbox, parentId) => {
+        moveUnder(mailbox, parentId).catch((error: unknown) => {
+          fail('common.unknownError', error)
+        })
+      },
+      onMovedUnder
+    }),
+    [run, create, moveUnder, fail, onMovedUnder]
+  )
 
   const handleClose = (): void => {
     setDialog(null)
@@ -643,6 +782,22 @@ export function FolderActionsProvider({
     <FolderActionsContext.Provider value={api}>
       {children}
       {dialogElement}
+      {subaddressing === null ? null : (
+        <SubaddressingDialog
+          folderName={getName(subaddressing.mailbox)}
+          address={subaddressing.address}
+          onCopy={() => {
+            copySubaddress(subaddressing.address)
+          }}
+          onAllow={() => {
+            setSubaddressing(null)
+            void changeSubaddressing(subaddressing.mailbox, true)
+          }}
+          onClose={() => {
+            setSubaddressing(null)
+          }}
+        />
+      )}
       {ruleFolder === null ? null : (
         <RuleFormDialog
           rule={null}
@@ -663,7 +818,9 @@ export function FolderActionsProvider({
 
 const NO_FOLDER_ACTIONS: FolderActions = {
   run: () => undefined,
-  create: () => undefined
+  create: () => undefined,
+  moveUnder: () => undefined,
+  onMovedUnder: () => () => undefined
 }
 
 /** The folder actions; without their provider (tests), none */

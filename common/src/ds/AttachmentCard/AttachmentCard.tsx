@@ -1,7 +1,7 @@
 // Upstream to twake-ui: no, tmail-flutter's attachment chips
 // (`AttachmentItemWidget`, `EmailAttachmentsWidget`): 260 x 36 px chips with a
 // light border, the file icon, the name cut in the middle (its extension
-// stays), the size and a blue download button; on a desktop the chips that
+// stays), the size and a grey download button; on a desktop the chips that
 // fit on one row, then "Show +N more"; on a phone three of them, one under
 // the other. Meanwhile local, on twake-mui `ButtonBase`, `IconButton` and
 // `Tooltip`.
@@ -99,7 +99,6 @@ const SIZE_SX = {
 const DOWNLOAD_SX = {
   flexShrink: 0,
   p: '7px',
-  color: 'primary.main',
   '& svg': { width: 16, height: 16 }
 } as const
 
@@ -115,7 +114,6 @@ const SAVED_CHIP_SX = {
 /** As Twake Calendar: a grey cloud, a green check of 18 px */
 const SAVE_SX = {
   ...DOWNLOAD_SX,
-  color: 'text.secondary',
   '&.AttachmentCard-saved': { color: 'success.main' },
   '&.AttachmentCard-saved svg': { width: 18, height: 18 }
 } as const
@@ -136,7 +134,7 @@ const TEXT_BUTTON_SX = {
   color: 'text.secondary',
   whiteSpace: 'nowrap',
   '&:hover': { bgcolor: 'action.hover' },
-  '& .AttachmentCard-icon': { color: 'text.icon', display: 'flex' }
+  '& .AttachmentCard-icon': { display: 'flex' }
 } as const
 
 /** "report.final.pdf" → ["report.final", ".pdf"]: the extension stays */
@@ -456,7 +454,7 @@ export function AttachmentHeader({
       <Box
         component="span"
         className="u-flex u-flex-shrink-0"
-        sx={{ color: 'text.icon' }}
+        sx={{ color: 'text.secondary' }}
         aria-hidden="true"
       >
         <Icon icon={Attachment} size={14} />

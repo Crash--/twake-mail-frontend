@@ -556,3 +556,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), Paseo, 2026-12-11, from a design review; the floating button: agent (session of #1354), to be confirmed by Crash-- (CTO)
 - Why: the bar with its cross above the viewer duplicated the back button of Drive, but Drive does not offer a way out in every state.
 - Scope: `FramedDialog` (`fullScreen`: no bar, the close button floating), the viewer of `AttachmentList`. The picker and the move dialog do not change.
+
+## 2026-12-11, [Design] The actions of the attachments are grey
+
+- Decision: the download button of an attachment chip is in `text.secondary`, as the save button next to it, no longer blue; the icons of "Download all", "Save all to Drive" and "Show +N more" take `text.secondary` too, the colour of their label, and so does the paper clip of the "N Attachments" heading.
+- Decided by: design review relayed by Crash-- (CTO), [#1349](https://github.com/Crash--/twake-mail-frontend/issues/1349)
+- Why: the neutral icons of Mail are grey ([#816](https://github.com/Crash--/twake-mail-frontend/issues/816)); a blue download button drew the eye to every chip.
+- Scope: desktop and mobile, the attachments of the reading view.

@@ -139,6 +139,8 @@ expect 'CSP: the Sentry ingest origin of the DSN allowed' "$csp" \
   '*connect-src *https://sentry.example.com;*'
 expect 'source maps are not served' \
   "$(curl -s -o /dev/null -w '%{http_code}' "$BASE${script}.map")" '404'
+expect 'the bundle names no source map' \
+  "$(body "$BASE$script" | grep -q sourceMappingURL && echo named || echo ok)" 'ok'
 expect 'CSP: CSP_FRAME_ANCESTORS used' "$csp" "*frame-ancestors 'self' https://workplace.example.com;*"
 expect 'CSP: no worker-src, no eval, no WebAssembly' \
   "$(printf '%s' "$csp" | grep -qE 'worker-src|unsafe-eval' && echo forbidden || echo ok)" 'ok'

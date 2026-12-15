@@ -20,7 +20,7 @@
     "typecheck": "tsc -b",
     "copy-from-common": "node scripts/copy-from-common.js",
     "import-flutter-arb": "node scripts/import-flutter-arb.mjs",
-    "test:scripts": "node --test 'scripts/**/*.spec.mjs'"
+    "test:scripts": "node --test --experimental-test-module-mocks 'scripts/**/*.spec.mjs' 'common/*.spec.mjs'"
   },
   "browserslist": {
     "production": [

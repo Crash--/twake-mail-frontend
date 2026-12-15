@@ -48,6 +48,7 @@ import {
   removeComposer,
   type StoredComposer
 } from './composerStorage'
+import { useComposerOpener } from './useComposerOpener'
 import { LOCAL_SAVE_DELAY_MS } from './draftPolicy'
 import type {
   ComposerForm as ComposerFormType,
@@ -288,6 +289,7 @@ export function ComposerProvider({
   })
   /** What had the focus when each composer opened */
   const openers = useRef(new Map<string, Element | null>())
+  const currentOpener = useComposerOpener()
   const forms = useRef(new Map<string, ComposerFormHandle>())
   /**
    * The shortcuts are off while a composer opens: a key typed before its
@@ -531,7 +533,7 @@ export function ComposerProvider({
         notify({ message: t('composer.limit', { smart_count: MAX_COMPOSERS }) })
         return
       }
-      const opener = document.activeElement
+      const opener = currentOpener()
       const releaseShortcuts = suspendShortcuts()
       const add = (release: ReleaseLock | null): void => {
         const id = crypto.randomUUID()
@@ -565,7 +567,7 @@ export function ComposerProvider({
         add(release)
       })
     },
-    [accountId, notify, setMode, t, bringBack, suspendShortcuts]
+    [accountId, notify, setMode, t, bringBack, suspendShortcuts, currentOpener]
   )
 
   const close = useCallback(

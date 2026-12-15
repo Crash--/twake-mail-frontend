@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useEffect, type ReactElement } from 'react'
+import { Menu, MenuItem } from '@linagora/twake-mui'
+import { useEffect, useState, type ReactElement } from 'react'
 import { Link, Route, Routes } from 'react-router'
 
 import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
@@ -207,6 +208,67 @@ describe('ComposerProvider', () => {
         expect(
           screen.getByRole('button', { name: 'New message' })
         ).toHaveFocus()
+      })
+    })
+
+    it('gives the focus back to the button of the menu that opened it (issue #1141)', async () => {
+      // The "More" menu of an email: its item is gone once the menu closes,
+      // and no "New message" button is in the page
+      function MoreMenu(): ReactElement {
+        const { openComposer } = useComposer()
+        const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+        return (
+          <>
+            <button
+              type="button"
+              onClick={event => {
+                setAnchor(event.currentTarget)
+              }}
+            >
+              More
+            </button>
+            <Menu
+              open={anchor !== null}
+              anchorEl={anchor}
+              onClose={() => {
+                setAnchor(null)
+              }}
+            >
+              <MenuItem
+                onClick={() => {
+                  setAnchor(null)
+                  openComposer()
+                }}
+              >
+                Edit as new email
+              </MenuItem>
+            </Menu>
+          </>
+        )
+      }
+      renderWithProviders(
+        <ComposerProvider>
+          <MoreMenu />
+        </ComposerProvider>,
+        { jmapServer: makeFakeJmapServer(), withJmapSession: true }
+      )
+
+      await userEvent.click(await screen.findByRole('button', { name: 'More' }))
+      await userEvent.click(
+        await screen.findByRole('menuitem', { name: 'Edit as new email' })
+      )
+      const composer = await screen.findByRole('dialog', {
+        name: 'New message'
+      })
+      await userEvent.click(
+        await within(composer).findByRole('button', { name: 'Close' })
+      )
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBe(null)
+      })
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'More' })).toHaveFocus()
       })
     })
 

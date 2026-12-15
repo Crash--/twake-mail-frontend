@@ -16,12 +16,7 @@ helm install twake-mail deploy/helm/twake-mail-frontend \
   -f my-values.yaml
 ```
 
-The chart is also published as an OCI artifact by the CI of the repository
-when its owner can publish packages (see `docs/deployment.md`):
-
-```bash
-helm install twake-mail oci://ghcr.io/<owner>/charts/twake-mail-frontend --version 0.20.0 -f my-values.yaml
-```
+The chart is not published: install it from a clone of the repository.
 
 Minimal values, JMAP and the SSO on their own hosts:
 

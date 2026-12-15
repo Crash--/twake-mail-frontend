@@ -70,6 +70,7 @@ describe('resolveConfig', () => {
         appGridAvailable: false,
         newVersionCheckEnabled: false,
         basicSessionSharingTimeoutMs: 400,
+        loginAllowUsername: false,
         appVersion: 'dev'
       })
     })
@@ -234,6 +235,12 @@ describe('resolveConfig', () => {
     expect(
       resolveConfig({ ...OIDC_SOURCE, DRIVE_VIEWER_ENABLED: 'true' }, ORIGIN)
     ).toMatchObject({ value: { driveViewerEnabled: true } })
+  })
+
+  it('lets the sign-in form send user names with LOGIN_ALLOW_USERNAME', () => {
+    expect(
+      resolveConfig({ ...OIDC_SOURCE, LOGIN_ALLOW_USERNAME: true }, ORIGIN)
+    ).toMatchObject({ value: { loginAllowUsername: true } })
   })
 
   it('accepts the basic mode without any SSO setting', () => {

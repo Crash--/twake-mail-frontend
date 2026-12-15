@@ -124,6 +124,12 @@ export interface AppConfig {
    * session before showing the login form (`BASIC_SESSION_SHARING_TIMEOUT_MS`)
    */
   basicSessionSharingTimeoutMs: number
+  /**
+   * `LOGIN_ALLOW_USERNAME`: the basic sign-in form sends a user name without
+   * a domain (`bob`) to the server. Off by default: the form asks for the
+   * full email address before sending anything
+   */
+  loginAllowUsername: boolean
   appVersion: string
 }
 
@@ -169,6 +175,7 @@ export type RuntimeConfigKey =
   | 'RELEASE_NOTES_URL'
   | 'PRIVACY_NOTICE_URL'
   | 'BASIC_SESSION_SHARING_TIMEOUT_MS'
+  | 'LOGIN_ALLOW_USERNAME'
   | 'APP_VERSION'
 
 /**
@@ -505,6 +512,7 @@ export function resolveConfig(
       releaseNotesUrl: resolveLinkUrl(source, 'RELEASE_NOTES_URL', warn),
       privacyNoticeUrl: resolveLinkUrl(source, 'PRIVACY_NOTICE_URL', warn),
       basicSessionSharingTimeoutMs: resolveSessionSharingTimeout(source, warn),
+      loginAllowUsername: toBoolean(source.LOGIN_ALLOW_USERNAME),
       appVersion: normalizeString(source.APP_VERSION) ?? 'dev'
     }
   }

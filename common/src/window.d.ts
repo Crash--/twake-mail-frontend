@@ -72,6 +72,8 @@ declare global {
     BASIC_SESSION_SHARING_TIMEOUT_MS?: number | string
     /** The privacy notice of the deployment, linked next to the AI features */
     PRIVACY_NOTICE_URL?: string
+    /** The basic sign-in form accepts a user name without domain */
+    LOGIN_ALLOW_USERNAME?: boolean | string
 
     APP_VERSION?: string
 

@@ -8,9 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 New setting: `PRIVACY_NOTICE_URL` (`config.privacyNoticeUrl` in the chart).
 Unset, nothing changes but the texts below.
+New setting: `LOGIN_ALLOW_USERNAME` (`false` by default).
+
+### Added
+
+- `LOGIN_ALLOW_USERNAME`: in basic authentication, the sign-in form sends a
+  user name without domain (`bob`) to the server. Off, it asks for the full
+  email address before sending anything.
 
 ### Changed
 
+- A refused sign-in says "Incorrect email address or password." instead of
+  "Bad credentials".
+- A tab that lands on the sign-in form after a reload or a link (basic
+  authentication) says the password is not kept after a reload. Not after a
+  sign-out.
 - The label categorisation and AI Scribe options of Settings > Preferences
   say that email content is sent to the AI service of the organisation, and
   link to the privacy notice of the deployment (`PRIVACY_NOTICE_URL`).

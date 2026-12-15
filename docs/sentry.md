@@ -211,21 +211,9 @@ one with `project:releases` and `org:read`.
   the tags, when `IMAGE_REPOSITORY` is valid), never for a pull request. It
   reads the repository variables `SENTRY_URL`, `SENTRY_ORG`,
   `SENTRY_PROJECT` and the secret `SENTRY_AUTH_TOKEN`.
-- An image built by hand must get them too, with the same `BUILD_VERSION` as
-  its tag:
-
-  ```sh
-  SENTRY_AUTH_TOKEN=... docker build -f apps/private/Dockerfile \
-    --secret id=sentry_auth_token,env=SENTRY_AUTH_TOKEN \
-    --build-arg BUILD_VERSION=1.2.3 \
-    --build-arg SENTRY_URL=https://sentry.example.com \
-    --build-arg SENTRY_ORG=example --build-arg SENTRY_PROJECT=twake-mail \
-    -t twake-mail-frontend:1.2.3 .
-  ```
-
-  BuildKit leaves the secret out of the cache key: a build stage cached
-  from a build without the token is reused as is, with no upload. Pass
-  `--no-cache` when an earlier build of the same commit had no token.
+- A release is built by that workflow from its tag
+  ([Releasing](deployment.md#releasing)), never by hand: an image built
+  elsewhere has no source maps in Sentry.
 
 ## Content-Security-Policy
 

@@ -4,6 +4,7 @@
 import { Box, GlobalStyles, useMediaQuery } from '@linagora/twake-mui'
 import type { CSSObject, Theme } from '@linagora/twake-mui'
 import {
+  Activity,
   createContext,
   useContext,
   useEffect,
@@ -16,6 +17,7 @@ import {
   type ReactNode
 } from 'react'
 
+import { useFrozenWhile } from '@/ds/useFrozenWhile/useFrozenWhile'
 import {
   SCREEN_QUERIES,
   useSlideBreakpoint,
@@ -148,6 +150,17 @@ export function SplitOnDesktop({
 
 const ListResizingContext = createContext<ListResizing | null>(null)
 
+const HiddenListContext = createContext(false)
+
+/**
+ * Whether the list reading it is kept hidden behind the open item (desktops,
+ * see `ListDetailLayout`): what it shows does not matter until it shows
+ * again, so it may stop following what changes meanwhile (the route).
+ */
+export function useIsListHidden(): boolean {
+  return useContext(HiddenListContext)
+}
+
 /**
  * The lists inside, beside an open item, get a separator the user drags (or
  * moves with the arrow keys) to set their width, between
@@ -235,7 +248,14 @@ function isFocusLost(): boolean {
  * - Otherwise one at a time, the item replacing the list: phones, small
  *   tablets, and desktops, where the list has the whole width.
  *
- * Only what is shown is rendered: nothing hidden can take the focus.
+ * On desktops the list stays mounted behind the open item, hidden by
+ * `<Activity>` (`display: none`, its effects cleaned up): closing the item
+ * shows it again at once instead of building it again, its rows, its scroll
+ * and its selection kept. While hidden it gets the element it had when the
+ * item opened, so the page rendering again does not reach it, and
+ * `useIsListHidden` tells it to stop following the route. Below, the page
+ * scrolls, not the list: only what is shown is rendered.
+ * Nothing hidden can take the focus.
  * Navigations run as view transitions (`prepareViewTransition`) slide
  * between the list and the item, see `transitionStyles`.
  */
@@ -259,6 +279,9 @@ export function ListDetailLayout({
       ? 'u-flex u-flex-column u-h-100 u-ov-auto u-pos-relative'
       : 'u-flex u-flex-column u-h-100'
   const hasDetail = detail !== null && detail !== undefined
+  const isListKept = screenSize === 'desktop' && !isSplit
+  const isListHidden = isListKept && hasDetail
+  const shownList = useFrozenWhile(list, isListHidden)
   const lastListFocusRef = useRef<HTMLElement | null>(null)
   const hadDetailRef = useRef(hasDetail)
   const resizing = useContext(ListResizingContext)
@@ -301,6 +324,20 @@ export function ListDetailLayout({
       styles={(theme: Theme) => transitionStyles(theme, slideBreakpoint)}
     />
   )
+
+  if (isListKept) {
+    return (
+      <Box className={singlePaneClassName} sx={SINGLE_PANE_SX}>
+        {styles}
+        <Activity mode={isListHidden ? 'hidden' : 'visible'}>
+          <HiddenListContext.Provider value={isListHidden}>
+            {shownList}
+          </HiddenListContext.Provider>
+        </Activity>
+        {hasDetail ? detail : null}
+      </Box>
+    )
+  }
 
   if (!isSplit) {
     // The same flex column as the parent of the layout: the list and the

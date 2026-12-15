@@ -278,6 +278,28 @@ function useWidthObserver(
   }, [node, onWidthChange])
 }
 
+/**
+ * Hidden by `<Activity>` (a list kept behind an open item), the scroller
+ * keeps its rows but a box under `display: none` may lose its scroll: shown
+ * again, it goes back where it was before it paints. React cleans the
+ * layout effects up before it hides the element, and runs them again once
+ * it shows it.
+ */
+function useScrollKeptWhileHidden(node: HTMLElement | null): void {
+  const leftAtRef = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (node === null) return undefined
+    const leftAt = leftAtRef.current
+    leftAtRef.current = null
+    if (leftAt !== null && node.scrollTop !== leftAt) {
+      node.scrollTo({ top: leftAt, behavior: 'instant' })
+    }
+    return () => {
+      leftAtRef.current = node.scrollTop
+    }
+  }, [node])
+}
+
 const Scroller = forwardRef<HTMLDivElement, ScrollerProps>(function Scroller(
   { context: _context, ...props },
   ref
@@ -294,6 +316,7 @@ const Scroller = forwardRef<HTMLDivElement, ScrollerProps>(function Scroller(
     [ref]
   )
   useWidthObserver(node, onWidthChange)
+  useScrollKeptWhileHidden(node)
   return (
     <TableContainer
       {...props}
@@ -509,8 +532,9 @@ export interface VirtualizedListTableProps extends Omit<
     event: DragEvent<HTMLElement>
   ) => void
   /**
-   * Row to show and focus when the table mounts, e.g. the email the user
-   * comes back from: its `RowLink` gets the focus, its position the scroll
+   * Row to show and focus when the table mounts, or shows again after
+   * `<Activity>` hid it, e.g. the email the user comes back from: its
+   * `RowLink` gets the focus, its position the scroll
    */
   focusedRowIndex?: number | null
   /**
@@ -519,7 +543,10 @@ export interface VirtualizedListTableProps extends Omit<
    * are still there
    */
   savedScroll?: ListTableScroll | null
-  /** Called when the table unmounts, with where it was scrolled */
+  /**
+   * Called when the table unmounts, or `<Activity>` hides it, with where it
+   * was scrolled
+   */
   onLeave?: (scroll: ListTableScroll) => void
   'data-testid'?: string
 }
@@ -555,11 +582,16 @@ function startAt(
     : { initialTopMostItemIndex: { index: focusedRowIndex, align: 'center' } }
 }
 
-/** Calls `onLeave` with where the table is scrolled when it unmounts */
+/**
+ * Calls `onLeave` with where the table is scrolled when it unmounts, or
+ * when `<Activity>` hides it (then it keeps its rows, and `Scroller` its
+ * scroll)
+ */
 function useSaveScrollOnLeave(
   onLeave: ((scroll: ListTableScroll) => void) | null
 ): {
   tableRef: RefObject<ComponentRef<typeof VirtualizedTable> | null>
+  rangeRef: RefObject<ListTableRange | null>
   trackRange: (range: ListTableRange) => void
 } {
   const tableRef = useRef<ComponentRef<typeof VirtualizedTable>>(null)
@@ -584,7 +616,40 @@ function useSaveScrollOnLeave(
   const trackRange = useCallback((range: ListTableRange): void => {
     rangeRef.current = range
   }, [])
-  return { tableRef, trackRange }
+  return { tableRef, rangeRef, trackRange }
+}
+
+/**
+ * Shown again after `<Activity>` hid it, the table keeps its scroll: when
+ * the row to focus is out of the rows it showed (the user went from email
+ * to email meanwhile), it brings that row into view, as a table mounting
+ * does with `initialTopMostItemIndex`
+ */
+function useRowInViewWhenShownAgain(
+  tableRef: RefObject<ComponentRef<typeof VirtualizedTable> | null>,
+  rangeRef: RefObject<ListTableRange | null>,
+  index: number | null
+): void {
+  const indexRef = useRef(index)
+  // A layout effect, so that the one below reads the latest index
+  useLayoutEffect(() => {
+    indexRef.current = index
+  }, [index])
+  const hasShownRef = useRef(false)
+  // Run again each time the table shows: never when the index changes
+  // while it is in view (new emails above it), which would scroll it
+  useLayoutEffect(() => {
+    const isShownAgain = hasShownRef.current
+    hasShownRef.current = true
+    const table = tableRef.current
+    const range = rangeRef.current
+    const target = indexRef.current
+    if (!isShownAgain || table === null || range === null || target === null)
+      return
+    if (target < range.startIndex || target > range.endIndex) {
+      table.scrollToIndex({ index: target, align: 'center' })
+    }
+  }, [tableRef, rangeRef])
 }
 
 /** Frames to wait for the row to focus to be rendered */
@@ -669,7 +734,10 @@ export function VirtualizedListTable({
       ? savedScroll
       : null
   )
-  const { tableRef, trackRange } = useSaveScrollOnLeave(onLeave ?? null)
+  const { tableRef, rangeRef, trackRange } = useSaveScrollOnLeave(
+    onLeave ?? null
+  )
+  useRowInViewWhenShownAgain(tableRef, rangeRef, focusedRowIndex)
   const handleRangeChanged = useCallback(
     (range: ListTableRange): void => {
       trackRange(range)

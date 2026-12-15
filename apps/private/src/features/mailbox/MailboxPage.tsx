@@ -7,6 +7,7 @@ import { ListDetailLayout } from '@/ds/ListDetailLayout/ListDetailLayout'
 import { RequireKnownMailbox } from '@common/features/mailbox/RequireKnownMailbox'
 import { EmailList } from '@common/features/thread/EmailList'
 import { useI18n } from '@common/i18n/useI18n'
+import { RouteFrozenWhileHidden } from '@common/layout/RouteFrozenWhileHidden'
 
 /**
  * `/mailbox/:mailboxId`: the email list of a mailbox, and the email opened
@@ -26,7 +27,11 @@ export function MailboxPage(): ReactElement {
         data-mailbox-id={mailboxId}
       >
         <ListDetailLayout
-          list={<EmailList key={mailboxId} mailboxId={mailboxId} />}
+          list={
+            <RouteFrozenWhileHidden>
+              <EmailList key={mailboxId} mailboxId={mailboxId} />
+            </RouteFrozenWhileHidden>
+          }
           detail={email}
           placeholder={
             <DetailPlaceholder

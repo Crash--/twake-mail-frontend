@@ -6,6 +6,7 @@ import { DetailPlaceholder } from '@/ds/DetailPlaceholder/DetailPlaceholder'
 import { ListDetailLayout } from '@/ds/ListDetailLayout/ListDetailLayout'
 import { StarredList } from '@common/features/mailbox/StarredList'
 import { useI18n } from '@common/i18n/useI18n'
+import { RouteFrozenWhileHidden } from '@common/layout/RouteFrozenWhileHidden'
 
 /**
  * `/starred`: the starred emails, and one opened from them
@@ -18,7 +19,11 @@ export function StarredPage(): ReactElement {
   return (
     <Box className="u-flex u-flex-column u-h-100" data-testid="starred-page">
       <ListDetailLayout
-        list={<StarredList />}
+        list={
+          <RouteFrozenWhileHidden>
+            <StarredList />
+          </RouteFrozenWhileHidden>
+        }
         detail={email}
         placeholder={
           <DetailPlaceholder

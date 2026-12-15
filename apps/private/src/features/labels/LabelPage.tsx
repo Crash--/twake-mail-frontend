@@ -8,6 +8,7 @@ import { LabelList } from '@common/features/labels/LabelList'
 import { EmailListPageSkeleton } from '@common/features/thread/EmailListSkeleton'
 import { useLabels, useLabelsAvailable } from '@common/features/labels/queries'
 import { useI18n } from '@common/i18n/useI18n'
+import { RouteFrozenWhileHidden } from '@common/layout/RouteFrozenWhileHidden'
 
 /**
  * `/label/:labelId`: the emails of a label, and one opened from them
@@ -31,7 +32,11 @@ export function LabelPage(): ReactElement {
       data-label-id={label.id}
     >
       <ListDetailLayout
-        list={<LabelList key={label.id} label={label} />}
+        list={
+          <RouteFrozenWhileHidden>
+            <LabelList key={label.id} label={label} />
+          </RouteFrozenWhileHidden>
+        }
         detail={email}
         placeholder={
           <DetailPlaceholder

@@ -570,3 +570,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), [#1355](https://github.com/Crash--/twake-mail-frontend/issues/1355)
 - Why: a single checked avatar did not tell that the other rows can be selected too, nor that Shift+click selects a range.
 - Scope: mobile, tablet and the desktop split view, the email lists.
+
+## 2026-12-15, [Tech] On a desktop, the email list stays mounted behind the open email
+
+- Decision: when the open email replaces the list (desktop, not split), `ListDetailLayout` keeps the list mounted and hidden in React's `<Activity>` instead of unmounting it; closing the email shows it again, with its rows, scroll, selection and focus. While hidden, it keeps the element it had when the email opened, and `RouteFrozenWhileHidden` (in each list page) gives it the route it had then, through React Router's `UNSAFE_LocationContext` and `UNSAFE_RouteContext`, so a navigation renders nothing of it again. The scroller puts its scroll back when shown again, and the table brings the row to focus into view when it is out of the rows it showed. Phones and tablets, whose page scrolls, still build the list again, with the scroll memory of #1026.
+- Decided by: agent (session of [#1089](https://github.com/linagora/twake-mail-frontend/issues/1089)), to be confirmed by Crash-- (CTO); follows the review of #1116, which dropped a first `<Activity>` because the hidden list still rendered on each navigation
+- Why: each return from an email rebuilt the whole virtualised list in a 161 ms task inside the view transition (`email-open-close`: 10 fps on the slowest 5% of frames, 1869 ms of blocking time).
+- Scope: desktop, the lists of `MailboxPage`, `SearchPage`, `StarredPage`, `LabelPage`, `ActionRequiredPage`. The hidden list does not observe its queries: it catches up on the cache when shown. React Router has no public API for this: an upgrade must check that these two contexts still exist.

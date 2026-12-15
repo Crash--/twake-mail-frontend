@@ -7,6 +7,7 @@ import { ListDetailLayout } from '@/ds/ListDetailLayout/ListDetailLayout'
 import { SearchResults } from '@common/features/search/SearchResults'
 import { useUrlSearchFilter } from '@common/features/search/useUrlSearchFilter'
 import { useI18n } from '@common/i18n/useI18n'
+import { RouteFrozenWhileHidden } from '@common/layout/RouteFrozenWhileHidden'
 
 /**
  * `/search?…`: the results of the search the URL holds, and a result
@@ -21,7 +22,11 @@ export function SearchPage(): ReactElement | null {
   return (
     <Box className="u-flex u-flex-column u-h-100" data-testid="search-page">
       <ListDetailLayout
-        list={<SearchResults filter={filter} />}
+        list={
+          <RouteFrozenWhileHidden>
+            <SearchResults filter={filter} />
+          </RouteFrozenWhileHidden>
+        }
         detail={email}
         placeholder={
           <DetailPlaceholder

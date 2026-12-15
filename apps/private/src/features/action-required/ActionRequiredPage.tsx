@@ -7,6 +7,7 @@ import { ListDetailLayout } from '@/ds/ListDetailLayout/ListDetailLayout'
 import { useAiNeedsAction } from '@common/features/ai/aiNeedsAction'
 import { ActionRequiredList } from '@common/features/mailbox/ActionRequiredList'
 import { useI18n } from '@common/i18n/useI18n'
+import { RouteFrozenWhileHidden } from '@common/layout/RouteFrozenWhileHidden'
 
 /**
  * `/action-required`: the emails needing an action, and one opened from
@@ -28,7 +29,11 @@ export function ActionRequiredPage(): ReactElement | null {
       data-testid="action-required-page"
     >
       <ListDetailLayout
-        list={<ActionRequiredList />}
+        list={
+          <RouteFrozenWhileHidden>
+            <ActionRequiredList />
+          </RouteFrozenWhileHidden>
+        }
         detail={email}
         placeholder={
           <DetailPlaceholder

@@ -9,7 +9,8 @@ import { WithoutTablets } from '@/ds/useScreenSize/useScreenSize'
 import {
   ListDetailLayout,
   ResizableList,
-  SplitOnDesktop
+  SplitOnDesktop,
+  useIsListHidden
 } from './ListDetailLayout'
 import {
   maxSplitListWidth,
@@ -61,6 +62,62 @@ function ResizableMailbox({
   )
 }
 
+/** A list holding state of its own, and telling whether it is hidden */
+function CountingList({ onOpen }: { onOpen: () => void }): ReactElement {
+  const [count, setCount] = useState(0)
+  const isHidden = useIsListHidden()
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => {
+          setCount(count + 1)
+        }}
+      >
+        {`Count ${String(count)}`}
+      </button>
+      <button type="button" onClick={onOpen}>
+        Open
+      </button>
+      <p>{isHidden ? 'List hidden' : 'List shown'}</p>
+    </div>
+  )
+}
+
+function StatefulMailbox(): ReactElement {
+  const [isOpen, setIsOpen] = useState(false)
+  return (
+    <ListDetailLayout
+      list={
+        <CountingList
+          onOpen={() => {
+            setIsOpen(true)
+          }}
+        />
+      }
+      detail={
+        isOpen ? (
+          <button
+            type="button"
+            onClick={() => {
+              setIsOpen(false)
+            }}
+          >
+            Back
+          </button>
+        ) : null
+      }
+      placeholder={<p>No email selected</p>}
+    />
+  )
+}
+
+async function countOpenAndBack(): Promise<void> {
+  await userEvent.click(screen.getByRole('button', { name: 'Count 0' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+}
+
 function SwitchableMailbox(): ReactElement {
   const [isSplit, setIsSplit] = useState(false)
   return (
@@ -107,6 +164,47 @@ describe('ListDetailLayout', () => {
       expect(screen.queryByText('No email selected')).toBe(null)
     }
   )
+
+  describe('with the item replacing the list on a desktop', () => {
+    it('keeps the list hidden behind the open item, with its state', async () => {
+      mockViewport({ width: 1440 })
+      renderDs(<StatefulMailbox />)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Count 0' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+
+      expect(screen.getByRole('button', { name: 'Back' })).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Count 1' })).toBe(null)
+      expect(screen.getByText('List hidden')).not.toBeVisible()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+
+      expect(screen.getByRole('button', { name: 'Count 1' })).toBeVisible()
+      expect(screen.getByText('List shown')).toBeVisible()
+    })
+
+    it('builds the list again on a phone, whose page scrolls', async () => {
+      mockViewport({ width: 390 })
+      renderDs(<StatefulMailbox />)
+
+      await countOpenAndBack()
+
+      expect(screen.getByRole('button', { name: 'Count 0' })).toBeVisible()
+    })
+
+    it('never tells the list beside the item that it is hidden', async () => {
+      mockViewport({ width: 1440 })
+      renderDs(
+        <SplitOnDesktop isEnabled>
+          <StatefulMailbox />
+        </SplitOnDesktop>
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+
+      expect(screen.getByText('List shown')).toBeVisible()
+    })
+  })
 
   it('shows the list beside the open item on a large tablet', () => {
     mockViewport({ width: 1024 })

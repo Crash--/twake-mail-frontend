@@ -451,6 +451,12 @@ test.describe('LBL labels of a conversation', () => {
       const remove = conversation.root.getByRole('button', {
         name: 'Remove the label Message tag'
       })
+      // Issue #1286: a touch screen shows the labels without their ×
+      if (test.info().project.use.hasTouch === true) {
+        await expect(remove).toHaveCount(0)
+        await expectNoA11yViolations(page)
+        return
+      }
       await expect(remove).toHaveCount(1)
       await expectNoA11yViolations(page)
 

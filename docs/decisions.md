@@ -570,3 +570,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), [#1355](https://github.com/Crash--/twake-mail-frontend/issues/1355)
 - Why: a single checked avatar did not tell that the other rows can be selected too, nor that Shift+click selects a range.
 - Scope: mobile, tablet and the desktop split view, the email lists.
+
+## 2026-12-09, [UX] On touch screens the labels of an opened email have no ×
+
+- Decision: on touch screens and phones (`(pointer: coarse)` or below 600 px), the labels shown under the subject of an opened email or conversation have no ×: they are information only, and "Label as" in the menu of the email (a dialog on touch screens) takes a label off. With a mouse, the × stays. The × does not get a 44 px touch target.
+- Decided by: Swann Maillard (design), [linagora/twake-ui#296](https://github.com/linagora/twake-ui/pull/296#issuecomment-7554601850), for [#1286](https://github.com/linagora/twake-mail-frontend/issues/1286)
+- Why: labels are secondary metadata, designed to stay compact; a 44 px target and the spacing it needs would cost information density and visual hierarchy, while a 16 px × is too small for a finger.
+- Scope: mobile and touch tablet, single email view and conversation view.

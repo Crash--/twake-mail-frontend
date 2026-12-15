@@ -1,5 +1,7 @@
+import { useMediaQuery } from '@linagora/twake-mui'
 import type { ReactElement } from 'react'
 
+import { TOUCH_QUERY } from '@/ds/TouchTargets/TouchTargets'
 import type { TargetEmail } from '@common/features/emailActions/planEmailChanges'
 
 import { useLabelActions } from './LabelActionsProvider'
@@ -20,7 +22,9 @@ export interface EmailLabelsProps {
 /**
  * The labels of an opened email or conversation (on any of its emails),
  * under its subject, each with a × taking it off all of them
- * (tmail-flutter `EmailSubjectWidget`, thread label actions)
+ * (tmail-flutter `EmailSubjectWidget`, thread label actions). On touch
+ * screens and phones the labels are shown without their ×, as information:
+ * "Label as" in the menu of the email takes them off there
  */
 export function EmailLabels({
   emails,
@@ -31,6 +35,9 @@ export function EmailLabels({
   const isAvailable = useLabelsAvailable()
   const labels = useLabels().data?.list ?? []
   const { takeOff } = useLabelActions()
+  // A 16 px × is too small for a finger, and a 44 px one would crowd the
+  // compact labels (design decision, issue #1286)
+  const isTouch = useMediaQuery(TOUCH_QUERY, { noSsr: true })
   if (!isAvailable) return null
   const shown = labels.filter(label =>
     emails.some(email => labelsOfEmail([label], email).length > 0)
@@ -42,13 +49,17 @@ export function EmailLabels({
       labels={shown}
       // Restricted distribution stays on its emails
       isRemovable={label => !isRestrictedDistributionLabel(label)}
-      onRemove={label => {
-        void takeOff(
-          label,
-          emails.filter(email => label.keyword in email.keywords),
-          mailboxId
-        )
-      }}
+      onRemove={
+        isTouch
+          ? undefined
+          : label => {
+              void takeOff(
+                label,
+                emails.filter(email => label.keyword in email.keywords),
+                mailboxId
+              )
+            }
+      }
     />
   )
 }

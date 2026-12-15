@@ -24,6 +24,9 @@ Unset, nothing changes but the texts below.
 - The CSS of an email with a `[` or a `(` left open is cut where the browser
   cuts it: the value is dropped, and a style sheet with such a selector is
   ignored.
+- On touch screens and phones, the labels of an opened email or conversation
+  no longer show a 16 px × too small for a finger: they are shown as
+  information, and "Label as" in the menu of the email takes them off.
 
 ### Security
 

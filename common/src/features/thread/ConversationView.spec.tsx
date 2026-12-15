@@ -1099,6 +1099,34 @@ describe('ConversationView, an expanded message', () => {
     })
   })
 
+  it('shows the labels without their × on a touch screen, too small for a finger (#1286)', async () => {
+    mockViewport({ width: 1024, touch: true })
+    try {
+      const server = makeServer(FAKE_LINAGORA_CAPABILITIES)
+      installFakeLabels(server, [
+        { id: 'l1', displayName: 'Work', keyword: 'work', color: null }
+      ])
+      for (const email of server.emails) {
+        email.keywords = { ...email.keywords, work: true }
+      }
+      renderWithProviders(
+        <LabelActionsProvider>
+          <ConversationView threadId={THREAD} emailId="c" onBack={jest.fn()} />
+        </LabelActionsProvider>,
+        { withJmapSession: true, jmapServer: server }
+      )
+      const header = await screen.findByTestId('conversation-header')
+      await within(header).findByTestId('label-chip')
+
+      expect(within(header).getByTestId('label-chip')).toHaveTextContent('Work')
+      expect(screen.queryByRole('button', { name: /^Remove the label/ })).toBe(
+        null
+      )
+    } finally {
+      resetViewport()
+    }
+  })
+
   it('shows the labels of its messages on the line of the subject only, not in an expanded message, as tmail-flutter', async () => {
     const server = makeServer(FAKE_LINAGORA_CAPABILITIES)
     installFakeLabels(server, [

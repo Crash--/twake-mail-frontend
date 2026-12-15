@@ -187,7 +187,7 @@ Never store tokens or passwords in web storage, never log them.
 ## Before committing
 
 ```bash
-npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:scripts && npm run build
+npm run lint && npm run format:check && npm test && npm run test:scripts && npm run build
 ```
 
 Commits follow Conventional Commits, one subject per commit

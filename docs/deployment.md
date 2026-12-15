@@ -99,6 +99,23 @@ pushing until `IMAGE_REPOSITORY` is set.
 `version.js` holds the version (`1.2.3` on a tag, `main-<sha>` otherwise),
 also the Sentry release.
 
+## Releasing
+
+A release is a version tag pushed to GitHub: the `Docker image` workflow
+builds the image from it, uploads its source maps to Sentry and publishes it.
+No release image is built by hand.
+
+1. On `main`, with a green CI, rewrite the
+   [release notes](../README.md#release-notes).
+2. Commit `chore(release): X.Y.Z`, signed, with the new version in the three
+   `package.json` files (npm updates `package-lock.json`).
+3. Tag it `vX.Y.Z` (a signed tag) and push the commit and the tag.
+4. The workflow publishes `X.Y.Z` and `X.Y` to `IMAGE_REPOSITORY`, with the
+   source maps of the release `X.Y.Z` in Sentry
+   ([Source maps](sentry.md#source-maps)). `publish-manifest.yml` publishes
+   the manifest on the dev channel of the registry.
+5. Deploy `X.Y.Z`, the immutable tag, never `main` nor `latest`.
+
 ## Runtime configuration
 
 `.env.js`, mounted next to `index.html`: the settings, documented in

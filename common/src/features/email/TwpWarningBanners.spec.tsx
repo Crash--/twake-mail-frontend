@@ -324,6 +324,47 @@ describe('TwpWarningBanners', () => {
     expect(keywordsOf(server)).not.toHaveProperty('twp-warning-dismissed-0')
   })
 
+  it('moves the focus to the next Dismiss button, then to the subject, when banners go', async () => {
+    renderView(makeServer(['level:warn A', 'level:error B']))
+    const user = userEvent.setup()
+
+    const first = await screen.findByTestId('twp-warning-dismiss-0')
+    await waitFor(() => {
+      expect(first).toBeEnabled()
+    })
+    first.focus()
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('twp-warning-0')).toBeNull()
+    })
+    expect(screen.getByTestId('twp-warning-dismiss-1')).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('twp-warnings')).toBeNull()
+    })
+    expect(screen.getByTestId('email-view-subject')).toHaveFocus()
+  })
+
+  it('moves the focus to the previous Dismiss button when the last banner goes', async () => {
+    renderView(makeServer(['level:warn A', 'level:warn B']))
+    const user = userEvent.setup()
+
+    const last = await screen.findByTestId('twp-warning-dismiss-1')
+    await waitFor(() => {
+      expect(last).toBeEnabled()
+    })
+    last.focus()
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('twp-warning-1')).toBeNull()
+    })
+    expect(screen.getByTestId('twp-warning-dismiss-0')).toHaveFocus()
+  })
+
   it('does not show a warning whose keyword is set, the others keep their position', async () => {
     renderView(
       makeServer(['level:warn A', 'level:warn B'], {

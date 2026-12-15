@@ -1,5 +1,5 @@
 import { Box } from '@linagora/twake-mui'
-import { useMemo, type ReactElement } from 'react'
+import { useMemo, useRef, type ReactElement, type RefObject } from 'react'
 
 import { MessageAlert } from '@/ds/MessageAlert/MessageAlert'
 import { availableEmailActions } from '@common/features/emailActions/emailActionItems'
@@ -55,8 +55,25 @@ export interface TwpWarningBannersProps {
   email: EmailDetail
   /** The folder the email is open from, null from search results */
   mailboxId: string | null
+  /**
+   * Where the focus goes when the last banner is dismissed: the subject or
+   * the header of the message
+   */
+  focusTarget: RefObject<HTMLElement | null>
   /** After "Not spam" moved the email */
   onAction?: (id: 'not-spam') => void
+}
+
+/**
+ * The warning whose Dismiss button takes the focus when `index` goes: the
+ * next one, else the previous one, null when it was the only one
+ */
+function neighbourWarning(
+  warnings: TwpWarning[],
+  index: number
+): TwpWarning | null {
+  const position = warnings.findIndex(warning => warning.index === index)
+  return warnings[position + 1] ?? warnings[position - 1] ?? null
 }
 
 /**
@@ -68,11 +85,14 @@ export interface TwpWarningBannersProps {
  * sets a keyword, shown at once and put back when the server refuses it;
  * it needs the right to set keywords in the folder and is disabled offline,
  * as in tmail-flutter. An error-level warning
- * on an email in Spam offers "Not spam".
+ * on an email in Spam offers "Not spam". The focus of a dismissed banner
+ * moves to the Dismiss button of its neighbour, or to `focusTarget` when it
+ * was the last one, never to the page.
  */
 export function TwpWarningBanners({
   email,
   mailboxId,
+  focusTarget,
   onAction
 }: TwpWarningBannersProps): ReactElement | null {
   const { t } = useI18n()
@@ -87,6 +107,7 @@ export function TwpWarningBanners({
     () => parseCalendarSenderMismatch(mismatchValue),
     [mismatchValue]
   )
+  const dismissButtons = useRef(new Map<number, HTMLButtonElement>())
   if (warnings.length === 0) return null
 
   const folderId = messageMailboxId(email, mailboxId, mailboxes)
@@ -98,7 +119,18 @@ export function TwpWarningBanners({
     item => item.id === 'not-spam'
   )
 
+  const moveFocusFrom = (warning: TwpWarning): void => {
+    const neighbour = neighbourWarning(warnings, warning.index)
+    const button =
+      neighbour === null
+        ? null
+        : (dismissButtons.current.get(neighbour.index) ?? null)
+    if (button !== null) button.focus()
+    else focusTarget.current?.focus()
+  }
+
   const handleDismiss = (warning: TwpWarning): void => {
+    moveFocusFrom(warning)
     void run({
       action: 'setKeyword',
       keyword: twpDismissKeyword(warning.index),
@@ -152,6 +184,13 @@ export function TwpWarningBanners({
                   }
                 : undefined
             }
+            dismissRef={(button: HTMLButtonElement | null) => {
+              if (button === null) return
+              dismissButtons.current.set(warning.index, button)
+              return () => {
+                dismissButtons.current.delete(warning.index)
+              }
+            }}
             data-testid={`twp-warning-${warning.index}`}
           />
         )

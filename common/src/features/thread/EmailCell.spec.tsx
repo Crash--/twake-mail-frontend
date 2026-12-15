@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 
 import {
   addressAvatar,
@@ -7,6 +8,8 @@ import {
 import type * as Addresses from '@common/features/email/addresses'
 import { makeEmail } from '@common/testing/fakeJmapServer'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
+
+import type { ScreenSize } from '@/ds/useScreenSize/useScreenSize'
 
 import { EmailCell, type EmailColumnId } from './EmailCell'
 
@@ -23,7 +26,16 @@ jest.mock('@common/features/email/addresses', () => {
 
 const row = { ...makeEmail({ id: 'email-1' }), snippet: null, thread: null }
 
-function renderCell(column: EmailColumnId): void {
+function renderCell(
+  column: EmailColumnId,
+  {
+    screenSize = 'desktop',
+    cellRow = row
+  }: {
+    screenSize?: ScreenSize
+    cellRow?: ComponentProps<typeof EmailCell>['row']
+  } = {}
+): void {
   renderWithProviders(
     <div data-testid={`cell-${column}`}>
       <EmailCell
@@ -36,9 +48,9 @@ function renderCell(column: EmailColumnId): void {
         onOpenMenu={jest.fn()}
         onMove={jest.fn()}
         openEmailId={null}
-        screenSize="desktop"
+        screenSize={screenSize}
         isHandheld={false}
-        row={row}
+        row={cellRow}
         column={{ id: column, label: column }}
       />
     </div>,
@@ -70,6 +82,30 @@ describe('EmailCell', () => {
       expect(jest.mocked(formatAddressNames).mock.calls.length > 0).toBe(
         hasNames
       )
+    }
+  )
+
+  // The compact row of a desktop split view, as a tablet
+  it.each<[ScreenSize, string]>([
+    ['desktop', '8px'],
+    ['tablet', '8px'],
+    ['mobile', '4px']
+  ])(
+    'leaves room before the subject of a compact row on a %s (%s)',
+    async (screenSize, gap) => {
+      renderCell('message', {
+        screenSize,
+        cellRow: {
+          ...row,
+          'header:Importance:asText': 'high',
+          snippet: null,
+          thread: null
+        }
+      })
+
+      expect(await screen.findByTestId('important-flag-icon')).toHaveStyle({
+        marginRight: gap
+      })
     }
   )
 })

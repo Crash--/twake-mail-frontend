@@ -1,4 +1,5 @@
 import {
+  CalendarToday,
   Icon,
   EmailNotification,
   EmailOpen,
@@ -28,7 +29,10 @@ import {
   ReplyOutlineIcon
 } from '@/ds/ListIcons/ListIcons'
 import { MailboxTag } from '@/ds/MailboxTag/MailboxTag'
-import { CalendarEventMark } from '@/ds/CalendarEventMark/CalendarEventMark'
+import {
+  SubjectMark,
+  type SubjectMarkProps
+} from '@/ds/SubjectMark/SubjectMark'
 import {
   COMPACT_ROW_ASIDE_ROOM,
   CompactRowAside
@@ -535,35 +539,26 @@ export function EmailCell({
     )
   }
   // As tmail-flutter: an email carrying a calendar event shows a calendar
-  // before the subject, said in the name of the row link
-  const eventMark = isEvent ? (
-    <CalendarEventMark
-      gap={
-        // 8 px between the labels, the state icons and the subject of a
-        // wide row
-        column.id === 'subject'
-          ? 8
-          : screenSize === 'desktop'
-            ? 12
-            : screenSize === 'mobile'
-              ? 4
-              : 8
-      }
+  // before the subject, and an email its sender set important an "i"; both
+  // said in the name of the row link
+  const subjectMarkOf = (
+    icon: SubjectMarkProps['icon'],
+    testId: string
+  ): ReactElement => (
+    <SubjectMark
+      icon={icon}
+      // 8 px before the subject, 4 in a compact row on a phone
+      gap={screenSize === 'mobile' && column.id !== 'subject' ? 4 : 8}
       size={screenSize === 'mobile' ? 18 : 20}
-      data-testid="email-list-item-event-icon"
+      data-testid={testId}
     />
-  ) : null
-  // Said in the name of the row link: the icon shows it to the eye
-  const importantIcon = isImportant ? (
-    <Icon
-      icon={InfoOutlined}
-      size={20}
-      color={SECONDARY_ICON_COLOR}
-      aria-hidden="true"
-      className="u-mr-half u-flex-shrink-0"
-      data-testid="important-flag-icon"
-    />
-  ) : null
+  )
+  const eventMark = isEvent
+    ? subjectMarkOf(CalendarToday, 'email-list-item-event-icon')
+    : null
+  const importantIcon = isImportant
+    ? subjectMarkOf(InfoOutlined, 'important-flag-icon')
+    : null
 
   // As tmail-flutter: 8 px after the folder, the date 8 px after it
   // 16 px in the line of a compact row, as the answered state

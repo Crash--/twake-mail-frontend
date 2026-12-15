@@ -570,3 +570,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), [#1355](https://github.com/Crash--/twake-mail-frontend/issues/1355)
 - Why: a single checked avatar did not tell that the other rows can be selected too, nor that Shift+click selects a range.
 - Scope: mobile, tablet and the desktop split view, the email lists.
+
+## 2026-12-15, [Design] The important mark of a compact row is drawn as the calendar mark
+
+- Decision: on the compact rows (phones, tablets, the split view), the "i" of an email its sender set important stays before the subject and takes the look of the calendar mark: same size, same grey, same space before the subject, centred on the line of the subject. On a phone it goes from 20 to 18 px and from 8 to 4 px before the subject; on a tablet and in the split view it stays 20 px with 8 px. In the split view the calendar mark goes from 12 to 8 px before the subject, as on a tablet; it keeps its size, and its 4 px on a phone, 8 px on a tablet. Both marks are one line high, the icon overflowing it into 1 px of room the subject keeps above and below, so a row with a mark is 75 px high, as a row without one.
+- Decided by: Crash-- (CTO), 2026-12-15, from the mockup of Swann, where the calendar before the subject is centred on its text; the 8 px of the split view: Crash-- (CTO), 2026-12-16 (the 12 px came from the code, with no decision)
+- Why: the "i" was 20 px on the baseline of the subject: 4.5 px above its text and its row 81 px high instead of 75. The calendar mark made its row 76 px (phone) or 78 px (tablet, split view) high.
+- Scope: `SubjectMark` (was `CalendarEventMark`), the subject line of `CompactRowLines`, the rows of the email lists. Wide rows do not change.

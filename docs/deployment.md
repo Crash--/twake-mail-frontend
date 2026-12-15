@@ -382,9 +382,8 @@ helm install twake-mail deploy/helm/twake-mail-frontend \
 
 The `Helm chart` workflow lints it, validates the rendered manifests with
 kubeconform, installs it in a kind cluster with the image of the same commit
-(`helm test`), and publishes it as an OCI artifact on a push to `main`
-(`oci://ghcr.io/<owner>/charts`, or the repository variable
-`CHART_REPOSITORY`; same restriction on the owner name as the image).
+(`helm test`). It is not published: Linagora deploys with
+`linagora/tmail-frontend` (below), released from GitLab.
 
 ## Deploy with linagora/tmail-frontend
 

@@ -571,6 +571,20 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Why: a single checked avatar did not tell that the other rows can be selected too, nor that Shift+click selects a range.
 - Scope: mobile, tablet and the desktop split view, the email lists.
 
+## 2026-12-16, [UX] Keyboard shortcuts can act on the row under the mouse pointer
+
+- Decision: "Shortcuts on the hovered row", in Settings > Keyboard shortcuts (and the `?` dialog), under "Enable keyboard shortcuts" and disabled while they are off, makes the shortcuts of the email list (`e`, `#`, `s`, `q`, `u`) act on the row under the mouse pointer: the selection first, then the hovered row, then the focused row. The focus stays where it is (the next row comes under the pointer). Beside an open email, a hovered row takes these keys from it; `j`, `k`, the arrows, `r`, `Shift+R`, `f` and Escape stay with the open email. Only a mouse hovers (no touch nor pen). The row is the one under the pointer when the key is pressed (`elementFromPoint` at its last position), so that a row scrolled, reused or removed under a pointer at rest is never taken for it; a keyboard move (`j`, `k`, the arrows, Tab, and `j` / `k` of the open email) forgets the pointer until the mouse really moves again (not a move the browser sends at the same place while the rows scroll), the focus then showing the row the keys act on. Off by default; saved on the account with the switch of the shortcuts (see below).
+- Decided by: Thibaud-DT, conversation of 2026-12-16
+- Why: with the mouse, acting on an email took a click on its row first.
+- Scope: desktop and wide lists with a mouse.
+
+## 2026-12-16, [Tech] The switches of the keyboard shortcuts are settings of the account
+
+- Decision: "Enable keyboard shortcuts" and "Shortcuts on the hovered row" are saved on the account, in the tmail-backend `Settings`, as `shortcuts.enabled` and `shortcuts.hover.enabled`: booleans as strings (`"true"` / `"false"`), changed only when the server lets the user change them (absent from `readOnlyProperties`). Once the settings are read, this browser follows them; it keeps a copy (`twake-mail.shortcuts.enabled`, `twake-mail.shortcuts.hover`) for the first keys and for a server without settings. An account saying nothing leaves the copy as it is: the shortcuts stay on and the hovered row off unless the user chose otherwise in this browser, so that someone who turned the shortcuts off for their assistive technology does not get them back. A switch the server refuses goes back, with an error toast.
+- Decided by: chibenwa, Crash--, [#1389](https://github.com/linagora/twake-mail-frontend/pull/1389)
+- Why: the choice follows the user in every browser.
+- Scope: Settings > Keyboard shortcuts and the `?` dialog.
+
 ## 2026-12-15, [Design] The important mark of a compact row is drawn as the calendar mark
 
 - Decision: on the compact rows (phones, tablets, the split view), the "i" of an email its sender set important stays before the subject and takes the look of the calendar mark: same size, same grey, same space before the subject, centred on the line of the subject. On a phone it goes from 20 to 18 px and from 8 to 4 px before the subject; on a tablet and in the split view it stays 20 px with 8 px. In the split view the calendar mark goes from 12 to 8 px before the subject, as on a tablet; it keeps its size, and its 4 px on a phone, 8 px on a tablet. Both marks are one line high, the icon overflowing it into 1 px of room the subject keeps above and below, so a row with a mark is 75 px high, as a row without one.

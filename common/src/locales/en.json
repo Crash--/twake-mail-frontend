@@ -800,6 +800,8 @@
       "help": "Show the keyboard shortcuts"
     },
     "enable": "Enable keyboard shortcuts",
+    "hoverEnable": "Shortcuts on the hovered row",
+    "hoverDescription": "In the email list, the shortcuts act on the email under the mouse pointer, before the one holding the focus.",
     "description": "Single-key shortcuts work outside text fields. Turn them off if they get in the way of your assistive technology.",
     "or": "or",
     "key": "Key",

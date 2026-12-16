@@ -800,6 +800,8 @@
       "help": "Afficher les raccourcis clavier"
     },
     "enable": "Activer les raccourcis clavier",
+    "hoverEnable": "Raccourcis sur la ligne survolée",
+    "hoverDescription": "Dans la liste des messages, les raccourcis s'appliquent au message sous le pointeur de la souris, avant celui qui a le focus.",
     "description": "Les raccourcis d'une seule touche fonctionnent hors des champs de saisie. Désactivez-les s'ils gênent votre aide technique.",
     "or": "ou",
     "key": "Touche",

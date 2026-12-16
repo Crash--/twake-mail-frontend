@@ -800,6 +800,8 @@
       "help": "Tastenkürzel anzeigen"
     },
     "enable": "Tastenkürzel aktivieren",
+    "hoverEnable": "Tastenkürzel für die Zeile unter dem Mauszeiger",
+    "hoverDescription": "In der E-Mail-Liste wirken die Tastenkürzel auf die E-Mail unter dem Mauszeiger, vor der E-Mail mit dem Fokus.",
     "description": "Einzeltasten-Kürzel funktionieren außerhalb von Textfeldern. Schalten Sie sie aus, wenn sie Ihre Hilfstechnologie stören.",
     "or": "oder",
     "key": "Taste",

@@ -6,6 +6,7 @@ import { ErrorScreen } from '@/ds/ErrorScreen/ErrorScreen'
 import { FullPageLoader } from '@common/components/FullPageLoader'
 import { useIdentities } from '@common/features/identities/useIdentities'
 import { useMailboxes } from '@common/features/mailbox/useMailboxes'
+import { useServerSettings } from '@common/features/settings/serverSettings'
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
 import { JmapSessionProvider } from '@common/jmap/JmapSessionProvider'
 
@@ -129,13 +130,15 @@ function RejectedIntent({
 }
 
 /**
- * Reads what the composer reads first (identities, mailboxes) as soon as
+ * Reads what the composer waits for before it shows a new message
+ * (identities, mailboxes, the server settings) as soon as
  * the JMAP session is there, while the intent is being read: the composer
  * finds them in the cache
  */
 function ComposerDataPrefetch(): null {
   useIdentities()
   useMailboxes()
+  useServerSettings()
   return null
 }
 

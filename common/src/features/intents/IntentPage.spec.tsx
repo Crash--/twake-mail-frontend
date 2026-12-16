@@ -8,6 +8,7 @@ import {
   FAKE_SESSION_URL,
   makeFakeJmapServer
 } from '@common/testing/fakeJmapServer'
+import { FAKE_LINAGORA_CAPABILITIES } from '@common/testing/fakeLinagora'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
 
 import { clearComposerStorage } from '@common/features/composer/composerStorage'
@@ -181,7 +182,9 @@ describe('IntentPage', () => {
   })
 
   it('reads the intent while the JMAP session loads, and the data of the composer at once', async () => {
-    const jmapServer = makeFakeJmapServer()
+    const jmapServer = makeFakeJmapServer({
+      capabilities: FAKE_LINAGORA_CAPABILITIES
+    })
     let answerSession: () => void = () => undefined
     const sessionAnswered = new Promise<void>(resolve => {
       answerSession = resolve
@@ -212,6 +215,7 @@ describe('IntentPage', () => {
       expect(methods()).toContain('Identity/get')
     })
     expect(methods()).toContain('Mailbox/get')
+    expect(methods()).toContain('Settings/get')
   })
 
   it('reads the intent from the stack with the token of the stack', async () => {

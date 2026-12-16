@@ -221,6 +221,16 @@ add_connect_src() {
   connect_src="${connect_src:+$connect_src }$1"
 }
 
+# The SSO, which the intents page also frames: it signs in in a hidden frame
+sso_frame_src=''
+add_sso_origin() {
+  add_connect_src "$1"
+  case " $sso_frame_src " in
+    *" $1 "*) return 0 ;;
+  esac
+  sso_frame_src="${sso_frame_src:+$sso_frame_src }$1"
+}
+
 # origin_of <url>: scheme://host[:port] of an http(s) URL, nothing otherwise
 origin_of() {
   printf '%s' "$1" |
@@ -255,7 +265,7 @@ fi
 sso_base_url=$(env_js_value SSO_BASE_URL)
 if [ -n "$sso_base_url" ]; then
   origin=$(origin_of "$sso_base_url")
-  [ -z "$origin" ] || add_connect_src "$origin"
+  [ -z "$origin" ] || add_sso_origin "$origin"
 fi
 
 # Without SSO_BASE_URL (and unless AUTH_MODE is basic), the app finds the SSO
@@ -294,8 +304,8 @@ if [ -n "$server_origin" ] && [ -z "$sso_base_url" ] && [ "$auth_mode" != basic 
     [ "$attempt" = 2 ] || sleep 1
   done
   if [ -n "$issuer" ]; then
-    add_connect_src "$(origin_of "$issuer")"
-    log "SSO origin $(origin_of "$issuer") found by WebFinger, added to connect-src"
+    add_sso_origin "$(origin_of "$issuer")"
+    log "SSO origin $(origin_of "$issuer") found by WebFinger, added to connect-src (and to frame-src on /intents)"
   else
     log "warning: no SSO found by WebFinger on $server_origin: if the app signs in with an SSO, add its origin to CSP_CONNECT_SRC"
   fi
@@ -335,7 +345,7 @@ if [ -f "$SCRIPT_HASHES_FILE" ]; then
   script_hashes=$(cat "$SCRIPT_HASHES_FILE")
 fi
 
-# The policy, with the given frame-ancestors
+# The policy, with the given frame-ancestors and extra frame-src
 make_csp() {
   policy="default-src 'self'"
   policy="$policy; script-src 'self'${script_hashes:+ $script_hashes}"
@@ -343,7 +353,7 @@ make_csp() {
   policy="$policy; img-src 'self' data: blob: cid: https: http:"
   policy="$policy; font-src 'self' data: https: http:"
   policy="$policy; connect-src 'self' data: blob: ws://\$http_host wss://\$http_host${connect_src:+ $connect_src}"
-  policy="$policy; frame-src 'self' blob:${frame_src:+ $frame_src}"
+  policy="$policy; frame-src 'self' blob:${frame_src:+ $frame_src}${2:+ $2}"
   policy="$policy; frame-ancestors $1"
   policy="$policy; object-src 'none'; base-uri 'self'; form-action 'self'"
   if [ -n "$report_uri" ]; then
@@ -374,8 +384,8 @@ else
   # The intents page (/intents) is framed by the app that starts a
   # cozy-stack intent, whichever it is: the handshake of cozy-interapp with
   # the origin the stack gives, and its frameAncestors, guard it
-  # (docs/cozy-intents.md)
-  intents_csp=$(make_csp '*')
+  # (docs/cozy-intents.md). It signs in in a hidden frame of the SSO
+  intents_csp=$(make_csp '*' "$sso_frame_src")
 fi
 
 case "${CSP_REPORT_ONLY:-false}" in

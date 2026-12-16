@@ -584,3 +584,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent
 - Why: the composer another app frames downloaded and ran the whole webmail (3.4 MB of JS decoded); on a slow device its blocking time was 4.5 s. The initial chunks drop from 3352 kB to 1766 kB decoded, the intents page from about 3466 kB to 2894 kB in all.
 - Scope: `apps/private/src/App.tsx`, `AppBootstrap.tsx`, `WebmailRouter.tsx`, `common/src/app/sentry.ts`, `sentryReporting.ts`. The webmail loads one more chunk at start-up, while the configuration completes.
+
+## 2026-12-16, [Tech] The intents page signs in in a hidden frame, and boots once
+
+- Decision: framed and anonymous, the intents page signs in with `signInSilently` of `@linagora/twake-oidc`: a hidden frame of the page goes to the SSO (`prompt=none`) and comes back to `/intents/callback`, which hands the answer to the page before the app boots (`relaySilentLoginAnswer` in `index.tsx`). When that frame gives no answer (10 s, or at once on a `frame-src` violation), the page leaves for the SSO as before. The image adds the SSO it knows (`SSO_BASE_URL`, WebFinger) to the `frame-src` of `/intents`, there only. No new redirect URI.
+- Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent
+- Why: the first `/intents` document booted the whole app only to build an authorize URL and leave; the callback document then booted it again. That cost 400 to 580 ms before the callback document started on a desktop, and a second HTML request (627 ms of TTFB) on a slow device.
+- Scope: `apps/private/src/IntentsApp.tsx`, `index.tsx`, `common/src/features/auth/oidcAuth.ts`, `deploy/docker/40-twake-mail-runtime.sh`. The SSO must answer the hidden frame with a redirect, as it already must for the frame of the intent (`docs/cozy-intents.md`); its cookies are then read in a frame of a frame, the same partition as before.

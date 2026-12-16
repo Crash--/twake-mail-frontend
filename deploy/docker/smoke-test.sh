@@ -294,6 +294,10 @@ expect 'chart CSP: its WebSocket allowed' "$chart_csp" "*ws://jmap-stub:8000*"
 expect 'chart CSP: the SSO found by WebFinger allowed' "$chart_csp" '*https://sso.example.org*'
 expect 'chart CSP: the Sentry origin allowed' "$chart_csp" '*https://sentry.example.com*'
 expect 'chart CSP: frames only from the app by default' "$chart_csp" "*frame-ancestors 'self';*"
+expect 'chart CSP: the webmail frames no SSO' "$chart_csp" "*frame-src 'self' blob:;*"
+expect 'chart CSP: the intents page frames the SSO, for its silent login' \
+  "$(header '/intents?intent=abc' Content-Security-Policy "$CHART_BASE")" \
+  "*frame-src 'self' blob: https://sso.example.org;*"
 expect 'chart: the WebFinger question is the one of tmail-flutter' \
   "$(head -1 "$CONFIG_DIR/stub-requests")" \
   '/.well-known/webfinger?resource=http%3A%2F%2Fjmap-stub%3A8000&rel=http%3A%2F%2Fopenid.net%2Fspecs%2Fconnect%2F1.0%2Fissuer'

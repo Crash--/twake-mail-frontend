@@ -778,7 +778,9 @@ container (`extraEnv`, see [Mounting an `env.file`](#mounting-an-envfile)).
 Other apps of the Workplace (Twake Chat…) open the composer of Twake Mail
 through a cozy-stack intent, `CREATE io.cozy.mails`, served on `/intents`.
 Any page may frame that path and its login callback `/intents/callback`
-(`frame-ancestors *`, there only; add that redirect URI to the OIDC client):
+(`frame-ancestors *`, there only; add that redirect URI to the OIDC client).
+The page signs in in a hidden frame of the SSO: its `frame-src` adds the
+SSO of `SSO_BASE_URL` or found by WebFinger, there only:
 the handshake with the origin the cozy-stack gives guards it, see the
 security model in [`cozy-intents.md`](cozy-intents.md). Let the browser
 reach the cozy-stack of the users (OIDC only):

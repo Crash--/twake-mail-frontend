@@ -7,7 +7,10 @@ import {
 import { RouterProvider } from 'react-router/dom'
 
 import { FullPageLoader } from '@common/components/FullPageLoader'
-import { useAuthService } from '@common/features/auth/AuthProvider'
+import {
+  useAuthService,
+  useAuthState
+} from '@common/features/auth/AuthProvider'
 import { RequireAuth } from '@common/features/auth/RequireAuth'
 import { INTENTS_PATH } from '@common/features/intents/intentPath'
 import {
@@ -26,7 +29,7 @@ export interface IntentsPage {
   callbackUrl: URL | null
 }
 
-type Phase = 'callback' | 'ready' | 'login-required' | 'failed'
+type Phase = 'callback' | 'silent-login' | 'ready' | 'login-required' | 'failed'
 
 export interface IntentsAppProps {
   page: IntentsPage
@@ -35,8 +38,10 @@ export interface IntentsAppProps {
 /**
  * The `/intents` page, framed by the app that started a cozy-stack intent
  * (Twake Chat…): signs in silently (`prompt=none`, no login form in a
- * frame), then serves the intent. The login callback is handled here: a
- * session the SSO cannot renew without the user says so in the frame.
+ * frame), then serves the intent. The login runs in a hidden frame, so that
+ * the page boots once; when that frame gives no answer, the page leaves for
+ * the SSO and handles its callback here. A session the SSO cannot renew
+ * without the user says so in the frame.
  */
 export function IntentsApp({ page }: IntentsAppProps): ReactElement {
   const { intentId } = page
@@ -54,10 +59,41 @@ function IntentsLogin({
   callbackUrl
 }: IntentsLoginProps): ReactElement {
   const service = useAuthService()
-  const [phase, setPhase] = useState<Phase>(
-    callbackUrl === null ? 'ready' : 'callback'
-  )
+  const authState = useAuthState()
+  const [phase, setPhase] = useState<Phase>(() => {
+    if (callbackUrl !== null) return 'callback'
+    // Out of a frame, nobody waits for the intent: the page says so
+    const isSilent =
+      service.mode === 'oidc' &&
+      authState.status === 'anonymous' &&
+      window.parent !== window
+    return isSilent ? 'silent-login' : 'ready'
+  })
   const hasRun = useRef(false)
+  const hasSignedIn = useRef(false)
+
+  useEffect(() => {
+    // One frame only: React strict mode runs effects twice
+    if (phase !== 'silent-login' || hasSignedIn.current) return
+    hasSignedIn.current = true
+
+    const signIn = async (): Promise<void> => {
+      if (service.mode !== 'oidc') return
+      const result = await service.signInSilently()
+      if (result.ok) {
+        setPhase('ready')
+        return
+      }
+      if (result.error === 'login-required') {
+        setPhase('login-required')
+        return
+      }
+      // The page leaves for the SSO instead (RequireAuth)
+      console.warn('[auth] Silent login in a frame failed', result.detail)
+      setPhase('ready')
+    }
+    void signIn()
+  }, [phase, service])
 
   useEffect(() => {
     // The code can be exchanged once only: React strict mode runs effects twice
@@ -93,7 +129,9 @@ function IntentsLogin({
     void completeLogin()
   }, [callbackUrl, intentId, service])
 
-  if (phase === 'callback') return <FullPageLoader />
+  if (phase === 'callback' || phase === 'silent-login') {
+    return <FullPageLoader />
+  }
   if (phase === 'login-required') {
     return <IntentMessageScreen message="sessionExpired" />
   }

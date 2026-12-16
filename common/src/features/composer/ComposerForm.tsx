@@ -1361,15 +1361,35 @@ function LoadedComposerForm({
     moreButtonRef.current?.focus()
   }, [isPickerOpen])
 
-  /** The files of a template not already attached (by blob), attached */
-  const addTemplateFiles = (
+  /**
+   * The files of a template to attach: the ones not attached already (the
+   * same name, size and type: saving the draft gives the files new blobs),
+   * all of them when they replace the files there. Null, said in an alert,
+   * when they go over the size limits: then nothing of the template goes in
+   */
+  const templateFilesToAdd = (
     templateFiles: readonly AttachedFile[],
-    attachedFiles: readonly AttachedFile[] = files.attachments
-  ): void => {
-    const attached = new Set(attachedFiles.map(file => file.blobId))
-    for (const file of templateFiles) {
-      if (!attached.has(file.blobId)) files.addUploaded(file)
-    }
+    isReplacing: boolean
+  ): AttachedFile[] | null => {
+    const attached = files.currentAttachments()
+    const toAdd = isReplacing
+      ? [...templateFiles]
+      : templateFiles.filter(
+          file =>
+            !attached.some(
+              item =>
+                item.name === file.name &&
+                item.size === file.size &&
+                item.type === file.type
+            )
+        )
+    const replaced = isReplacing ? attached.map(item => item.id) : []
+    return files.fits(
+      toAdd.map(file => file.size),
+      replaced
+    )
+      ? toAdd
+      : null
   }
 
   /**
@@ -1391,7 +1411,10 @@ function LoadedComposerForm({
    * identity, subject (so the thread holds), signature, quote and options
    * (read receipt, important, restricted distribution) stay. The
    * files of the template are added to the ones already attached. One
-   * transaction: Ctrl/⌘+Z undoes the insertion.
+   * transaction: Ctrl/⌘+Z undoes the inserted text (the files stay).
+   *
+   * Files of the template over the size limits: the alert says so, and
+   * nothing of the template goes in.
    */
   const handleInsertTemplate = async (
     template: TemplateSummary
@@ -1409,6 +1432,8 @@ function LoadedComposerForm({
         { isTemplate: true }
       )
       if (content.answering !== null) {
+        const toAdd = templateFilesToAdd(loaded.attachments, false)
+        if (toAdd === null) return
         const { to } = editor.state.selection
         editor
           .chain()
@@ -1416,7 +1441,7 @@ function LoadedComposerForm({
           .setTextSelection(to)
           .insertContent(removeSignatures(loaded.html))
           .run()
-        addTemplateFiles(loaded.attachments)
+        for (const file of toAdd) files.addUploaded(file)
         if (loaded.hasBlockedImages) setHasBlockedImages(true)
         markChanged()
         notify({
@@ -1442,6 +1467,8 @@ function LoadedComposerForm({
         }
         mode = choice === 'confirm' ? 'insert' : 'replace'
       }
+      const toAdd = templateFilesToAdd(loaded.attachments, mode === 'replace')
+      if (toAdd === null) return
       const body = removeSignatures(loaded.html)
       const current = identities.find(candidate => candidate.id === identityId)
       if (mode === 'replace') {
@@ -1458,8 +1485,8 @@ function LoadedComposerForm({
           ...loaded.options,
           isAnonymous: current.isAnonymous
         }))
-        for (const file of files.attachments) files.remove(file.id)
-        addTemplateFiles(loaded.attachments, [])
+        for (const file of files.currentAttachments()) files.remove(file.id)
+        for (const file of toAdd) files.addUploaded(file)
       } else {
         if (subject.trim() === '') changeSubject(loaded.subject)
         editor.chain().focus().insertContent(body).run()
@@ -1478,7 +1505,7 @@ function LoadedComposerForm({
           isImportant: current.isImportant || loaded.options.isImportant,
           isRestricted: current.isRestricted || loaded.options.isRestricted
         }))
-        addTemplateFiles(loaded.attachments)
+        for (const file of toAdd) files.addUploaded(file)
       }
       if (loaded.hasBlockedImages) setHasBlockedImages(true)
       markChanged()

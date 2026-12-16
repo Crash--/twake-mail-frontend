@@ -2198,12 +2198,68 @@ describe('ComposerForm', () => {
 
         await userEvent.type(field, 'welc')
 
+        // The listed ones filter at once, a word begun too
+        expect(within(picker).getAllByRole('option')).toHaveLength(1)
+        // Counted once the server has searched the others
+        await waitFor(() => {
+          expect(
+            within(picker)
+              .getAllByRole('status')
+              .map(region => region.textContent)
+          ).toContain('1 template found')
+        })
+      })
+
+      it('lists the 16 newest templates and finds the others by a search on the server', async () => {
+        const jmapServer = makeFakeJmapServer({
+          mailboxes: [
+            ...makeDefaultMailboxes(),
+            makeMailbox({ id: 'mailbox-templates', name: 'Templates' })
+          ],
+          emails: Array.from({ length: 17 }, (_, index) =>
+            makeEmailWithBody(
+              {
+                id: `template-${index}`,
+                mailboxIds: { 'mailbox-templates': true },
+                keywords: { $seen: true },
+                subject: index === 0 ? 'Old budget' : `Template ${index}`,
+                preview: '',
+                receivedAt: new Date(Date.UTC(2026, 0, index + 1)).toISOString()
+              },
+              {
+                html:
+                  index === 0
+                    ? '<div>The quarterly figures</div>'
+                    : '<div>Some text</div>'
+              }
+            )
+          )
+        })
+        renderComposer(jmapServer)
+        const composer = await openComposer()
+        const picker = await openPicker(composer)
+        await waitFor(() => {
+          expect(within(picker).getAllByRole('option')).toHaveLength(16)
+        })
+        expect(
+          within(picker).queryByRole('option', { name: /Old budget/ })
+        ).toBe(null)
+
+        // A word of its body, not of the listed ones: found by the server
+        await userEvent.type(
+          within(picker).getByRole('combobox', { name: 'Search templates' }),
+          'quarterly'
+        )
+
+        expect(
+          await within(picker).findByRole('option', { name: /Old budget/ })
+        ).toBeInTheDocument()
         expect(within(picker).getAllByRole('option')).toHaveLength(1)
         expect(
-          within(picker)
-            .getAllByRole('status')
-            .map(region => region.textContent)
-        ).toContain('1 template found')
+          jmapServer
+            .callsOf('Email/query')
+            .map(args => (args.filter as { text?: string }).text)
+        ).toContain('quarterly')
       })
 
       it('inserts the subject and the body of the template, with the keyboard, into an empty message', async () => {
@@ -2369,8 +2425,27 @@ describe('ComposerForm', () => {
         })
       })
 
-      function serverWithSourceAndTemplate(): FakeJmapServer {
+      /** The file chips of the composer, once there are `count` */
+      async function expectAttachedFiles(
+        composer: HTMLElement,
+        count: number
+      ): Promise<void> {
+        await waitFor(() => {
+          expect(
+            within(composer).queryAllByTestId('composer-attachment-item')
+          ).toHaveLength(count)
+        })
+      }
+
+      function serverWithSourceAndTemplate({
+        maxSizeAttachmentsPerEmail,
+        templateFileSizes = [1024]
+      }: {
+        maxSizeAttachmentsPerEmail?: number
+        templateFileSizes?: number[]
+      } = {}): FakeJmapServer {
         return makeFakeJmapServer({
+          maxSizeAttachmentsPerEmail,
           mailboxes: [
             ...makeDefaultMailboxes(),
             makeMailbox({ id: 'mailbox-templates', name: 'Templates' })
@@ -2395,16 +2470,17 @@ describe('ComposerForm', () => {
                 preview: 'Done this week',
                 to: [{ name: null, email: 'boss@example.com' }],
                 headers: { Importance: 'high' },
-                attachments: [
+                attachments: templateFileSizes.map((size, index) =>
                   makeBodyPart({
-                    partId: '2',
-                    blobId: 'blob-checklist',
+                    partId: `${index + 2}`,
+                    blobId: `blob-checklist-${index}`,
                     type: 'application/pdf',
-                    name: 'checklist.pdf',
-                    size: 1024,
+                    name:
+                      index === 0 ? 'checklist.pdf' : `checklist-${index}.pdf`,
+                    size,
                     disposition: 'attachment'
                   })
-                ]
+                )
               },
               { html: '<div>Done this week:</div>' }
             )
@@ -2431,9 +2507,7 @@ describe('ComposerForm', () => {
         expect(
           await within(composer).findAllByText(/boss@example\.com/)
         ).not.toHaveLength(0)
-        expect(
-          await within(composer).findByText(/checklist/)
-        ).toBeInTheDocument()
+        await expectAttachedFiles(composer, 1)
         // Its options too
         await userEvent.click(control(composer, 'button', 'More'))
         expect(
@@ -2466,9 +2540,33 @@ describe('ComposerForm', () => {
           await within(composer).findAllByText(/boss@example\.com/)
         ).not.toHaveLength(0)
         expect(within(composer).queryByText(/carol@example\.com/)).toBe(null)
+        await expectAttachedFiles(composer, 1)
+      })
+
+      it('inserts nothing of a template whose files go over the size limit, and says so', async () => {
+        renderComposer(
+          serverWithSourceAndTemplate({
+            maxSizeAttachmentsPerEmail: 1000,
+            templateFileSizes: [600, 600]
+          })
+        )
+        const composer = await openComposer()
+        const picker = await openPicker(composer)
+        await userEvent.click(
+          await within(picker).findByRole('option', { name: /Weekly report/ })
+        )
+
         expect(
-          await within(composer).findByText(/checklist/)
+          await screen.findByText('Maximum files size')
         ).toBeInTheDocument()
+        expect(
+          within(composer).queryAllByTestId('composer-attachment-item')
+        ).toHaveLength(0)
+        expect(control(composer, 'textbox', 'Subject')).toHaveValue('')
+        expect(
+          control(composer, 'textbox', 'Message body')
+        ).not.toHaveTextContent('Done this week:')
+        expect(screen.queryByText('Template inserted')).toBe(null)
       })
 
       describe('into an answer', () => {
@@ -2501,9 +2599,15 @@ describe('ComposerForm', () => {
           expect(body.textContent.indexOf('Done this week:')).toBeLessThan(
             body.textContent.indexOf('The original plans')
           )
-          expect(
-            await within(composer).findByText(/checklist/)
-          ).toBeInTheDocument()
+          await expectAttachedFiles(composer, 1)
+
+          // Saving the draft gives the file a new blob: still the same file
+          await userEvent.click(control(composer, 'button', 'Save as draft'))
+          await waitFor(() => {
+            expect(
+              within(composer).getByTestId('composer-save-status')
+            ).toHaveTextContent('Draft saved')
+          })
 
           // A second one adds its text again, not its file
           await userEvent.click(
@@ -2514,7 +2618,7 @@ describe('ComposerForm', () => {
           await waitFor(() => {
             expect(body.textContent.split('Done this week:')).toHaveLength(3)
           })
-          expect(within(composer).getAllByText(/checklist/)).toHaveLength(1)
+          await expectAttachedFiles(composer, 1)
           // The options of the answer stay as they are
           await userEvent.click(control(composer, 'button', 'More'))
           expect(

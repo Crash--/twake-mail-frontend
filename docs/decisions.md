@@ -598,3 +598,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent
 - Why: the page chained the JMAP session, the token exchange, the intent, the composer's JMAP queries and a second token exchange for Drive: seven hops before the composer, about 2 s of requests on slow 4G.
 - Scope: `common/src/features/intents/` (`useIntentService`, `IntentPage`, `ComposeIntentPage`, `intentsFetch`), `PlatformProvider`, `apps/private/src/IntentsApp.tsx`. The stack must answer the exchange with its OAuth client (`refresh_token`, `client_id`, `client_secret`), as the Drive picker already needed.
+
+## 2026-12-16, [Tech] Inter ships as WOFF2
+
+- Decision: the UI font is `public/fonts/InterVariable.woff2`, the same variable font as the former `InterVariable.ttf`, converted to WOFF2 (Brotli). `fonts.css` and the email bodies (`emailBody.ts`, and the `font-src` of their policy) use it. The image does not gzip `.woff2` files, compressed already. No split by `unicode-range` for now.
+- Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent
+- Why: the TrueType file was the largest download of a cold opening (462 kB with gzip, more than the entry script). The WOFF2 file is 351 kB, with the same glyphs.
+- Scope: `public/fonts/`, `common/src/features/email/emailBody.ts`, `apps/private/Dockerfile`.

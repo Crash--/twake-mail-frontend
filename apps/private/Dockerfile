@@ -41,7 +41,8 @@ WORKDIR /src/apps/private/dist
 # copies from public/.
 # Hashes of the inline scripts of index.html, allowed by the CSP.
 # Assets pre-compressed for gzip_static, but the runtime files and the
-# logotypes, which a deployment replaces by a mount (nginx.conf).
+# logotypes, which a deployment replaces by a mount (nginx.conf), and the
+# WOFF2 fonts, compressed already.
 # Source maps are never shipped: those of a build that uploads them to Sentry
 # are deleted by the plugin already, this removes any other.
 # version.json names the build served, with the notes of release-notes/: a tab
@@ -56,7 +57,7 @@ RUN rm -f .env.js i18n-overrides.js \
  && find . -type f ! -name '.env.js' ! -name 'version.js' ! -name 'version.json' \
       ! -name '.env.example.js' ! -name 'i18n-overrides.js' \
       ! -name 'i18n-overrides.example.js' ! -name 'ic_logo_with_text*.svg' \
-      -exec gzip -k -9 {} +
+      ! -name '*.woff2' -exec gzip -k -9 {} +
 
 # ---------------------------------------------------------------- runtime
 FROM nginxinc/nginx-unprivileged:1.31-alpine

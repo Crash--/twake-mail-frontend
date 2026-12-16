@@ -7,30 +7,31 @@ import {
 } from '@common/config/completeConfig'
 import { resolveConfig, type AppConfig } from '@common/config/config'
 
-import type { LoadedIntentsPage } from './App'
+import type { PageScreen } from './App'
 import { AppBootstrap } from './AppBootstrap'
-import type { TeamMailboxEmbed } from './TeamMailboxEmbedApp'
+
+function mockDescribeScreen(screen: PageScreen): string {
+  const chunk = screen.app.ok ? '' : ', chunk failed'
+  switch (screen.kind) {
+    case 'webmail':
+      return `, webmail${chunk}`
+    case 'embed':
+      return `, team mailbox ${screen.embed.target.rootId}${chunk}`
+    case 'intents':
+      return `, intent ${screen.page.intentId ?? 'none'}${screen.page.callbackUrl === null ? '' : ' after the SSO'}${chunk}`
+  }
+}
 
 jest.mock('./App', () => ({
-  App: ({
-    config,
-    embed,
-    intents
-  }: {
-    config: AppConfig
-    embed: TeamMailboxEmbed | null
-    intents: LoadedIntentsPage | null
-  }) => (
+  App: ({ config, screen }: { config: AppConfig; screen: PageScreen }) => (
     <div data-testid="app">
-      {config.authMode} mode
-      {embed === null ? '' : `, team mailbox ${embed.target.rootId}`}
-      {intents === null
-        ? ''
-        : `, intent ${intents.page.intentId ?? 'none'}${intents.page.callbackUrl === null ? '' : ' after the SSO'}${intents.app.ok ? '' : ', chunk failed'}`}
+      {config.authMode} mode{mockDescribeScreen(screen)}
     </div>
   )
 }))
 jest.mock('./IntentsApp', () => ({ IntentsApp: () => null }))
+jest.mock('./TeamMailboxEmbedApp', () => ({ TeamMailboxEmbedApp: () => null }))
+jest.mock('./WebmailRouter', () => ({ WebmailRouter: () => null }))
 jest.mock('@common/config/completeConfig')
 
 const completeConfigMock = jest.mocked(completeConfig)
@@ -75,7 +76,9 @@ describe('AppBootstrap', () => {
     render(<AppBootstrap config={config} />)
 
     expect(screen.getByTestId('full-page-loader')).toBeInTheDocument()
-    expect(await screen.findByTestId('app')).toHaveTextContent('oidc mode')
+    expect(await screen.findByTestId('app')).toHaveTextContent(
+      'oidc mode, webmail'
+    )
     expect(screen.queryByTestId('full-page-loader')).toBe(null)
   })
 

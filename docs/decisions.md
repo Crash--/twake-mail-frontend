@@ -577,3 +577,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent
 - Why: React holds the content of a boundary that showed its fallback for up to 300 ms (its reveal throttle), even for a chunk already in the cache. The intents page waited that long in each of its two documents before starting its login.
 - Scope: `apps/private/src/AppBootstrap.tsx`, `App.tsx`, `loadScreen.ts`. The lazy screens inside the webmail keep their Suspense boundaries.
+
+## 2026-12-16, [Tech] Each page loads only its own screen, and the Sentry SDK only where the reporting can start
+
+- Decision: the webmail (`WebmailRouter`, every route of `AppRoutes`), the facade of a team mailbox and the intents page are three chunks; `AppBootstrap` loads the one the page serves, with the configuration (see the entry above). The Sentry SDK (`sentry.ts`) is loaded by the layouts that start the reporting (`SentryReportingSync`) only; the rest of the app reports render errors and stops the reporting through `sentryReporting.ts`, a no-op until the SDK registers itself.
+- Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent
+- Why: the composer another app frames downloaded and ran the whole webmail (3.4 MB of JS decoded); on a slow device its blocking time was 4.5 s. The initial chunks drop from 3352 kB to 1766 kB decoded, the intents page from about 3466 kB to 2894 kB in all.
+- Scope: `apps/private/src/App.tsx`, `AppBootstrap.tsx`, `WebmailRouter.tsx`, `common/src/app/sentry.ts`, `sentryReporting.ts`. The webmail loads one more chunk at start-up, while the configuration completes.

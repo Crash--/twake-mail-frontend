@@ -4,7 +4,8 @@ import { cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 
-import { sentryLifecycle, stopSentryReporting } from '@common/app/sentry'
+import { sentryLifecycle } from '@common/app/sentry'
+import { stopSentryReporting } from '@common/app/sentryReporting'
 import { resolveConfig, type AppConfig } from '@common/config/config'
 import { PreferencesSettings } from '@common/features/settings/PreferencesSettings'
 import {
@@ -25,7 +26,9 @@ import { renderWithProviders } from '@common/testing/renderWithProviders'
 import { SentryReportingSync } from './SentryReportingSync'
 
 jest.mock('@common/app/sentry', () => ({
-  sentryLifecycle: { apply: jest.fn() },
+  sentryLifecycle: { apply: jest.fn() }
+}))
+jest.mock('@common/app/sentryReporting', () => ({
   stopSentryReporting: jest.fn()
 }))
 

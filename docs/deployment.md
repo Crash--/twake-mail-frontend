@@ -49,12 +49,17 @@ scripts of `/docker-entrypoint.d/`. `40-twake-mail-runtime.sh`
 ([source](../deploy/docker/40-twake-mail-runtime.sh)) writes the runtime
 nginx configuration into `/tmp/nginx/conf.d/`:
 
-- browser caching: hashed assets cached for a year, `index.html` never;
-  everything `no-cache` when `.env.js` sets `DEBUG = true`;
+- browser caching: hashed assets cached for a year, `index.html` never,
+  `.env.js` and `i18n-overrides.js` served from the browser's copy and
+  revalidated in the background; everything `no-cache` when `.env.js` sets
+  `DEBUG = true`;
 - the [security headers](#security-headers), from the environment.
 
-`.env.js` and `i18n-overrides.js` are never cached, so a configuration
-change is picked up on the next page load (no restart needed, except for the
+`.env.js` and `i18n-overrides.js` block the page: they are served with
+`max-age=0, stale-while-revalidate=86400`, so a page load uses the copy of the
+browser at once and fetches the new one in the background. A configuration
+change shows on the page load after the next one (a browser that has not
+loaded the app for a day gets it at once), with no restart (except for the
 `DEBUG` cache switch and the security headers, read at startup).
 
 Build arguments:

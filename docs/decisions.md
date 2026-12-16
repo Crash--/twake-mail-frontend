@@ -612,3 +612,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent (three parser-blocking config scripts never cached)
 - Why: one of the three scripts that block every HTML document for a round trip; the bundle already knew the same value.
 - Scope: `public/index.html`, `config.ts`, the Dockerfile, nginx. `/version.js` is now a 404.
+
+## 2026-12-16, [Infra] .env.js and i18n-overrides.js are revalidated in the background
+
+- Decision: the image serves `.env.js` and `i18n-overrides.js` with `Cache-Control: max-age=0, stale-while-revalidate=86400`, in place of `no-store`. A page load runs the browser's copy at once and fetches the new one in the background. `version.json` stays `no-store`; `DEBUG = true` still turns every cache to `no-cache`.
+- Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent (three parser-blocking config scripts never cached)
+- Why: both scripts block every HTML document for a network round trip, about 178 ms per document on slow 4G, while every hashed chunk comes from the cache. A revalidation by ETag would keep that round trip.
+- Scope: the nginx configuration of the image. A configuration change reaches a browser one page load later, or at once after a day without loading the app.

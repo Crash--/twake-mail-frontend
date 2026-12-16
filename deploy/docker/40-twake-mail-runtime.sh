@@ -176,7 +176,7 @@ location = /.env.js {
   alias $GENERATED_ENV_JS;
   default_type application/javascript;
   expires off;
-  add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate" always;
+  add_header Cache-Control \$config_cache_control always;
   include /etc/nginx/twake-mail/security-headers.conf;
 }
 EOF
@@ -189,15 +189,20 @@ if [ -f "$env_js" ] &&
   grep -qE 'DEBUG[[:space:]]*=[[:space:]]*.?true' "$env_js"; then
   static_cache='no-cache'
   html_cache='no-cache'
+  config_cache='no-cache'
   log "DEBUG = true in .env.js: browser caching disabled"
 else
   static_cache='public, max-age=31536000, immutable'
   html_cache='no-store, no-cache, must-revalidate, proxy-revalidate'
+  # .env.js and i18n-overrides.js block every document: the copy of the
+  # browser serves at once, revalidated in the background (a day at most)
+  config_cache='max-age=0, stale-while-revalidate=86400'
   log "browser caching of the hashed assets enabled"
 fi
 cat >"$CONF_DIR/cache_env.conf" <<EOF
 map \$uri \$static_cache_control { default "$static_cache"; }
 map \$uri \$html_cache_control { default "$html_cache"; }
+map \$uri \$config_cache_control { default "$config_cache"; }
 EOF
 
 # --- Security headers ------------------------------------------------------

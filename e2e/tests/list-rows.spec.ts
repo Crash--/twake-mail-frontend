@@ -541,7 +541,10 @@ test.describe('LST compact rows', () => {
       .boundingBox()
     expect([target?.width, target?.height]).toEqual([48, 48])
   })
+})
 
+// On a desktop: compact rows have no hover actions
+test.describe('LST quick actions', () => {
   test('LST-14 the quick actions of a row are the ones picked in Settings > Preferences', async ({
     page,
     user,

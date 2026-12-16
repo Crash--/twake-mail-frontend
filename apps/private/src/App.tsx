@@ -18,6 +18,7 @@ import { JmapClientProvider } from '@common/jmap/JmapClientProvider'
 import { CrashScreen } from './CrashScreen'
 import type { IntentsAppProps, IntentsPage } from './IntentsApp'
 import type { LoadedScreen } from './loadScreen'
+import { ScreenLoadFailed } from './ScreenLoadFailed'
 import type {
   TeamMailboxEmbed,
   TeamMailboxEmbedAppProps
@@ -98,9 +99,9 @@ interface ScreenProps {
   spaceBridge: SpaceBridge | null
 }
 
-/** A chunk that did not load is a render error: the crash screen shows */
+/** A chunk that did not load shows the crash screen, whose Retry reloads */
 function Screen({ screen, spaceBridge }: ScreenProps): ReactElement {
-  if (!screen.app.ok) throw screen.app.error
+  if (!screen.app.ok) return <ScreenLoadFailed error={screen.app.error} />
   switch (screen.kind) {
     case 'webmail': {
       const { value: WebmailRouter } = screen.app

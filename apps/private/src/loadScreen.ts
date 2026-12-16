@@ -10,7 +10,7 @@ export type LoadedScreen<T> =
  * boundary that showed its fallback for up to 300 ms (its reveal throttle),
  * even when the chunk was in the cache, and a login waits for that commit.
  * A chunk that does not load is told (`failedChunk`), then rendered as the
- * crash screen of the app.
+ * crash screen of the app, whose Retry reloads the page (`ScreenLoadFailed`).
  */
 export async function loadScreen<T>(
   load: () => Promise<T>

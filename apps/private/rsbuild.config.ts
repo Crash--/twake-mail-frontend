@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
@@ -14,13 +16,21 @@ const require = createRequire(import.meta.url)
 const pdfjsVersion = (require('pdfjs-dist/package.json') as { version: string })
   .version
 const assetsDir = 'static/assets'
+// fonts.css keeps its name, and nginx caches it as immutable with the other
+// assets: index.html links it with the hash of its content, so a browser
+// fetches it again when it changes (from a TrueType font to WOFF2, say)
+const fontsCssHash = createHash('sha256')
+  .update(readFileSync(path.join(appDir, '../../public/fonts/fonts.css')))
+  .digest('hex')
+  .slice(0, 10)
 // Also the Sentry release, and the version the app shows
 const buildVersion = process.env.BUILD_VERSION ?? 'dev'
 
 export default defineConfig({
   plugins: [pluginReact(), pluginSentrySourceMaps({ release: buildVersion })],
   html: {
-    template: '../../public/index.html'
+    template: '../../public/index.html',
+    templateParameters: { fontsCssHash }
   },
   server: {
     host: process.env.HOST ?? 'localhost',

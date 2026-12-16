@@ -56,6 +56,19 @@ export interface FilterableListboxProps {
    * its placeholder and accessible name)
    */
   fieldVariant?: 'outlined' | 'search'
+  /**
+   * Who filters: the list itself (default), or its parent (`remote`), which
+   * gets the text from `onFilterChange` and gives the matching options (a
+   * search on a server)
+   */
+  filtering?: 'local' | 'remote'
+  /** The text of the filter field, each time it changes */
+  onFilterChange?: (filter: string) => void
+  /**
+   * The options do not match the filter yet (a remote search running): the
+   * list says it is busy and the number of results waits
+   */
+  isBusy?: boolean
   testIds?: {
     input?: string
     listbox?: string
@@ -72,6 +85,19 @@ function normalize(text: string): string {
 }
 
 /**
+ * Whether an option matches a filter as the list filters it: every word of
+ * the filter in its label or secondary text, accents and case aside
+ */
+export function matchesFilter(
+  option: FilterableListboxOption,
+  filter: string
+): boolean {
+  const words = normalize(filter).split(/\s+/).filter(Boolean)
+  const text = normalize(`${option.label} ${option.secondary ?? ''}`)
+  return words.every(word => text.includes(word))
+}
+
+/**
  * A filter field and the list of options it filters, always shown: the
  * focus stays in the field (`role="combobox"`), ArrowDown / ArrowUp move
  * the active option (`aria-activedescendant`), Enter or a click selects it.
@@ -85,6 +111,9 @@ export function FilterableListbox({
   emptyLabel,
   resultsLabel,
   fieldVariant = 'outlined',
+  filtering = 'local',
+  onFilterChange,
+  isBusy = false,
   testIds = {}
 }: FilterableListboxProps): ReactElement {
   const id = useId()
@@ -92,15 +121,13 @@ export function FilterableListbox({
   const [filter, setFilter] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
   const isFiltering = filter.trim() !== ''
-  const shown = useMemo(() => {
-    const words = normalize(filter).split(/\s+/).filter(Boolean)
-    return words.length === 0
-      ? options
-      : options.filter(option => {
-          const text = normalize(`${option.label} ${option.secondary ?? ''}`)
-          return words.every(word => text.includes(word))
-        })
-  }, [options, filter])
+  const shown = useMemo(
+    () =>
+      !isFiltering || filtering === 'remote'
+        ? options
+        : options.filter(option => matchesFilter(option, filter)),
+    [options, filter, filtering, isFiltering]
+  )
   const enabled = shown.filter(option => option.disabled !== true)
   const active =
     enabled.find(option => option.id === activeId) ?? enabled[0] ?? null
@@ -138,6 +165,7 @@ export function FilterableListbox({
   const handleFilterChange = (event: ChangeEvent<HTMLInputElement>): void => {
     setFilter(event.target.value)
     setActiveId(null)
+    onFilterChange?.(event.target.value)
   }
   const comboboxProps = {
     role: 'combobox',
@@ -182,6 +210,7 @@ export function FilterableListbox({
         id={listboxId}
         role="listbox"
         aria-label={listLabel}
+        aria-busy={isBusy || undefined}
         dense
         sx={LIST_SX}
         data-testid={testIds.listbox}
@@ -225,7 +254,7 @@ export function FilterableListbox({
           )
         })}
       </List>
-      {shown.length === 0 ? (
+      {shown.length === 0 && !isBusy ? (
         // With a results label, the live region below says it already
         <Typography
           role={resultsLabel === undefined ? 'status' : undefined}
@@ -242,7 +271,7 @@ export function FilterableListbox({
           className="u-visuallyhidden"
           data-testid={testIds.results}
         >
-          {isFiltering ? resultsLabel(shown.length) : ''}
+          {isFiltering && !isBusy ? resultsLabel(shown.length) : ''}
         </span>
       )}
     </Box>

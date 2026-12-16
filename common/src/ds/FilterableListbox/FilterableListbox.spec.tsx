@@ -1,5 +1,6 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState, type ReactElement } from 'react'
 
 import { renderDs } from '@/ds/testing/renderDs'
 
@@ -132,5 +133,49 @@ describe('FilterableListbox', () => {
     expect(onSelect).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'archive' })
     )
+  })
+
+  it('leaves the filtering to its parent when it is remote, and waits while busy', async () => {
+    const onFilterChange = jest.fn()
+    function Remote(): ReactElement {
+      const [isBusy, setIsBusy] = useState(true)
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setIsBusy(false)
+            }}
+          >
+            Searched
+          </button>
+          <FilterableListbox
+            options={isBusy ? OPTIONS : []}
+            onSelect={jest.fn()}
+            filterLabel="Search folders"
+            listLabel="Folders"
+            emptyLabel="No folder"
+            resultsLabel={count => `${count} found`}
+            filtering="remote"
+            onFilterChange={onFilterChange}
+            isBusy={isBusy}
+          />
+        </>
+      )
+    }
+    renderDs(<Remote />)
+
+    await userEvent.type(screen.getByRole('combobox'), 'zz')
+
+    expect(onFilterChange).toHaveBeenLastCalledWith('zz')
+    // Not filtered here, and nothing said while the parent searches
+    expect(screen.getAllByRole('option')).toHaveLength(OPTIONS.length)
+    expect(screen.getByRole('listbox')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent('')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Searched' }))
+
+    expect(screen.getByText('No folder')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('0 found')
   })
 })

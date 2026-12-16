@@ -909,11 +909,10 @@
         "smartFeatures": "Smart features",
         "writing": "Writing",
         "teamMailboxes": "Team mailboxes",
-        "quickActions": "Quick actions"
+        "quickActions": "Quick actions on hover"
       },
       "anonymousTeamToggle": "Always send anonymously as a team mailbox",
       "anonymousTeamDescription": "Messages sent from a team mailbox do not include the Sender header: recipients see the address of the team, not yours. You can still change this for each message in the composer.",
-      "quickActionsDescription": "Up to %{count} buttons shown when the pointer is over an email of the list, before the \"%{more}\" button.",
       "quickActionSlot": "Button %{number}",
       "quickActionNone": "None",
       "quickActions": {

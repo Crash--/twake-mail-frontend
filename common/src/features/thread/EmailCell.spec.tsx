@@ -188,6 +188,23 @@ describe('EmailCell quick actions', () => {
     ).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('names and draws a button as its choice in Settings > Preferences', async () => {
+    renderActions({
+      quickActions: ['open-in-new-tab', 'archive', 'move', 'label-as'],
+      offered: ['archive', 'move', 'label-as']
+    })
+
+    const cell = await screen.findByTestId('cell-trailing')
+    // The names of the options of the settings (PreferencesSettings.spec)
+    expect(buttonNames(cell)).toEqual([
+      'Open in new tab',
+      'Archive message',
+      'Move message',
+      'Label as',
+      'Message actions'
+    ])
+  })
+
   it('leaves out what the rights of the folder forbid, as the menu', async () => {
     renderActions({
       quickActions: ['toggle-seen', 'toggle-star', 'move', 'remove'],

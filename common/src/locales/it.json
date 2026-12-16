@@ -909,11 +909,10 @@
         "smartFeatures": "Funzioni intelligenti",
         "writing": "Scrittura",
         "teamMailboxes": "Caselle del team",
-        "quickActions": "Azioni rapide"
+        "quickActions": "Azioni rapide al passaggio del mouse"
       },
       "anonymousTeamToggle": "Invia sempre in modo anonimo come casella del team",
       "anonymousTeamDescription": "I messaggi inviati da una casella del team non includono l'intestazione Sender: i destinatari vedono l'indirizzo del team, non il tuo. Puoi comunque cambiarlo per ogni messaggio nell'editor.",
-      "quickActionsDescription": "Fino a %{count} pulsanti che compaiono al passaggio del puntatore su un'email dell'elenco, prima del pulsante «%{more}».",
       "quickActionSlot": "Pulsante %{number}",
       "quickActionNone": "Nessuno",
       "quickActions": {

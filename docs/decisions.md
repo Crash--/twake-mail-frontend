@@ -570,3 +570,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), [#1355](https://github.com/Crash--/twake-mail-frontend/issues/1355)
 - Why: a single checked avatar did not tell that the other rows can be selected too, nor that Shift+click selects a range.
 - Scope: mobile, tablet and the desktop split view, the email lists.
+
+## 2026-12-16, [Tech] The chunk of a page screen loads with the configuration, not behind Suspense
+
+- Decision: `AppBootstrap` loads the chunk of the screen a page serves (`loadScreen`) while `completeConfig` runs, and `App` renders it as a plain component. No `lazy` and no `<Suspense>` on the path of a login. A chunk that does not load asks for a version check (`failedChunk`) and shows the crash screen of the app.
+- Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent
+- Why: React holds the content of a boundary that showed its fallback for up to 300 ms (its reveal throttle), even for a chunk already in the cache. The intents page waited that long in each of its two documents before starting its login.
+- Scope: `apps/private/src/AppBootstrap.tsx`, `App.tsx`, `loadScreen.ts`. The lazy screens inside the webmail keep their Suspense boundaries.

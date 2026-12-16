@@ -1,10 +1,9 @@
 import { createClient } from '@linagora/jmap-client-ts'
-import { lazy, Suspense, useState, type ReactElement } from 'react'
+import { useState, type ComponentType, type ReactElement } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
 import { createBrowserRouter, createRoutesFromElements } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 
-import { failedChunk } from '@common/app/failedChunk'
 import { NewVersionCheck } from '@common/app/NewVersionCheck'
 import { reportRenderError } from '@common/app/sentry'
 import { AppConfigProvider } from '@common/config/AppConfigProvider'
@@ -14,21 +13,23 @@ import { createAuthService } from '@common/features/auth/createAuthService'
 import { intentsRedirectUri } from '@common/features/intents/intentPath'
 import { connectToSpace } from '@common/features/teamMailboxEmbed/spaceBridge'
 import { JmapClientProvider } from '@common/jmap/JmapClientProvider'
-import { FullPageLoader } from '@common/components/FullPageLoader'
 
 import { appRouteElements } from './AppRoutes'
 import { CrashScreen } from './CrashScreen'
-import type { IntentsPage } from './IntentsApp'
+import type { IntentsAppProps, IntentsPage } from './IntentsApp'
+import type { LoadedScreen } from './loadScreen'
 import {
   TeamMailboxEmbedApp,
   type TeamMailboxEmbed
 } from './TeamMailboxEmbedApp'
 
-// Its own chunk: the webmail does not load the intents page
-const IntentsApp = lazy(async () => {
-  const module = await import('./IntentsApp').catch(failedChunk)
-  return { default: module.IntentsApp }
-})
+export type IntentsAppComponent = ComponentType<IntentsAppProps>
+
+/** The intents page, with its chunk `AppBootstrap` loaded */
+export interface LoadedIntentsPage {
+  page: IntentsPage
+  app: LoadedScreen<IntentsAppComponent>
+}
 
 function handleRenderError(
   error: unknown,
@@ -41,8 +42,8 @@ export interface AppProps {
   config: AppConfig
   /** Decided by `AppBootstrap` before the configuration was complete */
   embed: TeamMailboxEmbed | null
-  /** The `/intents` page, decided by `AppBootstrap` as well */
-  intents?: IntentsPage | null
+  /** The `/intents` page, decided and loaded by `AppBootstrap` as well */
+  intents?: LoadedIntentsPage | null
 }
 
 /** The app, under the providers `AppBootstrap` mounts for the whole page */
@@ -74,9 +75,7 @@ export function App({ config, embed, intents = null }: AppProps): ReactElement {
             {/* Not over the composer another app opens, nor in Twake Space */}
             <NewVersionCheck notesAtLoad={intents === null && embed === null} />
             {intents !== null ? (
-              <Suspense fallback={<FullPageLoader />}>
-                <IntentsApp page={intents} />
-              </Suspense>
+              <IntentsScreen intents={intents} />
             ) : embed === null ? (
               <WebmailRouter />
             ) : (
@@ -87,6 +86,17 @@ export function App({ config, embed, intents = null }: AppProps): ReactElement {
       </ErrorBoundary>
     </AppConfigProvider>
   )
+}
+
+/** Its chunk that did not load is a render error: the crash screen shows */
+function IntentsScreen({
+  intents
+}: {
+  intents: LoadedIntentsPage
+}): ReactElement {
+  if (!intents.app.ok) throw intents.app.error
+  const { value: IntentsApp } = intents.app
+  return <IntentsApp page={intents.page} />
 }
 
 function WebmailRouter(): ReactElement {

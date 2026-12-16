@@ -19,8 +19,9 @@ import { parseTeamMailboxEmbedPath } from '@common/features/teamMailboxEmbed/tea
 import { findPreferredLanguage } from '@common/i18n/languages'
 import { TeamMailboxLoadingScreen } from '@common/layout/TeamMailboxLoadingScreen'
 
-import { App } from './App'
+import { App, type IntentsAppComponent, type LoadedIntentsPage } from './App'
 import type { IntentsPage } from './IntentsApp'
+import { loadScreen } from './loadScreen'
 import { SsoUnreachableScreen } from './SsoUnreachableScreen'
 import type { TeamMailboxEmbed } from './TeamMailboxEmbedApp'
 
@@ -62,6 +63,22 @@ function findIntentsPage(): IntentsPage | null {
   }
 }
 
+async function loadIntentsApp(): Promise<IntentsAppComponent> {
+  // Its own chunk: the webmail does not load the intents page
+  const module = await import('./IntentsApp')
+  return module.IntentsApp
+}
+
+async function loadIntentsPage(page: IntentsPage): Promise<LoadedIntentsPage> {
+  return { page, app: await loadScreen(loadIntentsApp) }
+}
+
+interface Completed {
+  config: AppConfig
+  /** The intents page, loaded with the configuration; null elsewhere */
+  intents: LoadedIntentsPage | null
+}
+
 export interface AppBootstrapProps {
   config: AppConfig
 }
@@ -84,7 +101,7 @@ export function AppBootstrap({ config }: AppBootstrapProps): ReactElement {
   const [overlay] = useState(() =>
     embed === null ? null : connectSpaceOverlay(reportOverlayRegion)
   )
-  const [completed, setCompleted] = useState<AppConfig | null>(null)
+  const [completed, setCompleted] = useState<Completed | null>(null)
   const [failure, setFailure] = useState<
     'sso-unreachable' | 'unexpected' | null
   >(null)
@@ -93,11 +110,17 @@ export function AppBootstrap({ config }: AppBootstrapProps): ReactElement {
 
   useEffect(() => {
     let isCurrent = true
-    completeConfig(config)
-      .then(result => {
+    // The chunk of the intents page downloads while the configuration
+    // completes, and nothing suspends once the app renders
+    Promise.all([
+      completeConfig(config),
+      intents === null ? null : loadIntentsPage(intents)
+    ])
+      .then(([result, loadedIntents]) => {
         if (!isCurrent) return
-        if (result.ok) setCompleted(result.value)
-        else setFailure(result.error)
+        if (result.ok) {
+          setCompleted({ config: result.value, intents: loadedIntents })
+        } else setFailure(result.error)
       })
       .catch(() => {
         // The issuer is still a guess: no sign-in can start from it
@@ -109,7 +132,7 @@ export function AppBootstrap({ config }: AppBootstrapProps): ReactElement {
     return () => {
       isCurrent = false
     }
-  }, [config, attempt])
+  }, [config, intents, attempt])
 
   // The error screen stays while the next attempt runs: Retry keeps the focus
   function handleRetry(): void {
@@ -120,7 +143,11 @@ export function AppBootstrap({ config }: AppBootstrapProps): ReactElement {
 
   const app =
     completed === null ? null : (
-      <App config={completed} embed={embed} intents={intents} />
+      <App
+        config={completed.config}
+        embed={embed}
+        intents={completed.intents}
+      />
     )
   const loading = failure ? (
     <SsoUnreachableScreen reason={failure} onRetry={handleRetry} />

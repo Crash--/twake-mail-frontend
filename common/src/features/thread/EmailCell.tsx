@@ -83,7 +83,8 @@ import type { ConversationOpenState } from './conversationTarget'
 import {
   ACTION_SIZE,
   getHoverActionsRoom,
-  HOVER_DATE_GAP
+  HOVER_DATE_GAP,
+  TEMPLATE_MARK_SIZE
 } from './emailListGeometry'
 import { formatFullDate, formatListDate } from './formatListDate'
 import type { EmailListItemData, EmailSnippet } from './queries'
@@ -256,8 +257,10 @@ export function EmailCell({
   if (!isEmailRow(row) || !column) return null
   const email = row
   const { thread } = email
-  // A conversation takes the state of all its emails
-  const isUnread = thread?.isUnread ?? !hasKeyword(email, SEEN)
+  // A conversation takes the state of all its emails. A template is never
+  // unread, even one put in Templates without `$seen` (an admin task)
+  const isUnread =
+    templateActions === null && (thread?.isUnread ?? !hasKeyword(email, SEEN))
   const isStarred = thread?.isStarred ?? hasKeyword(email, FLAGGED)
   const hasAttachment = thread?.hasAttachment ?? email.hasAttachment
   const isImportant = showImportant && isMarkedImportant(email)
@@ -307,7 +310,7 @@ export function EmailCell({
   const avatarOf = (): ReactElement =>
     templateActions !== null ? (
       <TemplateAvatar
-        size={column.id === 'select' ? COMPACT_AVATAR_SIZE : 24}
+        size={column.id === 'select' ? COMPACT_AVATAR_SIZE : TEMPLATE_MARK_SIZE}
         data-testid="email-list-item-avatar"
       />
     ) : (

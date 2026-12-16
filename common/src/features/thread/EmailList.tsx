@@ -606,47 +606,54 @@ export function EmailList(props: EmailListProps): ReactElement {
   // only render again when their email changes
   const { canHover, isTouch } = useRowPointer()
   const isSearch = search !== null
-  const columns = useMemo<(VirtualizedTableColumn & { id: EmailColumnId })[]>(
+  const emailColumns = useMemo<
+    (VirtualizedTableColumn & { id: EmailColumnId })[]
+  >(
+    () => [
+      {
+        id: 'lead',
+        label: `${t('thread.columns.select')}, ${t('thread.columns.status')}`,
+        width: getLeadWidth(isTouch),
+        sortable: false,
+        disablePadding: true
+      },
+      {
+        id: 'sender',
+        label: t(showRecipients ? 'email.to' : 'thread.columns.sender'),
+        width: SENDER_WIDTH,
+        sortable: false,
+        disablePadding: true
+      },
+      {
+        id: 'subject',
+        label: t('thread.columns.subject'),
+        sortable: false,
+        disablePadding: true
+      },
+      {
+        // The attachment and the date, which the actions replace on hover;
+        // beside them without hover
+        id: 'trailing',
+        label: `${t('email.attachment')}, ${t('thread.columns.date')}, ${t('thread.columns.actions')}`,
+        // Search results say their folder there too; with hover all of it
+        // runs out of the cell, over the room kept in the subject
+        width:
+          getTrailingWidth({ canHover, isTouch }) +
+          (isSearch && !canHover ? MAILBOX_TAG_ROOM : 0),
+        textAlign: 'right',
+        sortable: false,
+        disablePadding: true
+      }
+    ],
+    [t, showRecipients, canHover, isTouch, isSearch]
+  )
+  // A template has no correspondent: no sender column
+  const columns = useMemo(
     () =>
-      (
-        [
-          {
-            id: 'lead',
-            label: `${t('thread.columns.select')}, ${t('thread.columns.status')}`,
-            width: getLeadWidth(isTouch),
-            sortable: false,
-            disablePadding: true
-          },
-          {
-            id: 'sender',
-            label: t(showRecipients ? 'email.to' : 'thread.columns.sender'),
-            width: SENDER_WIDTH,
-            sortable: false,
-            disablePadding: true
-          },
-          {
-            id: 'subject',
-            label: t('thread.columns.subject'),
-            sortable: false,
-            disablePadding: true
-          },
-          {
-            // The attachment and the date, which the actions replace on hover;
-            // beside them without hover
-            id: 'trailing',
-            label: `${t('email.attachment')}, ${t('thread.columns.date')}, ${t('thread.columns.actions')}`,
-            // Search results say their folder there too; with hover all of it
-            // runs out of the cell, over the room kept in the subject
-            width:
-              getTrailingWidth({ canHover, isTouch }) +
-              (isSearch && !canHover ? MAILBOX_TAG_ROOM : 0),
-            textAlign: 'right',
-            sortable: false,
-            disablePadding: true
-          }
-        ] satisfies (VirtualizedTableColumn & { id: EmailColumnId })[]
-      ).filter(column => !isTemplatesFolder || column.id !== 'sender'),
-    [t, showRecipients, canHover, isTouch, isSearch, isTemplatesFolder]
+      isTemplatesFolder
+        ? emailColumns.filter(column => column.id !== 'sender')
+        : emailColumns,
+    [emailColumns, isTemplatesFolder]
   )
 
   // Below the desktop size, as tmail-flutter's compact tiles: the avatar

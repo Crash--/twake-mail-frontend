@@ -758,9 +758,11 @@ function LoadedComposerForm({
    * Saves the message as a draft, one save at a time (each replaces the
    * previous version, destroyed once the new one exists). An autosave
    * skips an unchanged message; a save asked for creates the draft of an
-   * untouched one.
+   * untouched one. A template being edited is never a draft: "Save" puts
+   * it in Templates (`saveAsTemplate`)
    */
   const save = (kind: 'auto' | 'manual'): Promise<boolean> => {
+    if (isTemplateEditor) return Promise.resolve(false)
     const run = savingRef.current.then(async (): Promise<boolean> => {
       const editor = editorRef.current
       if (!editor) return false

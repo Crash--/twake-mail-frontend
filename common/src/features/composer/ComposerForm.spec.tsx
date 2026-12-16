@@ -2439,13 +2439,26 @@ describe('ComposerForm', () => {
 
       function serverWithSourceAndTemplate({
         maxSizeAttachmentsPerEmail,
-        templateFileSizes = [1024]
+        templateFileSizes = [1024],
+        identityBcc
       }: {
         maxSizeAttachmentsPerEmail?: number
         templateFileSizes?: number[]
+        identityBcc?: string
       } = {}): FakeJmapServer {
         return makeFakeJmapServer({
           maxSizeAttachmentsPerEmail,
+          ...(identityBcc === undefined
+            ? {}
+            : {
+                identities: [
+                  makeIdentity({
+                    id: 'identity-alice',
+                    mayDelete: false,
+                    bcc: [{ name: null, email: identityBcc }]
+                  })
+                ]
+              }),
           mailboxes: [
             ...makeDefaultMailboxes(),
             makeMailbox({ id: 'mailbox-templates', name: 'Templates' })
@@ -2541,6 +2554,36 @@ describe('ComposerForm', () => {
         ).not.toHaveLength(0)
         expect(within(composer).queryByText(/carol@example\.com/)).toBe(null)
         await expectAttachedFiles(composer, 1)
+      })
+
+      it('keeps the automatic Bcc of the identity seen when the template replaces the message', async () => {
+        renderComposer(
+          serverWithSourceAndTemplate({ identityBcc: 'archive@example.com' })
+        )
+        const composer = await openComposer()
+        await fill(composer, { subject: 'My own subject' })
+        const picker = await openPicker(composer)
+        await userEvent.click(
+          await within(picker).findByRole('option', { name: /Weekly report/ })
+        )
+        await userEvent.click(
+          await screen.findByRole('button', { name: 'Replace the message' })
+        )
+
+        await waitFor(() => {
+          expect(control(composer, 'textbox', 'Subject')).toHaveValue(
+            'Weekly report'
+          )
+        })
+        // Folded while the text has the focus: unfolded, Bcc is there
+        await userEvent.click(
+          within(composer).getByTestId('composer-recipients-summary')
+        )
+        expect(
+          within(await within(composer).findByTestId('composer-bcc-field'))
+            .queryAllByTestId('recipient-chip')
+            .map(chip => chip.textContent)
+        ).toEqual(['archive@example.com'])
       })
 
       it('inserts nothing of a template whose files go over the size limit, and says so', async () => {

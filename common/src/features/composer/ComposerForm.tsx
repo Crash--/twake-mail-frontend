@@ -1477,11 +1477,15 @@ function LoadedComposerForm({
         editor.chain().focus().setContent(body).run()
         replaceSignature(editor, current ? signatureHtml(current) : null)
         changeSubject(loaded.subject)
-        setRecipients({
-          ...loaded.recipients,
-          bcc: mergeRecipients(loaded.recipients.bcc, identityBcc(current))
-        })
-        setShown(new Set(loaded.shown))
+        const bcc = mergeRecipients(loaded.recipients.bcc, identityBcc(current))
+        setRecipients({ ...loaded.recipients, bcc })
+        // The automatic Bcc of the identity stays seen
+        setShown(
+          new Set([
+            ...loaded.shown,
+            ...(bcc.length > 0 ? ['bcc' as const] : [])
+          ])
+        )
         // Sending anonymously belongs to the identity, which stays
         setOptions(current => ({
           ...loaded.options,

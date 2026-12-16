@@ -17,7 +17,6 @@ import {
   IntentMessageScreen,
   IntentPage
 } from '@common/features/intents/IntentPage'
-import { JmapSessionProvider } from '@common/jmap/JmapSessionProvider'
 
 export interface IntentsPage {
   /** Null on a path under `/intents` that serves no intent */
@@ -158,14 +157,8 @@ function IntentsRouter({ intentId }: IntentsRouterProps): ReactElement {
     createBrowserRouter(
       createRoutesFromElements(
         <Route element={<RequireAuth loading={<FullPageLoader />} />}>
-          <Route
-            path="*"
-            element={
-              <JmapSessionProvider loading={<FullPageLoader />}>
-                <IntentPage intentId={intentId} />
-              </JmapSessionProvider>
-            }
-          />
+          {/* The page loads the JMAP session itself, beside the intent */}
+          <Route path="*" element={<IntentPage intentId={intentId} />} />
         </Route>
       )
     )

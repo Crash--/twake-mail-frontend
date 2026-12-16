@@ -1,10 +1,13 @@
 import type { IntentServiceAPI } from 'cozy-interapp'
-import { useEffect, useRef, type ReactElement } from 'react'
+import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
 
 import { ErrorScreen } from '@/ds/ErrorScreen/ErrorScreen'
 import { FullPageLoader } from '@common/components/FullPageLoader'
+import { useIdentities } from '@common/features/identities/useIdentities'
+import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { useI18n, type TranslationKey } from '@common/i18n/useI18n'
+import { JmapSessionProvider } from '@common/jmap/JmapSessionProvider'
 
 import { ComposeIntentPage } from './ComposeIntentPage'
 import { isComposeIntent, parseComposeData } from './composeIntent'
@@ -125,6 +128,26 @@ function RejectedIntent({
   return <IntentMessageScreen message={message} />
 }
 
+/**
+ * Reads what the composer reads first (identities, mailboxes) as soon as
+ * the JMAP session is there, while the intent is being read: the composer
+ * finds them in the cache
+ */
+function ComposerDataPrefetch(): null {
+  useIdentities()
+  useMailboxes()
+  return null
+}
+
+/** The JMAP session, at the same place while the intent loads and once ready */
+function IntentSession({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <JmapSessionProvider loading={<FullPageLoader />}>
+      {children}
+    </JmapSessionProvider>
+  )
+}
+
 export interface IntentPageProps {
   intentId: string
 }
@@ -132,17 +155,25 @@ export interface IntentPageProps {
 /**
  * The `/intents?intent=<id>` page: the service of an intent another app
  * (Twake Chat…) started with cozy-interapp. Twake Mail serves one:
- * `CREATE io.cozy.mails`, a new message (`composeIntent.ts`).
+ * `CREATE io.cozy.mails`, a new message (`composeIntent.ts`). The intent is
+ * read while the JMAP session loads, not after it.
  */
 export function IntentPage({ intentId }: IntentPageProps): ReactElement {
   const state = useIntentService(intentId)
 
-  if (state.status === 'loading') return <FullPageLoader />
   if (state.status === 'failed') {
     return <IntentMessageScreen message={state.error} />
   }
+  if (state.status === 'loading') {
+    return (
+      <IntentSession>
+        <ComposerDataPrefetch />
+        <FullPageLoader />
+      </IntentSession>
+    )
+  }
 
-  const { service } = state
+  const { service, workplaceSdk } = state
   const { action, type, frameAncestors } = service.getIntent().attributes
   // The client answered the handshake: is the page framed by it only?
   if (
@@ -172,15 +203,21 @@ export function IntentPage({ intentId }: IntentPageProps): ReactElement {
     )
   }
   return (
-    <ErrorBoundary
-      fallback={<IntentMessageScreen message="failed" />}
-      onError={error => {
-        console.error('[intents] The composer failed', error)
-        // Nothing of the error leaves the app
-        failIntent(service, new Error('The composer of Twake Mail failed'))
-      }}
-    >
-      <ComposeIntentPage service={service} fields={fields} />
-    </ErrorBoundary>
+    <IntentSession>
+      <ErrorBoundary
+        fallback={<IntentMessageScreen message="failed" />}
+        onError={error => {
+          console.error('[intents] The composer failed', error)
+          // Nothing of the error leaves the app
+          failIntent(service, new Error('The composer of Twake Mail failed'))
+        }}
+      >
+        <ComposeIntentPage
+          service={service}
+          fields={fields}
+          workplaceSdk={workplaceSdk}
+        />
+      </ErrorBoundary>
+    </IntentSession>
   )
 }

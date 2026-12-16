@@ -591,3 +591,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent
 - Why: the first `/intents` document booted the whole app only to build an authorize URL and leave; the callback document then booted it again. That cost 400 to 580 ms before the callback document started on a desktop, and a second HTML request (627 ms of TTFB) on a slow device.
 - Scope: `apps/private/src/IntentsApp.tsx`, `index.tsx`, `common/src/features/auth/oidcAuth.ts`, `deploy/docker/40-twake-mail-runtime.sh`. The SSO must answer the hidden frame with a redirect, as it already must for the frame of the intent (`docs/cozy-intents.md`); its cookies are then read in a frame of a frame, the same partition as before.
+
+## 2026-12-16, [Tech] The intents page reads the intent beside the JMAP session, with one token exchange
+
+- Decision: the intents page finds the Workplace of the user from the address of the ID token (the username of the JMAP session only when the SSO gives no address) and starts the token exchange and the read of the intent without waiting for the JMAP session. Once the session is there, it reads the identities and the mailboxes the composer needs while the intent loads. The exchange goes through the client of `@linagora/twake-sdk`, which reads the intent (`makeIntentsFetch`) and is handed to the `PlatformProvider` of the composer (`signedInSdk`): the Drive picker exchanges no token of its own. `driveApi.ts` (`exchangeDriveToken`) is gone.
+- Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent
+- Why: the page chained the JMAP session, the token exchange, the intent, the composer's JMAP queries and a second token exchange for Drive: seven hops before the composer, about 2 s of requests on slow 4G.
+- Scope: `common/src/features/intents/` (`useIntentService`, `IntentPage`, `ComposeIntentPage`, `intentsFetch`), `PlatformProvider`, `apps/private/src/IntentsApp.tsx`. The stack must answer the exchange with its OAuth client (`refresh_token`, `client_id`, `client_secret`), as the Drive picker already needed.

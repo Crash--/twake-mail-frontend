@@ -115,10 +115,11 @@ describe('IntentsApp', () => {
 
       renderIntents(authService)
 
-      // Signed in: the page goes on with the JMAP session
-      await waitFor(() => {
-        expect(authService.getAuthorizationHeader).toHaveBeenCalled()
-      })
+      // Signed in, the page serves the intent: here, with no Workplace
+      // configured, it says it cannot
+      expect(
+        await screen.findByTestId('intent-error-unavailable')
+      ).toBeInTheDocument()
       expect(authService.signInSilently).toHaveBeenCalledTimes(1)
       expect(authService.startLogin).not.toHaveBeenCalled()
       expect(window.location.pathname + window.location.search).toBe(

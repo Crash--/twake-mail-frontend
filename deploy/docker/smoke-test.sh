@@ -85,7 +85,8 @@ expect 'unknown routes fall back to index.html' "$(body "$BASE/mailbox/inbox")" 
 expect 'index.html is never cached' "$(header / Cache-Control)" 'no-store*'
 expect '/.env.js is the mounted one' "$(body "$BASE/.env.js")" '*jmap.example.com*'
 expect '/.env.js is never cached' "$(header /.env.js Cache-Control)" 'no-store*'
-expect '/version.js is written by the build' "$(body "$BASE/version.js")" 'var APP_VERSION = *'
+expect '/version.js is gone' \
+  "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/version.js")" '404'
 version_json="$(body "$BASE/version.json")"
 expect '/version.json names the build' "$version_json" '{"build":"*",*'
 expect '/version.json is valid JSON' \

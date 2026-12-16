@@ -605,3 +605,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent
 - Why: the TrueType file was the largest download of a cold opening (462 kB with gzip, more than the entry script). The WOFF2 file is 351 kB, with the same glyphs.
 - Scope: `public/fonts/`, `common/src/features/email/emailBody.ts`, `apps/private/Dockerfile`.
+
+## 2026-12-16, [Infra] No more version.js: the bundle carries its version
+
+- Decision: the image no longer writes `version.js` (`var APP_VERSION`). The version the app shows, sends in the User-Agent of its emails and gives to Sentry as its release is `process.env.BUILD_VERSION`, set at build time, as `NewVersionCheck` already read. `/version.json` stays, for the open tabs.
+- Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent (three parser-blocking config scripts never cached)
+- Why: one of the three scripts that block every HTML document for a round trip; the bundle already knew the same value.
+- Scope: `public/index.html`, `config.ts`, the Dockerfile, nginx. `/version.js` is now a 404.

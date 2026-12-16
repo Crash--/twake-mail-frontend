@@ -53,7 +53,7 @@ nginx configuration into `/tmp/nginx/conf.d/`:
   everything `no-cache` when `.env.js` sets `DEBUG = true`;
 - the [security headers](#security-headers), from the environment.
 
-`.env.js`, `i18n-overrides.js` and `version.js` are never cached, so a configuration
+`.env.js` and `i18n-overrides.js` are never cached, so a configuration
 change is picked up on the next page load (no restart needed, except for the
 `DEBUG` cache switch and the security headers, read at startup).
 
@@ -61,7 +61,7 @@ Build arguments:
 
 | Argument | Default | |
 |---|---|---|
-| `BUILD_VERSION` | `dev` | written to `version.js` (`APP_VERSION`), the Sentry release |
+| `BUILD_VERSION` | `dev` | the version of the bundle (`process.env.BUILD_VERSION`), the Sentry release |
 | `SENTRY_URL`, `SENTRY_ORG`, `SENTRY_PROJECT` | | with the build secret `sentry_auth_token`: source maps uploaded to Sentry, then removed from the image |
 
 ```bash
@@ -96,7 +96,7 @@ another owner, `REGISTRY_PASSWORD` is a token with `write:packages` on it. A Git
 component (`name--`) cannot own a GHCR image: the workflow then builds without
 pushing until `IMAGE_REPOSITORY` is set.
 
-`version.js` holds the version (`1.2.3` on a tag, `main-<sha>` otherwise),
+The bundle carries its version (`1.2.3` on a tag, `main-<sha>` otherwise),
 also the Sentry release.
 
 ## Releasing

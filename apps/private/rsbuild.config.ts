@@ -14,8 +14,7 @@ const require = createRequire(import.meta.url)
 const pdfjsVersion = (require('pdfjs-dist/package.json') as { version: string })
   .version
 const assetsDir = 'static/assets'
-// Also the Sentry release: the Dockerfile writes it to version.js, which the
-// app gives to Sentry.init
+// Also the Sentry release, and the version the app shows
 const buildVersion = process.env.BUILD_VERSION ?? 'dev'
 
 export default defineConfig({

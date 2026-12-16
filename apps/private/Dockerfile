@@ -50,11 +50,10 @@ WORKDIR /src/apps/private/dist
 # images of release-notes/.
 RUN rm -f .env.js i18n-overrides.js \
  && find . -type f -name '*.map' -delete \
- && echo "var APP_VERSION = \"${BUILD_VERSION}\";" > version.js \
  && node /src/scripts/version-json.mjs "$BUILD_VERSION" /src/release-notes > version.json \
  && mkdir release-notes && cp /src/release-notes/whats-new-*.png release-notes/ \
  && node /src/scripts/csp-script-hashes.mjs index.html > /src/csp-script-hashes \
- && find . -type f ! -name '.env.js' ! -name 'version.js' ! -name 'version.json' \
+ && find . -type f ! -name '.env.js' ! -name 'version.json' \
       ! -name '.env.example.js' ! -name 'i18n-overrides.js' \
       ! -name 'i18n-overrides.example.js' ! -name 'ic_logo_with_text*.svg' \
       ! -name '*.woff2' -exec gzip -k -9 {} +

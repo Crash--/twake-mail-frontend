@@ -39,8 +39,7 @@ const DSN = 'https://publickey@sentry.example.com/42'
 
 const BASE_SOURCE = {
   SERVER_URL: 'https://jmap.example.com',
-  AUTH_MODE: 'basic',
-  APP_VERSION: '1.2.3'
+  AUTH_MODE: 'basic'
 }
 
 function makeConfig(source: Record<string, unknown>): AppConfig {
@@ -131,7 +130,7 @@ describe('SentryReportingSync', () => {
     expect(reporting.setup).toEqual({
       dsn: DSN,
       environment: 'production',
-      release: '1.2.3',
+      release: 'dev',
       feedbackEnabled: false
     })
     expect(reporting.userId).toMatch(/^[0-9a-f]{16}$/)
@@ -249,7 +248,7 @@ describe('SentryReportingSync', () => {
       setup: {
         dsn: DSN,
         environment: 'staging',
-        release: '1.2.3',
+        release: 'dev',
         feedbackEnabled: false
       }
     })

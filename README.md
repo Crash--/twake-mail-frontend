@@ -77,7 +77,6 @@ The configuration is read at runtime, so one image serves every deployment:
   that replace the ones of the product, see
   [`public/i18n-overrides.example.js`](public/i18n-overrides.example.js) and
   [Custom wording](docs/deployment.md#custom-wording).
-- `version.js`: the released version, written by the Docker build.
 - `version.json`: the build served and the release notes, written by the
   Docker build too. A tab whose bundle names another build offers a reload
   and shows the notes, see [Release notes](#release-notes).

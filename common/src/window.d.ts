@@ -3,8 +3,7 @@ import type { AuthMode } from '@common/config/config'
 export {}
 
 /**
- * Runtime configuration, set by `public/.env.js` and `public/version.js`
- * before the bundle loads. These files are written by operators: read the
+ * Runtime configuration, set by `public/.env.js` before the bundle loads. These files are written by operators: read the
  * entries through `getConfigResult()`, which validates them, never directly.
  */
 declare global {
@@ -73,7 +72,6 @@ declare global {
     /** The privacy notice of the deployment, linked next to the AI features */
     PRIVACY_NOTICE_URL?: string
 
-    APP_VERSION?: string
 
     /**
      * Texts of the deployment, set by the optional `public/i18n-overrides.js`:

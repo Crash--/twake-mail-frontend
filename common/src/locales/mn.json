@@ -909,11 +909,10 @@
         "smartFeatures": "Ухаалаг боломжууд",
         "writing": "Захидал бичих",
         "teamMailboxes": "Багийн шуудан",
-        "quickActions": "Шуурхай үйлдлүүд"
+        "quickActions": "Заагч очиход гарах шуурхай үйлдлүүд"
       },
       "anonymousTeamToggle": "Багийн шуудангаас үргэлж нэргүй илгээх",
       "anonymousTeamDescription": "Багийн шуудангаас илгээсэн захидалд Sender толгой орохгүй: хүлээн авагчид таны биш, багийн хаягийг харна. Захидал бүрт үүнийг бичих цонхонд өөрчилж болно.",
-      "quickActionsDescription": "Жагсаалтын захидал дээр заагч очиход \"%{more}\" товчны өмнө гарч ирэх %{count} хүртэлх товч.",
       "quickActionSlot": "Товч %{number}",
       "quickActionNone": "Байхгүй",
       "quickActions": {

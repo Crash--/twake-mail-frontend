@@ -3,13 +3,10 @@ import {
   Icon,
   EmailNotification,
   EmailOpen,
-  FolderMoveto,
   InfoOutlined,
-  Openwith,
   Right,
   Star,
-  StarOutline,
-  Trash
+  StarOutline
 } from '@linagora/twake-icons'
 import {
   Checkbox,
@@ -83,6 +80,7 @@ import {
   DEFAULT_LIST_QUICK_ACTIONS,
   type ListQuickActionId
 } from '@common/features/settings/listQuickActions'
+import { LIST_QUICK_ACTION_ITEMS } from '@common/features/settings/listQuickActionItems'
 
 import type { ConversationOpenState } from './conversationTarget'
 import {
@@ -399,7 +397,8 @@ export function EmailCell({
       data-testid="email-list-item-toggle-seen"
     />
   )
-  const openLabel = t('thread.row.openInNewTab')
+  const openItem = LIST_QUICK_ACTION_ITEMS['open-in-new-tab']
+  const openLabel = t(openItem.label)
   // The email in a tab of its own, beside the list: same route as the row
   const handleOpenInNewTab = (): void => {
     window.open(href, '_blank', 'noopener,noreferrer')
@@ -408,7 +407,7 @@ export function EmailCell({
     isDraft || onOpenTemplate ? null : (
       <IconAction
         label={openLabel}
-        icon={Openwith}
+        icon={openItem.icon}
         onClick={handleOpenInNewTab}
         tone="icon"
         iconSize={16}
@@ -416,14 +415,15 @@ export function EmailCell({
         data-testid="email-list-item-open-in-new-tab"
       />
     )
-  const moveLabel = t('emailActions.menu.moveMessage')
+  const moveItem = LIST_QUICK_ACTION_ITEMS.move
+  const moveLabel = t(moveItem.label)
   const handleMove = (): void => {
     onMove(email)
   }
   const moveButton = (
     <IconAction
       label={moveLabel}
-      icon={FolderMoveto}
+      icon={moveItem.icon}
       onClick={handleMove}
       tone="icon"
       iconSize={16}
@@ -442,7 +442,7 @@ export function EmailCell({
   const removeButton = (
     <IconAction
       label={removeLabel}
-      icon={Trash}
+      icon={LIST_QUICK_ACTION_ITEMS.remove.icon}
       onClick={handleRemove}
       tone="icon"
       iconSize={16}

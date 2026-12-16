@@ -219,6 +219,43 @@ describe('PreferencesSettings', () => {
     ).toHaveTextContent('None')
   })
 
+  it('shows each quick action with the icon and the name of its button on the rows', async () => {
+    const server = makeFakeJmapServer({
+      capabilities: FAKE_LINAGORA_CAPABILITIES
+    })
+    installFakeSettings(server)
+    renderWithProviders(
+      <PreferencesSettings section={preferencesSection()} />,
+      { jmapServer: server, withJmapSession: true }
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Quick actions on hover' })
+    ).toBeInTheDocument()
+    const first = screen.getByRole('combobox', { name: 'Button 1' })
+    // The value shows the icon too, hidden from screen readers
+    expect(first).toHaveTextContent('Open in new tab')
+    expect(first.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+
+    await userEvent.click(first)
+    const options = screen.getAllByRole('option')
+    // The names of the buttons of the rows (EmailCell.spec)
+    expect(options.map(option => option.textContent)).toEqual([
+      'None',
+      'Open in new tab',
+      'Mark as read or unread',
+      'Star or unstar',
+      'Archive message',
+      'Move message',
+      'Delete',
+      'Mark as spam or not spam',
+      'Label as'
+    ])
+    for (const option of options.slice(1)) {
+      expect(option.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    }
+  })
+
   it('blocks remote images once the user turns it on, off by default', async () => {
     const server = makeFakeJmapServer({
       capabilities: FAKE_LINAGORA_CAPABILITIES

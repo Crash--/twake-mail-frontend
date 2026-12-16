@@ -619,3 +619,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent (three parser-blocking config scripts never cached)
 - Why: both scripts block every HTML document for a network round trip, about 178 ms per document on slow 4G, while every hashed chunk comes from the cache. A revalidation by ETag would keep that round trip.
 - Scope: the nginx configuration of the image. A configuration change reaches a browser one page load later, or at once after a day without loading the app.
+
+## 2026-12-16, [Tech] Each language but English is loaded when it is shown
+
+- Decision: the entry chunk carries English only, the fallback of every key; the seven other dictionaries are chunks of their own, loaded by `I18nProvider` when their language is shown, as the date formats already were. Nothing shows until the dictionary of the language is loaded; a change of language keeps the previous one until then; a dictionary that fails to load shows the English texts.
+- Decided by: Benoit Tellier, from the twake-frontperf report on the `mail-compose` intent (the eight dictionaries in the entry chunk)
+- Why: every page load, the webmail and each opening of an intent, downloaded, parsed and evaluated eight dictionaries to show one: 490 kB decoded, about 136 kB gzipped, out of the initial chunks.
+- Scope: `common/src/i18n/` (`dictionaries.ts`, `I18nProvider.tsx`). A non-English UI waits for one more small chunk at boot. To be reconsidered if it needs more discussion.

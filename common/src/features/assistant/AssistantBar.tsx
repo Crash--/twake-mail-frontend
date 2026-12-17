@@ -28,6 +28,8 @@ export function AssistantBar({
 }: AssistantBarProps): ReactElement {
   const { t } = useI18n()
   const [isOpen, setIsOpen] = useState(false)
+  // Controlled: the tooltip must not stay over the panel once the bar opens
+  const [isTipShown, setIsTipShown] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
 
   const close = (): void => {
@@ -39,9 +41,19 @@ export function AssistantBar({
   }
 
   const button = (
-    <Tooltip title={t('assistant.open')}>
+    <Tooltip
+      title={t('assistant.open')}
+      open={isTipShown && !isOpen}
+      onOpen={() => {
+        setIsTipShown(true)
+      }}
+      onClose={() => {
+        setIsTipShown(false)
+      }}
+    >
       <IconButton
         ref={buttonRef}
+        size="small"
         aria-label={t('assistant.open')}
         aria-expanded={isOpen}
         onClick={

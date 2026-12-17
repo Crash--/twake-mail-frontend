@@ -1,8 +1,9 @@
-import { Button, Stack, Typography } from '@linagora/twake-mui'
+import { Button, Stack } from '@linagora/twake-mui'
 import { useRef, type ReactElement, type ReactNode } from 'react'
 
 import { AssistantField } from '@/ds/AssistantField/AssistantField'
 import { AssistantFrame } from '@/ds/AssistantFrame/AssistantFrame'
+import { AssistantMessage } from '@/ds/AssistantMessage/AssistantMessage'
 import { AssistantPanel } from '@/ds/AssistantPanel/AssistantPanel'
 import { useI18n } from '@common/i18n/useI18n'
 
@@ -13,6 +14,11 @@ export interface AssistantSessionProps {
   /** The button that opened the assistant, which also closes it */
   button: ReactNode
   onClose: () => void
+}
+
+/** What the user wrote, or answered by refusing */
+function isUser(item: ChatItem): boolean {
+  return item.kind === 'user' || item.kind === 'refused'
 }
 
 /**
@@ -76,14 +82,14 @@ export function AssistantSession({
           }
         >
           {chat.items.map((item, index) => (
-            <Typography
+            <AssistantMessage
               // The list only grows: a line keeps its place
               key={index}
-              variant="body2"
-              color={item.kind === 'user' ? 'text.secondary' : 'text.primary'}
+              author={isUser(item) ? 'user' : 'assistant'}
+              label={isUser(item) ? t('assistant.you') : t('assistant.name')}
             >
               {textOf(item)}
-            </Typography>
+            </AssistantMessage>
           ))}
         </AssistantPanel>
       }

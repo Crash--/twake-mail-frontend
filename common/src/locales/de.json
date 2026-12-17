@@ -641,6 +641,8 @@
     "close": "Assistenten schließen",
     "working": "Der Assistent arbeitet…",
     "conversation": "Unterhaltung mit dem Assistenten",
+    "you": "Sie",
+    "name": "Assistent",
     "allow": "Erlauben",
     "refuse": "Ablehnen",
     "refused": "Abgelehnt",

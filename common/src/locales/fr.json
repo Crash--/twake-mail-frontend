@@ -641,6 +641,8 @@
     "close": "Fermer l'assistant",
     "working": "L'assistant travaille…",
     "conversation": "Conversation avec l'assistant",
+    "you": "Vous",
+    "name": "Assistant",
     "allow": "Autoriser",
     "refuse": "Refuser",
     "refused": "Refusé",

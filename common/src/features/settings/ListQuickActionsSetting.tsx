@@ -1,13 +1,11 @@
 import { Icon } from '@linagora/twake-icons'
-import {
-  ListItemIcon,
-  ListItemText,
-  MenuItem,
-  TextField
-} from '@linagora/twake-mui'
+import { ListItemIcon, ListItemText, MenuItem } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
 
-import { SettingsOptionGroup } from '@/ds/SettingsOption/SettingsOption'
+import {
+  SettingsOptionGroup,
+  SettingsSelectOption
+} from '@/ds/SettingsOption/SettingsOption'
 import { useI18n } from '@common/i18n/useI18n'
 
 import { LIST_QUICK_ACTION_ITEMS } from './listQuickActionItems'
@@ -60,60 +58,58 @@ export function ListQuickActionsSetting({
     const item = LIST_QUICK_ACTION_ITEMS[picked]
     return (
       <span className="u-flex u-flex-items-center">
-        <Icon icon={item.icon} aria-hidden="true" className="u-mr-1" />
-        {t(item.label)}
+        <Icon
+          icon={item.icon}
+          aria-hidden="true"
+          className="u-mr-1 u-flex-shrink-0"
+        />
+        {/* Cut with an ellipsis before the arrow of the list */}
+        <span className="u-ellipsis">{t(item.label)}</span>
       </span>
     )
   }
 
   return (
     <SettingsOptionGroup title={t('settings.preferences.groups.quickActions')}>
-      {/* Room above the label of the first field, as the rows of a group */}
-      <div className="u-flex u-flex-column u-pt-half">
-        {slots.map((id, index) => (
-          <TextField
-            // The buttons are numbered: a key per position
-            key={`slot-${index + 1}`}
-            select
-            size="small"
-            // One width for the four (16 rem)
-            className="u-mb-1 u-w-5 u-maw-100"
-            label={t('settings.preferences.quickActionSlot', {
-              number: index + 1
-            })}
-            value={id ?? NONE}
-            disabled={isDisabled}
-            onChange={event => {
-              handleChange(index, event.target.value)
-            }}
-            slotProps={{ select: { renderValue: valueOf } }}
-            data-testid={`list-quick-action-${index + 1}`}
-          >
-            <MenuItem value={NONE} data-testid="list-quick-action-option-none">
-              {t('settings.preferences.quickActionNone')}
-            </MenuItem>
-            {LIST_QUICK_ACTION_IDS.map(option => (
-              <MenuItem
-                key={option}
-                value={option}
-                // Already the action of another button
-                disabled={option !== id && slots.includes(option)}
-                data-testid={`list-quick-action-option-${option}`}
-              >
-                <ListItemIcon>
-                  <Icon
-                    icon={LIST_QUICK_ACTION_ITEMS[option].icon}
-                    aria-hidden="true"
-                  />
-                </ListItemIcon>
-                <ListItemText
-                  primary={t(LIST_QUICK_ACTION_ITEMS[option].label)}
+      {slots.map((id, index) => (
+        <SettingsSelectOption
+          // The buttons are numbered: a key per position
+          key={`slot-${index + 1}`}
+          label={t('settings.preferences.quickActionSlot', {
+            number: index + 1
+          })}
+          value={id ?? NONE}
+          isDisabled={isDisabled}
+          onChange={picked => {
+            handleChange(index, picked)
+          }}
+          renderValue={valueOf}
+          data-testid={`list-quick-action-${index + 1}`}
+        >
+          <MenuItem value={NONE} data-testid="list-quick-action-option-none">
+            {t('settings.preferences.quickActionNone')}
+          </MenuItem>
+          {LIST_QUICK_ACTION_IDS.map(option => (
+            <MenuItem
+              key={option}
+              value={option}
+              // Already the action of another button
+              disabled={option !== id && slots.includes(option)}
+              data-testid={`list-quick-action-option-${option}`}
+            >
+              <ListItemIcon>
+                <Icon
+                  icon={LIST_QUICK_ACTION_ITEMS[option].icon}
+                  aria-hidden="true"
                 />
-              </MenuItem>
-            ))}
-          </TextField>
-        ))}
-      </div>
+              </ListItemIcon>
+              <ListItemText
+                primary={t(LIST_QUICK_ACTION_ITEMS[option].label)}
+              />
+            </MenuItem>
+          ))}
+        </SettingsSelectOption>
+      ))}
     </SettingsOptionGroup>
   )
 }

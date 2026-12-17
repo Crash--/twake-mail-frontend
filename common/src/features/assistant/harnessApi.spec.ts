@@ -37,7 +37,13 @@ function lastRequest(fetchFunction: FetchFunction): {
   init: RequestInit
 } {
   const [input, init] = fetchFunction.mock.calls[0] ?? []
-  return { url: String(input), init: init ?? {} }
+  const url =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.href
+        : (input?.url ?? '')
+  return { url, init: init ?? {} }
 }
 
 function bodyOf(init: RequestInit): unknown {
@@ -176,6 +182,54 @@ describe('sendAssistantMessage', () => {
   })
 })
 
+describe('answers that are not usable', () => {
+  it('fails on a 200 without a session_id', async () => {
+    const result = await sendAssistantMessage(
+      BASE,
+      AUTHORIZATION,
+      { message: 'Hi', sessionId: null },
+      { fetchFunction: fetchReturning(json({ answer: 'Hello', model: 'm' })) }
+    )
+
+    expect(result).toEqual({ ok: false, error: 'failed' })
+  })
+
+  it('fails on a 200 without a session_id when approving too', async () => {
+    const result = await answerPendingCall(
+      BASE,
+      AUTHORIZATION,
+      'call-1',
+      'approve',
+      { fetchFunction: fetchReturning(json({ answer: 'Done', model: 'm' })) }
+    )
+
+    expect(result).toEqual({ ok: false, error: 'failed' })
+  })
+
+  it('treats an empty request text as no request', async () => {
+    const result = await sendAssistantMessage(
+      BASE,
+      AUTHORIZATION,
+      { message: 'Hi', sessionId: null },
+      {
+        fetchFunction: fetchReturning(
+          json({
+            session_id: 's1',
+            answer: 'Shall I?',
+            model: 'm',
+            pending_call: { ...PENDING_CALL, request: '' }
+          })
+        )
+      }
+    )
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: { pendingCall: { id: 'call-1', request: null } }
+    })
+  })
+})
+
 describe('answerPendingCall', () => {
   it('approves a call, and returns the answer of the new turn', async () => {
     const fetchFunction = fetchReturning(
@@ -287,6 +341,21 @@ describe('answerPendingCall', () => {
     )
 
     expect(result).toEqual({ ok: false, error })
+  })
+
+  it.each([
+    ['a network error', new TypeError('Failed to fetch')],
+    ['a 200 that is not JSON', new Response('<html>', { status: 200 })]
+  ])('fails to refuse on %s', async (_name, response) => {
+    const result = await answerPendingCall(
+      BASE,
+      AUTHORIZATION,
+      'call-1',
+      'refuse',
+      { fetchFunction: fetchReturning(response) }
+    )
+
+    expect(result).toEqual({ ok: false, error: 'failed' })
   })
 
   it('fails on a malformed approval answer and on a network error', async () => {

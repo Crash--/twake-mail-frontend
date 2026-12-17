@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import type { AuthService } from '@common/features/auth/types'
 import { makeFakeOidcAuthService } from '@common/testing/makeFakeAuthService'
 import { renderWithProviders } from '@common/testing/renderWithProviders'
 
@@ -31,7 +32,17 @@ function answer(text: string, extra: Record<string, unknown> = {}): Response {
   return json({ session_id: 's1', answer: text, model: 'm', ...extra })
 }
 
-type HarnessCall = { url: string; init: RequestInit }
+interface HarnessCall {
+  url: string
+  init: RequestInit
+}
+
+const originalFetch = globalThis.fetch
+
+function urlOf(input: Parameters<typeof fetch>[0]): string {
+  if (typeof input === 'string') return input
+  return input instanceof URL ? input.href : input.url
+}
 
 /** The harness at the boundary: answers in order, whatever is asked */
 function mockHarness(...responses: (Response | Error)[]): {
@@ -39,8 +50,8 @@ function mockHarness(...responses: (Response | Error)[]): {
 } {
   const calls: HarnessCall[] = []
   const queue = [...responses]
-  jest.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-    calls.push({ url: String(input), init: init ?? {} })
+  globalThis.fetch = jest.fn((input, init) => {
+    calls.push({ url: urlOf(input), init: init ?? {} })
     const next = queue.shift()
     if (next === undefined) return Promise.reject(new Error('unexpected'))
     return next instanceof Error ? Promise.reject(next) : Promise.resolve(next)
@@ -53,12 +64,14 @@ function bodyOf(call: HarnessCall | undefined): unknown {
   return typeof body === 'string' ? JSON.parse(body) : undefined
 }
 
-function renderBar(): ReturnType<typeof renderWithProviders> {
+function renderBar(
+  authService: AuthService = makeFakeOidcAuthService()
+): ReturnType<typeof renderWithProviders> {
   return renderWithProviders(
     <AssistantBar apiUrl={API}>
       <input aria-label="Search emails" role="combobox" />
     </AssistantBar>,
-    { authService: makeFakeOidcAuthService(), withJmapSession: true }
+    { authService, withJmapSession: true }
   )
 }
 
@@ -71,7 +84,7 @@ async function ask(text: string): Promise<void> {
 }
 
 afterEach(() => {
-  jest.restoreAllMocks()
+  globalThis.fetch = originalFetch
 })
 
 describe('AssistantBar: opening and closing', () => {
@@ -201,7 +214,7 @@ describe('AssistantBar: a message', () => {
 
   it('shows a busy field and a progress while waiting, and empties the field when sent', async () => {
     let release: (response: Response) => void = () => undefined
-    jest.spyOn(globalThis, 'fetch').mockImplementation(
+    globalThis.fetch = jest.fn(
       () =>
         new Promise<Response>(resolve => {
           release = resolve
@@ -219,6 +232,7 @@ describe('AssistantBar: a message', () => {
 
     await act(async () => {
       release(answer('Sorted'))
+      await Promise.resolve()
     })
     expect(await screen.findByText('Sorted')).toBeVisible()
     expect(screen.queryByRole('progressbar')).toBe(null)
@@ -240,8 +254,13 @@ describe('AssistantBar: a message', () => {
     expect(
       message.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
+    const panel = screen.getByRole('region', {
+      name: 'Conversation with the assistant'
+    })
     expect(
-      within(screen.getByRole('status')).getByText('Here are your invoices')
+      within(within(panel).getByRole('status')).getByText(
+        'Here are your invoices'
+      )
     ).toBeVisible()
   })
 })
@@ -360,7 +379,7 @@ describe('AssistantBar: an action to approve', () => {
     }
   )
 
-  it('refreshes the emails and the mailboxes after an approved action answers', async () => {
+  it('refreshes the emails and the mailboxes after an approved action answers, and the search results', async () => {
     mockHarness(
       answer('I need your OK', { pending_call: PENDING_CALL }),
       answer('Done')
@@ -376,8 +395,30 @@ describe('AssistantBar: an action to approve', () => {
       const roots = invalidate.mock.calls.map(
         ([filters]) => filters?.queryKey?.[0]
       )
-      expect(roots).toEqual(expect.arrayContaining(['email', 'mailbox']))
+      expect(roots).toEqual(
+        expect.arrayContaining(['email', 'mailbox', 'search'])
+      )
     })
+  })
+
+  it('is no longer busy after a refusal: the user can write again', async () => {
+    const { calls } = mockHarness(
+      answer('I need your OK', { pending_call: PENDING_CALL }),
+      json({ status: 'refused' }),
+      answer('Sure')
+    )
+    renderBar()
+    await openBar()
+    await ask('archive Bob')
+    await userEvent.click(await screen.findByTestId('assistant-refuse'))
+    await screen.findByText('Refused')
+
+    const input = screen.getByTestId('assistant-input')
+    expect(input).not.toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByRole('progressbar')).toBe(null)
+    await ask('something else')
+    expect(await screen.findByText('Sure')).toBeVisible()
+    expect(calls).toHaveLength(3)
   })
 
   it('does not refresh the mail after a plain answer or a refusal', async () => {
@@ -431,6 +472,43 @@ describe('AssistantBar: errors', () => {
 
     await ask('hello again')
     expect(await screen.findByText('Back online')).toBeVisible()
+  })
+
+  it('sends nothing and shows the generic error when the user has no token', async () => {
+    const authService = makeFakeOidcAuthService()
+    const { calls } = mockHarness(answer('never'))
+    renderBar(authService)
+    await openBar()
+    jest.mocked(authService.getAuthorizationHeader).mockResolvedValueOnce(null)
+
+    await ask('hello')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The assistant did not answer. Try again.'
+    )
+    expect(calls).toHaveLength(0)
+    expect(screen.getByTestId('assistant-input')).not.toHaveAttribute(
+      'aria-busy',
+      'true'
+    )
+  })
+
+  it('shows the generic error when the auth service throws', async () => {
+    const authService = makeFakeOidcAuthService()
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { calls } = mockHarness(answer('never'))
+    renderBar(authService)
+    await openBar()
+    jest
+      .mocked(authService.getAuthorizationHeader)
+      .mockRejectedValueOnce(new Error('refresh failed'))
+
+    await ask('hello')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The assistant did not answer. Try again.'
+    )
+    expect(calls).toHaveLength(0)
   })
 
   it('shows the same error when approving fails', async () => {

@@ -4,7 +4,6 @@ import type { ReactElement } from 'react'
 import { Route } from 'react-router'
 
 import { mockViewport, resetViewport } from '@/ds/testing/mockViewport'
-import { AppConfigProvider } from '@common/config/AppConfigProvider'
 import { resolveConfig } from '@common/config/config'
 import type { AuthService } from '@common/features/auth/types'
 import {

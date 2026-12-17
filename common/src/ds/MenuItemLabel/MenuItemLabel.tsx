@@ -47,7 +47,8 @@ export function MenuItemLabel({
         primary={label}
         secondary={secondary}
         slotProps={{
-          primary: { ref: textRef, noWrap: true, color }
+          // The Typography `color` prop takes palette keys only, not `error.dark`
+          primary: { ref: textRef, noWrap: true, sx: { color } }
         }}
       />
     </Tooltip>

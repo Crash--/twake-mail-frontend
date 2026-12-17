@@ -1,6 +1,7 @@
 import {
   Icon,
   Answer,
+  Archive,
   Attachment,
   Check,
   Cross,
@@ -216,6 +217,12 @@ export interface ComposerInit {
   reply?: { emailId: string; action: ReplyAction }
   /** A template of the Templates folder, opened as a new message */
   templateId?: string
+  /**
+   * The composer edits a template rather than a message: the one of
+   * `templateId`, or a new one. It saves to the Templates folder with
+   * "Save" (no Send) and keeps no draft
+   */
+  asTemplate?: boolean
   /** A `mailto:` link opened by the app (`/mailto` route) */
   mailto?: MailtoFields
   /** An email of the server edited as a new message ("Edit as new email") */
@@ -227,8 +234,11 @@ export interface ComposerInit {
   unsubscribeEmailId?: string
 }
 
-/** How a message left its composer: sent, or its draft deleted */
-export type ComposerOutcome = 'sent' | 'discarded'
+/**
+ * How a message left its composer: sent, its draft deleted, or saved as the
+ * template it edits
+ */
+export type ComposerOutcome = 'sent' | 'discarded' | 'saved'
 
 /** What the window asks its form */
 export interface ComposerFormHandle {
@@ -400,6 +410,12 @@ function LoadedComposerForm({
   const { t, lang } = useI18n()
   const appConfig = useAppConfig()
   const client = useJmapClient()
+  /** A template in the making: saved by "Save" only, never as a draft */
+  const isTemplateEditor = init.asTemplate === true
+  /** `saveAsTemplate` of the last render, for the close question above it */
+  const saveAsTemplateRef = useRef<() => Promise<boolean>>(() =>
+    Promise.resolve(false)
+  )
   const { accountId, ownAccountId, session, view } = useJmapSession()
   const { notify } = useNotify()
   // In a mailbox delegated to the user whose owner lets them send only on
@@ -557,6 +573,8 @@ function LoadedComposerForm({
   const [emojiAnchor, setEmojiAnchor] = useState<HTMLElement | null>(null)
   const [focusField, setFocusField] = useState<RecipientKind | null>(null)
   const [isPickerOpen, setIsPickerOpen] = useState(false)
+  /** What the template picker opens above: the "More" button */
+  const [pickerAnchor, setPickerAnchor] = useState<HTMLElement | null>(null)
   const isMoreFocusDueRef = useRef(false)
   const [saveState, setSaveState] = useState<SaveState>('idle')
   /**
@@ -740,9 +758,11 @@ function LoadedComposerForm({
    * Saves the message as a draft, one save at a time (each replaces the
    * previous version, destroyed once the new one exists). An autosave
    * skips an unchanged message; a save asked for creates the draft of an
-   * untouched one.
+   * untouched one. A template being edited is never a draft: "Save" puts
+   * it in Templates (`saveAsTemplate`)
    */
   const save = (kind: 'auto' | 'manual'): Promise<boolean> => {
+    if (isTemplateEditor) return Promise.resolve(false)
     const run = savingRef.current.then(async (): Promise<boolean> => {
       const editor = editorRef.current
       if (!editor) return false
@@ -855,6 +875,7 @@ function LoadedComposerForm({
   useEffect(() => {
     if (changes === 0) return
     onChange?.()
+    if (isTemplateEditor) return
     cancelAutosave()
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
@@ -880,6 +901,7 @@ function LoadedComposerForm({
    */
   const handleEditorUpdate = (): void => {
     latestRef.current.onChange?.()
+    if (isTemplateEditor) return
     cancelAutosave()
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null
@@ -954,6 +976,18 @@ function LoadedComposerForm({
         })
       }
       return true
+    }
+    if (isTemplateEditor) {
+      const templateChoice = await choose({
+        title: t('composer.template.close.title'),
+        message: t('composer.template.close.message'),
+        confirmLabel: t('composer.template.close.save'),
+        alternativeLabel: t('composer.template.close.discard'),
+        hasCancelButton: false
+      })
+      if (templateChoice === 'cancel') return false
+      if (templateChoice === 'alternative') return true
+      return saveAsTemplateRef.current()
     }
     const choice = await choose({
       title: t('composer.close.title'),
@@ -1230,16 +1264,17 @@ function LoadedComposerForm({
    */
   // As tmail-flutter (`SavingTemplateDialogView`): a dialog while it saves
   const [isSavingTemplate, setIsSavingTemplate] = useState(false)
-  const handleSaveTemplate = (): void => {
+  /** Resolves whether the template is saved */
+  const saveAsTemplate = (): Promise<boolean> => {
     setMoreAnchor(null)
     cancelAutosave()
-    const run = savingRef.current.then(async (): Promise<void> => {
+    const run = savingRef.current.then(async (): Promise<boolean> => {
       const editor = editorRef.current
-      if (!editor) return
+      if (!editor) return false
       const previous = templateIdRef.current
       try {
         const draftFate = await askAboutDraft()
-        if (draftFate === 'cancel') return
+        if (draftFate === 'cancel') return false
         setIsSavingTemplate(true)
         const sent = files.currentAttachments()
         const email = await buildEmail(
@@ -1284,19 +1319,35 @@ function LoadedComposerForm({
           ),
           severity: 'success'
         })
+        return true
       } catch (error: unknown) {
         console.error(error)
         notify({ message: t('composer.template.failed'), severity: 'error' })
+        return false
       } finally {
         setIsSavingTemplate(false)
       }
     })
-    savingRef.current = run
+    savingRef.current = run.then(() => undefined)
+    return run
+  }
+  useEffect(() => {
+    saveAsTemplateRef.current = saveAsTemplate
+  })
+  const handleSaveTemplate = (): void => {
+    void saveAsTemplate()
+  }
+  /** "Save" of a template being edited: saved, the window goes */
+  const handleSaveEditedTemplate = (): void => {
+    void saveAsTemplate().then(isSaved => {
+      if (isSaved) onDone('saved')
+    })
   }
 
   const handleOpenTemplatePicker = (): void => {
     setMoreAnchor(null)
     isMoreFocusDueRef.current = false
+    setPickerAnchor(moreButtonRef.current)
     setIsPickerOpen(true)
   }
 
@@ -1313,14 +1364,59 @@ function LoadedComposerForm({
   }, [isPickerOpen])
 
   /**
-   * "Insert template": its subject and body (its files and recipients stay
-   * out). Into an empty message, the body goes where the cursor is, above
-   * the signature. Into a message with something written, the user says: at
-   * the cursor (the subject is kept unless it is empty), or the whole
-   * message replaced (the quote and the signature too), the one choice
-   * that loses nothing by default. The signature is the identity's, not the
-   * template's: the one of the template is dropped and the message keeps
-   * (or gets back) the signature of its current identity, never two.
+   * The files of a template to attach: the ones not attached already (the
+   * same name, size and type: saving the draft gives the files new blobs),
+   * all of them when they replace the files there. Null, said in an alert,
+   * when they go over the size limits: then nothing of the template goes in
+   */
+  const templateFilesToAdd = (
+    templateFiles: readonly AttachedFile[],
+    isReplacing: boolean
+  ): AttachedFile[] | null => {
+    const attached = files.currentAttachments()
+    const toAdd = isReplacing
+      ? [...templateFiles]
+      : templateFiles.filter(
+          file =>
+            !attached.some(
+              item =>
+                item.name === file.name &&
+                item.size === file.size &&
+                item.type === file.type
+            )
+        )
+    const replaced = isReplacing ? attached.map(item => item.id) : []
+    return files.fits(
+      toAdd.map(file => file.size),
+      replaced
+    )
+      ? toAdd
+      : null
+  }
+
+  /**
+   * "Insert template" into a new message brings the whole template:
+   * recipients, subject, body, files and options (read receipt, important,
+   * restricted distribution). Into an empty message, the body
+   * goes where the cursor is, above the signature. Into a message with
+   * something written, the user says: at the cursor (the subject is kept
+   * unless it is empty, the recipients and files of the template are added
+   * to the ones there, its options switched on), or the whole message
+   * replaced by the template (its recipients, files and options too), the one choice that loses nothing by
+   * default. The signature is the identity's, not the template's: the one
+   * of the template is dropped and the message keeps (or gets back) the
+   * signature of its current identity, never two, and its automatic Bcc.
+   *
+   * An answer (reply, reply all, forward) only gets text: the body goes at
+   * the cursor (at the top, above the signature, when the body never had
+   * it), without asking and without replacing a selection; its recipients,
+   * identity, subject (so the thread holds), signature, quote and options
+   * (read receipt, important, restricted distribution) stay. The
+   * files of the template are added to the ones already attached. One
+   * transaction: Ctrl/⌘+Z undoes the inserted text (the files stay).
+   *
+   * Files of the template over the size limits: the alert says so, and
+   * nothing of the template goes in.
    */
   const handleInsertTemplate = async (
     template: TemplateSummary
@@ -1337,6 +1433,25 @@ function LoadedComposerForm({
         images,
         { isTemplate: true }
       )
+      if (content.answering !== null) {
+        const toAdd = templateFilesToAdd(loaded.attachments, false)
+        if (toAdd === null) return
+        const { to } = editor.state.selection
+        editor
+          .chain()
+          .focus()
+          .setTextSelection(to)
+          .insertContent(removeSignatures(loaded.html))
+          .run()
+        for (const file of toAdd) files.addUploaded(file)
+        if (loaded.hasBlockedImages) setHasBlockedImages(true)
+        markChanged()
+        notify({
+          message: t('composer.template.inserted'),
+          severity: 'success'
+        })
+        return
+      }
       const isEmpty =
         subject.trim() === '' &&
         writtenText('', getEditorHtml(editor)).trim() === ''
@@ -1354,17 +1469,49 @@ function LoadedComposerForm({
         }
         mode = choice === 'confirm' ? 'insert' : 'replace'
       }
+      const toAdd = templateFilesToAdd(loaded.attachments, mode === 'replace')
+      if (toAdd === null) return
       const body = removeSignatures(loaded.html)
+      const current = identities.find(candidate => candidate.id === identityId)
       if (mode === 'replace') {
         editor.chain().focus().setContent(body).run()
-        const current = identities.find(
-          candidate => candidate.id === identityId
-        )
         replaceSignature(editor, current ? signatureHtml(current) : null)
         changeSubject(loaded.subject)
+        const bcc = mergeRecipients(loaded.recipients.bcc, identityBcc(current))
+        setRecipients({ ...loaded.recipients, bcc })
+        // The automatic Bcc of the identity stays seen
+        setShown(
+          new Set([
+            ...loaded.shown,
+            ...(bcc.length > 0 ? ['bcc' as const] : [])
+          ])
+        )
+        // Sending anonymously belongs to the identity, which stays
+        setOptions(current => ({
+          ...loaded.options,
+          isAnonymous: current.isAnonymous
+        }))
+        for (const file of files.currentAttachments()) files.remove(file.id)
+        for (const file of toAdd) files.addUploaded(file)
       } else {
         if (subject.trim() === '') changeSubject(loaded.subject)
         editor.chain().focus().insertContent(body).run()
+        setRecipients(lists => ({
+          to: mergeRecipients(lists.to, loaded.recipients.to),
+          cc: mergeRecipients(lists.cc, loaded.recipients.cc),
+          bcc: mergeRecipients(lists.bcc, loaded.recipients.bcc),
+          replyTo: mergeRecipients(lists.replyTo, loaded.recipients.replyTo)
+        }))
+        setShown(kinds => new Set([...kinds, ...loaded.shown]))
+        // The options the template has go on, the message's stay
+        setOptions(current => ({
+          ...current,
+          requestReadReceipt:
+            current.requestReadReceipt || loaded.options.requestReadReceipt,
+          isImportant: current.isImportant || loaded.options.isImportant,
+          isRestricted: current.isRestricted || loaded.options.isRestricted
+        }))
+        for (const file of toAdd) files.addUploaded(file)
       }
       if (loaded.hasBlockedImages) setHasBlockedImages(true)
       markChanged()
@@ -1720,7 +1867,8 @@ function LoadedComposerForm({
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault()
-      void handleSend()
+      if (isTemplateEditor) handleSaveEditedTemplate()
+      else void handleSend()
     }
   }
 
@@ -1882,6 +2030,25 @@ function LoadedComposerForm({
       data-testid="composer-send-button"
     />
   )
+  // A template being edited is saved, not sent
+  const saveTemplateButton = isPhone ? (
+    <ActionIconButton
+      label={t('composer.template.saveButton')}
+      onClick={handleSaveEditedTemplate}
+      data-testid="composer-save-template-button"
+    >
+      <ActionIcon icon={Archive} />
+    </ActionIconButton>
+  ) : (
+    <PillButton
+      label={t('composer.template.saveButton')}
+      icon={Archive}
+      width={128}
+      onClick={handleSaveEditedTemplate}
+      data-testid="composer-save-template-button"
+    />
+  )
+  const primaryButton = isTemplateEditor ? saveTemplateButton : sendButton
   const sendingDialog = (
     <SendingDialog
       open={isSending && !isSendingDialogClosed}
@@ -1934,7 +2101,7 @@ function LoadedComposerForm({
           <MenuItemLabel label={labels.link} />
         </MenuItem>
       ) : null}
-      {isPhone ? (
+      {isPhone && !isTemplateEditor ? (
         <MenuItem
           onClick={handleSaveDraft}
           data-testid="composer-save-draft-item"
@@ -1986,7 +2153,7 @@ function LoadedComposerForm({
       </MenuItem>
       {/* The answer to a restricted email quotes it: no copy of it in
           Templates, from where it could go to anyone, and no print */}
-      {isRestrictedLocked ? null : (
+      {isRestrictedLocked || isTemplateEditor ? null : (
         <MenuItem
           onClick={handleSaveTemplate}
           data-testid="composer-save-template-item"
@@ -2106,7 +2273,7 @@ function LoadedComposerForm({
           ) : null}
         </MenuItem>
       ) : null}
-      {isPhone ? (
+      {isPhone && !isTemplateEditor ? (
         <MenuItem
           onClick={() => {
             setMoreAnchor(null)
@@ -2156,7 +2323,7 @@ function LoadedComposerForm({
             {attachButton}
             {imageButton}
             {driveButton}
-            {sendButton}
+            {primaryButton}
             {moreButton}
             {fileInput}
             {saveStatus}
@@ -2436,15 +2603,21 @@ function LoadedComposerForm({
             {moreButton}
             {fileInput}
             {saveStatus}
-            <ActionIconButton
-              label={t('composer.draft.delete')}
-              onClick={handleDeleteDraft}
-              data-testid="composer-delete-draft-button"
-            >
-              <ActionIcon icon={Trash} />
-            </ActionIconButton>
-            {saveDraftButton}
-            <span className="u-ml-1">{sendButton}</span>
+            {/* A template being edited has no draft to delete: closing
+                the window drops its changes */}
+            {isTemplateEditor ? null : (
+              <>
+                <ActionIconButton
+                  label={t('composer.draft.delete')}
+                  onClick={handleDeleteDraft}
+                  data-testid="composer-delete-draft-button"
+                >
+                  <ActionIcon icon={Trash} />
+                </ActionIconButton>
+                {saveDraftButton}
+              </>
+            )}
+            <span className="u-ml-1">{primaryButton}</span>
           </Box>
         )}
         {moreMenu}
@@ -2464,6 +2637,7 @@ function LoadedComposerForm({
         <TemplatePicker
           open={isPickerOpen}
           onClose={handleClosePicker}
+          anchorEl={pickerAnchor}
           mailboxes={mailboxes}
           onPick={template => {
             void handleInsertTemplate(template)

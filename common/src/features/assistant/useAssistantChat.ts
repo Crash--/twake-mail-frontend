@@ -1,7 +1,8 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useState, type RefObject } from 'react'
 
 import { useAuthService } from '@common/features/auth/AuthProvider'
+import type { AuthService } from '@common/features/auth/types'
 import { emailKeys } from '@common/features/email/queries'
 import { mailboxKeys } from '@common/features/mailbox/queries'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
@@ -146,6 +147,44 @@ function logError(error: unknown): void {
   console.error('[assistant] Cannot reach the assistant', error)
 }
 
+/** Why the last call failed, and whether sending it again can help */
+function describeFailure(failure: ChatFailure | null): {
+  error: AssistantError | null
+  canRetry: boolean
+} {
+  if (failure === null) return { error: null, canRetry: false }
+  return { error: failure.error, canRetry: failure.error !== 'closed' }
+}
+
+/** What an action of the assistant may have changed */
+function refreshMail(queryClient: QueryClient, accountId: string): void {
+  for (const queryKey of [
+    emailKeys.all(accountId),
+    mailboxKeys.all(accountId),
+    searchKeys.all(accountId)
+  ]) {
+    queryClient.invalidateQueries({ queryKey }).catch(logError)
+  }
+}
+
+/** Calls the Harness with the user's token, a failure as a result */
+async function callHarness(
+  auth: AuthService,
+  request: (
+    authorization: string
+  ) => Promise<AssistantResult<AssistantTurn | null>>
+): Promise<AssistantResult<AssistantTurn | null>> {
+  try {
+    const authorization = await auth.getAuthorizationHeader()
+    return authorization === null
+      ? { ok: false, error: 'failed' }
+      : await request(authorization)
+  } catch (error) {
+    logError(error)
+    return { ok: false, error: 'failed' }
+  }
+}
+
 /**
  * The conversation with the assistant of the Harness at `apiUrl`. It lives
  * as long as the component that calls it, which stays mounted while the bar
@@ -176,15 +215,7 @@ export function useAssistantChat(
     ) => Promise<AssistantResult<AssistantTurn | null>>
   ): Promise<AssistantResult<AssistantTurn | null>> => {
     setState(current => startTurn(current, start))
-    try {
-      const authorization = await auth.getAuthorizationHeader()
-      return authorization === null
-        ? { ok: false, error: 'failed' }
-        : await request(authorization)
-    } catch (error) {
-      logError(error)
-      return { ok: false, error: 'failed' }
-    }
+    return callHarness(auth, request)
   }
 
   const settleWith = (
@@ -221,13 +252,7 @@ export function useAssistantChat(
       .then(result => {
         // An answer after an approval: the action ran, the lists may differ
         if (result.ok && result.value !== null) {
-          for (const queryKey of [
-            emailKeys.all(accountId),
-            mailboxKeys.all(accountId),
-            searchKeys.all(accountId)
-          ]) {
-            queryClient.invalidateQueries({ queryKey }).catch(logError)
-          }
+          refreshMail(queryClient, accountId)
         }
         settleWith(result, action)
       })
@@ -245,8 +270,7 @@ export function useAssistantChat(
     items: state.items,
     pending: state.pending,
     isBusy: state.isBusy,
-    error: failure?.error ?? null,
-    canRetry: failure !== null && failure.error !== 'closed',
+    ...describeFailure(failure),
     draft: state.draft,
     setDraft: draft => {
       setState(current => ({ ...current, draft }))

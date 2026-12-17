@@ -31,6 +31,21 @@ const FIELD_SX = {
 
 const INPUT_SX = { flex: 1, minWidth: 0 } as const
 
+/** The text of the field: the caller's when it gives one, else its own */
+function useFieldText(
+  value: string | undefined,
+  onValueChange: ((value: string) => void) | undefined
+): [string, (next: string) => void] {
+  const [ownText, setOwnText] = useState('')
+  return [
+    value ?? ownText,
+    next => {
+      onValueChange?.(next)
+      if (value === undefined) setOwnText(next)
+    }
+  ]
+}
+
 export interface AssistantFieldProps {
   /** Accessible name of the field ("Ask the assistant") */
   label: string
@@ -72,12 +87,8 @@ export function AssistantField({
   inputRef,
   testIds
 }: AssistantFieldProps): ReactElement {
-  const [ownText, setOwnText] = useState('')
-  const text = value ?? ownText
-  const setText = (next: string): void => {
-    onValueChange?.(next)
-    if (value === undefined) setOwnText(next)
-  }
+  const ids = testIds ?? {}
+  const [text, setText] = useFieldText(value, onValueChange)
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key === 'Escape') {
@@ -107,7 +118,7 @@ export function AssistantField({
         inputProps={{
           'aria-label': label,
           'aria-busy': isBusy,
-          'data-testid': testIds?.input
+          'data-testid': ids.input
         }}
       />
       {isBusy ? <CircularProgress size={20} aria-label={busyLabel} /> : null}
@@ -116,7 +127,7 @@ export function AssistantField({
           size="small"
           aria-label={closeLabel}
           onClick={onClose}
-          data-testid={testIds?.close}
+          data-testid={ids.close}
         >
           <Icon icon={Cross} size={20} />
         </IconButton>

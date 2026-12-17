@@ -60,10 +60,12 @@ test.describe('ASSIST the assistant of the search row', () => {
     await expect(
       assistant.conversation.getByRole('group', { name: 'You' })
     ).toContainText(SENTENCE)
-    // The answer, then the action that waits for the user, as two messages
-    await expect(
-      assistant.conversation.getByRole('group', { name: 'Assistant' })
-    ).toContainText(['I found 4 newsletters', PENDING.request])
+    // The answer then the action that waits for the user, in one group
+    const reply = assistant.conversation.getByRole('group', {
+      name: 'Assistant'
+    })
+    await expect(reply).toContainText('I found 4 newsletters')
+    await expect(reply).toContainText(PENDING.request)
     await expect(assistant.allowButton).toBeVisible()
     await expect(assistant.refuseButton).toBeVisible()
     expect(assistant.requests).toEqual([

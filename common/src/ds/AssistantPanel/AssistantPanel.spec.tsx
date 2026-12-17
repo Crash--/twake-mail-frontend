@@ -6,24 +6,42 @@ import { renderDs } from '@/ds/testing/renderDs'
 import { AssistantPanel } from './AssistantPanel'
 
 describe('AssistantPanel', () => {
-  it('keeps an empty live region, and no region, while there is nothing to show', () => {
+  it('keeps an empty live region while there is nothing to announce', () => {
     renderDs(<AssistantPanel label="Conversation" hasContent={false} />)
 
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
     expect(screen.queryByRole('region')).toBe(null)
   })
 
-  it('is a named region with what is said in its live region', () => {
+  it('announces what it is given in its live region, and only that', () => {
     renderDs(
-      <AssistantPanel label="Conversation" hasContent>
-        <p>Found 2 emails</p>
+      <AssistantPanel
+        label="Conversation"
+        hasContent
+        announcement="Found 2 emails"
+      >
+        <p>Older line</p>
       </AssistantPanel>
     )
 
     const region = screen.getByRole('region', { name: 'Conversation' })
+    const status = within(region).getByRole('status')
+    expect(status).toHaveTextContent(/^Found 2 emails$/)
+    expect(status).not.toHaveTextContent('Older line')
+  })
+
+  it('shows the content in the region, outside of any live region', () => {
+    renderDs(
+      <AssistantPanel label="Conversation" hasContent announcement="Hi">
+        <p>Archive them?</p>
+      </AssistantPanel>
+    )
+
+    const line = screen.getByText('Archive them?')
     expect(
-      within(within(region).getByRole('status')).getByText('Found 2 emails')
-    ).toBeVisible()
+      screen.getByRole('region', { name: 'Conversation' })
+    ).toContainElement(line)
+    expect(line.closest('[role="status"], [aria-live]')).toBe(null)
   })
 
   it('shows the actions outside of the live region', () => {
@@ -31,6 +49,7 @@ describe('AssistantPanel', () => {
       <AssistantPanel
         label="Conversation"
         hasContent
+        announcement="Archive them?"
         actions={<button type="button">Allow</button>}
       >
         <p>Archive them?</p>

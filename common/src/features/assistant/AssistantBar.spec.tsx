@@ -271,7 +271,7 @@ describe('AssistantBar: a message', () => {
 
     await ask('find the invoices')
 
-    const reply = await screen.findByText('Here are your invoices')
+    const reply = (await screen.findAllByText('Here are your invoices'))[0]
     const message = screen.getByText('find the invoices')
     expect(
       message.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING
@@ -393,7 +393,7 @@ describe('AssistantBar: an action to approve', () => {
       await ask('archive Bob')
       await userEvent.click(await screen.findByTestId(testId))
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(
+      expect(await within(panel()).findByRole('alert')).toHaveTextContent(
         'This request was already answered or expired.'
       )
       expect(screen.queryByTestId('assistant-allow')).toBe(null)
@@ -475,7 +475,7 @@ describe('AssistantBar: errors', () => {
 
     await ask('hello')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(await within(panel()).findByRole('alert')).toHaveTextContent(message)
     expect(screen.getByTestId('assistant-input')).not.toHaveAttribute(
       'aria-busy',
       'true'
@@ -488,7 +488,7 @@ describe('AssistantBar: errors', () => {
     await openBar()
 
     await ask('hello')
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await within(panel()).findByRole('alert')).toHaveTextContent(
       'The assistant did not answer. Try again.'
     )
 
@@ -505,7 +505,7 @@ describe('AssistantBar: errors', () => {
 
     await ask('hello')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await within(panel()).findByRole('alert')).toHaveTextContent(
       'The assistant did not answer. Try again.'
     )
     expect(calls).toHaveLength(0)
@@ -527,7 +527,7 @@ describe('AssistantBar: errors', () => {
 
     await ask('hello')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await within(panel()).findByRole('alert')).toHaveTextContent(
       'The assistant did not answer. Try again.'
     )
     expect(calls).toHaveLength(0)
@@ -543,7 +543,7 @@ describe('AssistantBar: errors', () => {
     await ask('archive Bob')
     await userEvent.click(await screen.findByTestId('assistant-allow'))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await within(panel()).findByRole('alert')).toHaveTextContent(
       'The assistant is busy, try again later.'
     )
   })
@@ -680,7 +680,9 @@ describe('AssistantBar: closing keeps the conversation', () => {
 
     await release(answer('Here are your invoices'))
 
-    expect(await screen.findByText('The assistant answered')).toBeVisible()
+    expect(
+      (await screen.findAllByText('The assistant answered')).length
+    ).toBeGreaterThanOrEqual(1)
     await openBar()
     expect(within(panel()).getByText('Here are your invoices')).toBeVisible()
   })
@@ -697,7 +699,9 @@ describe('AssistantBar: closing keeps the conversation', () => {
 
     await release(answer('Done, 3 emails archived'))
 
-    expect(await screen.findByText('The assistant answered')).toBeVisible()
+    expect(
+      (await screen.findAllByText('The assistant answered')).length
+    ).toBeGreaterThanOrEqual(1)
     await openBar()
     expect(within(panel()).getByText('Done, 3 emails archived')).toBeVisible()
   })
@@ -734,7 +738,7 @@ describe('AssistantBar: errors in the panel', () => {
     await openBar()
 
     await ask('find the invoices')
-    await screen.findByRole('alert')
+    await within(panel()).findByRole('alert')
 
     expect(screen.getByTestId('assistant-input')).toHaveValue(
       'find the invoices'
@@ -749,7 +753,7 @@ describe('AssistantBar: errors in the panel', () => {
     renderBar()
     await openBar()
     await ask('hello')
-    await screen.findByRole('alert')
+    await within(panel()).findByRole('alert')
 
     const retry = screen.getByRole('button', { name: 'Retry' })
     expect(retry).toBe(screen.getByTestId('assistant-retry'))
@@ -757,30 +761,33 @@ describe('AssistantBar: errors in the panel', () => {
 
     expect(await screen.findByText('Back online')).toBeVisible()
     expect(bodyOf(calls[1])).toEqual({ message: 'hello' })
-    expect(screen.queryByRole('alert')).toBe(null)
+    expect(within(panel()).queryByRole('alert')).toBe(null)
     expect(screen.queryByTestId('assistant-retry')).toBe(null)
   })
 
   it.each([
-    ['assistant-allow', 'approve'],
-    ['assistant-refuse', 'refuse']
-  ])('"Retry" sends the failed %s decision again', async (testId, path) => {
-    const { calls } = mockHarness(
-      answer('I need your OK', { pending_call: PENDING_CALL }),
-      json({}, 500),
-      answer('Done')
-    )
-    renderBar()
-    await openBar()
-    await ask('archive Bob')
-    await userEvent.click(await screen.findByTestId(testId))
-    await screen.findByRole('alert')
+    ['assistant-allow', 'approve', answer('Done'), 'Done'],
+    ['assistant-refuse', 'refuse', json({ status: 'refused' }), 'Refused']
+  ])(
+    '"Retry" sends the failed %s decision again',
+    async (testId, path, outcome, text) => {
+      const { calls } = mockHarness(
+        answer('I need your OK', { pending_call: PENDING_CALL }),
+        json({}, 500),
+        outcome
+      )
+      renderBar()
+      await openBar()
+      await ask('archive Bob')
+      await userEvent.click(await screen.findByTestId(testId))
+      await within(panel()).findByRole('alert')
 
-    await userEvent.click(screen.getByTestId('assistant-retry'))
+      await userEvent.click(screen.getByTestId('assistant-retry'))
 
-    expect(await screen.findByText('Done')).toBeVisible()
-    expect(calls[2]?.url).toBe(`${API}/v1/pending-calls/call-1/${path}`)
-  })
+      expect(await screen.findByText(text)).toBeVisible()
+      expect(calls[2]?.url).toBe(`${API}/v1/pending-calls/call-1/${path}`)
+    }
+  )
 
   it('shows no toast besides the alert of the panel', async () => {
     mockHarness(json({}, 500))
@@ -790,7 +797,10 @@ describe('AssistantBar: errors in the panel', () => {
     await ask('hello')
 
     await within(panel()).findByRole('alert')
-    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    // The app toast region keeps an empty alert of its own: none says anything
+    expect(
+      screen.getAllByRole('alert').filter(alert => alert.textContent !== '')
+    ).toHaveLength(1)
   })
 })
 
@@ -925,5 +935,92 @@ describe('AssistantBar: line breaks', () => {
     expect(text.textContent).toBe('First line\nSecond line')
     // jsdom lays nothing out: the white-space style is what shows it
     expect(getComputedStyle(text).whiteSpace).toMatch(/^pre-(wrap|line)$/)
+  })
+})
+
+describe('AssistantBar: live regions (RGAA)', () => {
+  const LIVE = '[role="status"], [role="alert"], [aria-live]'
+
+  function expectNoButtonInALiveRegion(): void {
+    const buttons = within(panel()).getAllByRole('button')
+    expect(buttons.length).toBeGreaterThan(0)
+    for (const button of buttons) {
+      expect(button.closest(LIVE)).toBe(null)
+    }
+  }
+
+  it('keeps Allow, Refuse and New conversation out of any live region', async () => {
+    mockHarness(answer('I need your OK', { pending_call: PENDING_CALL }))
+    renderBar()
+    await openBar()
+
+    await ask('archive Bob')
+    await screen.findByTestId('assistant-allow')
+
+    expectNoButtonInALiveRegion()
+  })
+
+  it('keeps Retry out of any live region, and next to a text-only alert', async () => {
+    mockHarness(json({}, 500))
+    renderBar()
+    await openBar()
+
+    await ask('hello')
+
+    const alert = await within(panel()).findByRole('alert')
+    const retry = screen.getByTestId('assistant-retry')
+    expect(alert).toHaveTextContent('The assistant did not answer. Try again.')
+    expect(alert).not.toContainElement(retry)
+    expectNoButtonInALiveRegion()
+  })
+
+  it('keeps the example prompts out of any live region', async () => {
+    renderBar()
+    await openBar()
+
+    expectNoButtonInALiveRegion()
+  })
+
+  it('announces only the latest answer, once, in the status of the panel', async () => {
+    mockHarness(answer('One'), answer('Two'))
+    renderBar()
+    await openBar()
+
+    await ask('a')
+    await screen.findAllByText('One')
+    expect(within(panel()).getByRole('status')).toHaveTextContent(/^One$/)
+
+    await ask('b')
+    await screen.findAllByText('Two')
+    expect(within(panel()).getByRole('status')).toHaveTextContent(/^Two$/)
+  })
+
+  it('announces "Working…" while busy, and none of the conversation', async () => {
+    const { release } = mockPendingHarness()
+    renderBar()
+    await openBar()
+
+    await ask('sort my mail')
+
+    const status = within(panel()).getByRole('status')
+    expect(status).toHaveTextContent(/^Working…$/)
+    expect(status).not.toHaveTextContent('sort my mail')
+    await release(answer('Sorted'))
+    await screen.findAllByText('Sorted')
+  })
+
+  it('keeps the visible conversation outside the status', async () => {
+    mockHarness(answer('One'))
+    renderBar()
+    await openBar()
+
+    await ask('first')
+    await screen.findAllByText('One')
+
+    const status = within(panel()).getByRole('status')
+    for (const group of within(panel()).getAllByRole('group')) {
+      expect(status).not.toContainElement(group)
+      expect(group.closest(LIVE)).toBe(null)
+    }
   })
 })

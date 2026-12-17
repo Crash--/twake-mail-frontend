@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useAuthService } from '@common/features/auth/AuthProvider'
 import { emailKeys } from '@common/features/email/queries'
 import { mailboxKeys } from '@common/features/mailbox/queries'
+import { searchKeys } from '@common/features/search/queries'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
 import { useI18n } from '@common/i18n/useI18n'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
@@ -107,7 +108,7 @@ function logError(error: unknown): void {
  * The conversation with the assistant of the Harness at `apiUrl`, as long as
  * the component that calls it stays mounted: closing the bar drops it. A
  * failure is announced as a notification (`role="alert"`). Each call carries the authorization header of the auth service. Once an
- * approved action has answered, the emails and the mailboxes are fetched
+ * approved action has answered, the emails, the mailboxes and the search results are fetched
  * again, as the assistant may have moved or deleted some.
  *
  * Used by: AssistantSession
@@ -175,6 +176,9 @@ export function useAssistantChat(apiUrl: string): AssistantChat {
             .catch(logError)
           queryClient
             .invalidateQueries({ queryKey: mailboxKeys.all(accountId) })
+            .catch(logError)
+          queryClient
+            .invalidateQueries({ queryKey: searchKeys.all(accountId) })
             .catch(logError)
         }
         settleWith(result)

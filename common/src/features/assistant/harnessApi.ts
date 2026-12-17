@@ -52,7 +52,10 @@ function toPendingCall(value: unknown): PendingCall | null {
   if (!isRecord(value) || typeof value.id !== 'string') return null
   return {
     id: value.id,
-    request: typeof value.request === 'string' ? value.request : null
+    request:
+      typeof value.request === 'string' && value.request !== ''
+        ? value.request
+        : null
   }
 }
 

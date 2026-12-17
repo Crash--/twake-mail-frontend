@@ -570,3 +570,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), [#1355](https://github.com/Crash--/twake-mail-frontend/issues/1355)
 - Why: a single checked avatar did not tell that the other rows can be selected too, nor that Shift+click selects a range.
 - Scope: mobile, tablet and the desktop split view, the email lists.
+
+## 2026-12-17, [Product] An assistant button next to the search talks to the Twake Harness
+
+- Decision: with `ASSISTANT_API_URL` (https) set and an OIDC sign-in, a button left of the search field (desktop search row, top bar of tablets and phones, not the bar of the search results) replaces the search with a field that posts the messages of the user to the Twake Harness (`POST /v1/chat`, with the bearer token of the user). The answers show in a panel under the field; an action that needs the user shows Allow and Refuse (`/v1/pending-calls/:id/approve|refuse`), and after an approval the emails and the mailboxes are fetched again. Escape or the close button bring the search back, the focus on the button, and the conversation is forgotten. HTTP Basic has no bearer token: no button. The image and the Helm chart add the origin of `ASSISTANT_API_URL` to `connect-src`.
+- Decided by: Clément Guyon, 2026-12-17
+- Why: the assistant is reached from where the user already looks for mail, with the Harness (and its contracts) as the brain, instead of the separate iframe panel of [#671](https://github.com/Crash--/twake-mail-frontend/pull/671), which stays its own work.
+- Scope: desktop and mobile, `common/src/features/assistant/`, `MailSearchBar`, deployment (`ASSISTANT_API_URL`). The Harness must accept the audience of the token of Mail and answer CORS for the origin of the app.

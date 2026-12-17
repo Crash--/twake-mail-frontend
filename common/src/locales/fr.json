@@ -635,6 +635,22 @@
     "hideSignature": "Cacher la signature",
     "showSignature": "Afficher la signature"
   },
+  "assistant": {
+    "open": "Demander à l'assistant",
+    "placeholder": "Triez, cherchez, classez vos e-mails…",
+    "close": "Fermer l'assistant",
+    "working": "L'assistant travaille…",
+    "conversation": "Conversation avec l'assistant",
+    "allow": "Autoriser",
+    "refuse": "Refuser",
+    "refused": "Refusé",
+    "error": {
+      "busy": "L'assistant est occupé, réessayez plus tard.",
+      "forbidden": "Votre assistant n'est pas disponible pour votre compte.",
+      "closed": "Cette demande a déjà reçu une réponse ou a expiré.",
+      "failed": "L'assistant n'a pas répondu. Réessayez."
+    }
+  },
   "layout": {
     "navigation": "Navigation",
     "resizeList": "Redimensionner la liste des e-mails"

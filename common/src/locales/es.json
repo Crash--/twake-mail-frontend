@@ -635,6 +635,22 @@
     "hideSignature": "Ocultar firma",
     "showSignature": "Mostrar firma"
   },
+  "assistant": {
+    "open": "Preguntar al asistente",
+    "placeholder": "Ordena, busca, archiva tus correos…",
+    "close": "Cerrar el asistente",
+    "working": "El asistente está trabajando…",
+    "conversation": "Conversación con el asistente",
+    "allow": "Permitir",
+    "refuse": "Rechazar",
+    "refused": "Rechazado",
+    "error": {
+      "busy": "El asistente está ocupado, inténtalo de nuevo más tarde.",
+      "forbidden": "Tu asistente no está disponible para tu cuenta.",
+      "closed": "Esta solicitud ya fue respondida o ha caducado.",
+      "failed": "El asistente no ha respondido. Inténtalo de nuevo."
+    }
+  },
   "layout": {
     "navigation": "Navegación",
     "resizeList": "Cambiar el tamaño de la lista de correos"

@@ -635,6 +635,22 @@
     "hideSignature": "Ẩn chữ ký",
     "showSignature": "Hiện chữ ký"
   },
+  "assistant": {
+    "open": "Hỏi trợ lý",
+    "placeholder": "Sắp xếp, tìm, phân loại email của bạn…",
+    "close": "Đóng trợ lý",
+    "working": "Trợ lý đang làm việc…",
+    "conversation": "Cuộc trò chuyện với trợ lý",
+    "allow": "Cho phép",
+    "refuse": "Từ chối",
+    "refused": "Đã từ chối",
+    "error": {
+      "busy": "Trợ lý đang bận, hãy thử lại sau.",
+      "forbidden": "Trợ lý không khả dụng cho tài khoản của bạn.",
+      "closed": "Yêu cầu này đã được trả lời hoặc đã hết hạn.",
+      "failed": "Trợ lý không trả lời. Hãy thử lại."
+    }
+  },
   "layout": {
     "navigation": "Điều hướng",
     "resizeList": "Thay đổi kích thước danh sách thư"

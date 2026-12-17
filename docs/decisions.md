@@ -388,7 +388,8 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: chibenwa, 2026-12-03, anfsi#69
 - Why: each of these is a way for a restricted content or answer to reach someone outside the conversation; showing Forward for a moment, or unlocking an answer because its original is gone, would break the promise made to the sender.
 - Scope: desktop and mobile, the reading view, the composer and the attachment preview. Details: `docs/restricted-distribution.md`.
-- 
+-
+
 ## 2026-12-03, [Product] Team mailbox folders take sub-addresses, changed by their managers
 
 - Decision: a folder of a team mailbox, other than its root and its system folders (Inbox, Sent, Trash… under the root), offers sub-addressing as a personal folder does, on the address of the team mailbox (`team+Folder@domain`, the path under the root). A manager of the team mailbox (the `a` right) allows it, disallows it and copies the sub-address; a member copies it when it is on, which James shows them only once it exposes the entry of `anyone` to members (today it does not: a member sees nothing of it).
@@ -573,7 +574,7 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 
 ## 2026-12-17, [Product] Answers are prefixed Re: and Fwd: in every language
 
-- Decision: a reply's subject starts with `Re:` and a forward's with `Fwd:`, whatever the UI language, as Gmail and Apple Mail do; no prefix is added when the subject already starts with a reply or forward prefix, in any case (`Re`, `Fw`, `Fwd`, `AW`, `WG`, `TR`, `SV`, `RV`, `VS`, `Ant`, `Wtr`, `Chuyển tiếp`, with an optional `[n]`). The translated prefixes (`composer.prefix.*`) are gone. This departs from tmail-flutter (`EmailUtils.applyPrefix`).
+- Decision: a reply's subject starts with `Re:` and a forward's with `Fwd:`, whatever the UI language, as Gmail and Apple Mail do; no prefix is added when the subject already starts with a prefix of the same kind, in any case, after mailing-list tags (`[dev]`) and with an optional `[n]`: for a reply `Re`, `AW`, `Antw`, `SV`, `R`, `RIF`, `Odp`; for a forward `Fw`, `Fwd`, `WG`, `TR`, `RV`, `VS`, `VB`, `I`, `Doorst`, `Wtr`, `Chuyển tiếp`. A prefix of the other kind is kept and stacked (`Fwd: Re: Plans`), as Gmail and Apple Mail do; short words that also start ordinary subjects (`WG:`, `VS:`, `TR:`) count as forward prefixes only, so a reply to "WG: agenda" is "Re: WG: agenda". The translated prefixes (`composer.prefix.*`) are gone. This departs from tmail-flutter (`EmailUtils.applyPrefix`).
 - Decided by: Zoé (product), 2026-12-17
 - Why: James puts two messages in one thread only when their base subjects match, and its base subject (RFC 5256) drops only `Re:`, `Fw:` and `Fwd:`: a German reply (`Ant:`) or a French, Spanish, Vietnamese or German forward started a new conversation.
 - Scope: desktop and mobile, the subject of replies, forwards and "Contact the participants" of an invitation.

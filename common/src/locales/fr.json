@@ -908,10 +908,20 @@
         "inbox": "Boîte de réception",
         "smartFeatures": "Fonctions intelligentes",
         "writing": "Rédaction",
-        "teamMailboxes": "Boîtes d'équipe"
+        "teamMailboxes": "Boîtes d'équipe",
+        "quickActions": "Actions rapides"
       },
       "anonymousTeamToggle": "Toujours envoyer anonymement au nom d'une boîte d'équipe",
-      "anonymousTeamDescription": "Les messages envoyés depuis une boîte d'équipe n'incluent pas l'en-tête Sender : les destinataires voient l'adresse de l'équipe, pas la vôtre. Vous pouvez toujours changer ce choix message par message dans le composer."
+      "anonymousTeamDescription": "Les messages envoyés depuis une boîte d'équipe n'incluent pas l'en-tête Sender : les destinataires voient l'adresse de l'équipe, pas la vôtre. Vous pouvez toujours changer ce choix message par message dans le composer.",
+      "quickActionsDescription": "Jusqu'à %{count} boutons affichés au survol d'un message de la liste, avant le bouton « %{more} ».",
+      "quickActionSlot": "Bouton %{number}",
+      "quickActionNone": "Aucun",
+      "quickActions": {
+        "toggleSeen": "Marquer comme lu ou non lu",
+        "toggleStar": "Ajouter ou retirer l'étoile",
+        "remove": "Supprimer",
+        "spam": "Signaler comme spam ou non"
+      }
     },
     "backToMail": "Retour aux e-mails",
     "language": {

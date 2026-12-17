@@ -17,7 +17,7 @@ import {
   type VirtualizedTableColumn,
   type VirtualizedTableRow
 } from '@linagora/twake-mui'
-import type { MouseEvent, ReactElement } from 'react'
+import { Fragment, type MouseEvent, type ReactElement } from 'react'
 import { useHref, useNavigate } from 'react-router'
 
 import { GradientAvatar } from '@/ds/GradientAvatar/GradientAvatar'
@@ -53,6 +53,10 @@ import {
 import { StatusDot } from '@/ds/StatusDot/StatusDot'
 import type { ScreenSize } from '@/ds/useScreenSize/useScreenSize'
 import { hasCalendarEvent } from '@common/features/calendar/calendarHeader'
+import {
+  emailActionItem,
+  type EmailActionId
+} from '@common/features/emailActions/emailActionItems'
 import { useEmailViewReady } from '@common/features/email/useEmailViewReady'
 import { prepareViewTransition } from '@/ds/ViewTransition/viewTransition'
 import {
@@ -75,6 +79,10 @@ import { ActionRequiredTag } from '@common/features/ai/ActionRequiredTag'
 import { LabelChips, labelsOfEmail } from '@common/features/labels/LabelChips'
 import type { Label } from '@linagora/jmap-client-ts/linagora'
 import { HighlightedText } from '@common/features/search/HighlightedText'
+import {
+  DEFAULT_LIST_QUICK_ACTIONS,
+  type ListQuickActionId
+} from '@common/features/settings/listQuickActions'
 
 import type { ConversationOpenState } from './conversationTarget'
 import {
@@ -89,6 +97,28 @@ import { useEmailSelectionContext } from './useEmailSelection'
 
 const CHEVRON_ICON_COLOR = 'var(--twake-palette-text-icon)'
 const SECONDARY_ICON_COLOR = 'var(--twake-palette-text-secondary)'
+
+/** The quick actions running an action of the menus, shown only with it */
+type MenuQuickActionId = 'archive' | 'spam' | 'label-as'
+
+const QUICK_ACTION_TEST_IDS: Record<MenuQuickActionId, string> = {
+  archive: 'email-list-item-archive',
+  spam: 'email-list-item-spam',
+  'label-as': 'email-list-item-label'
+}
+
+/**
+ * A quick action a row shows; one of the menus with the action it runs
+ * (Spam: mark as spam, or not spam in Spam)
+ */
+type ShownQuickAction =
+  | { id: MenuQuickActionId; action: EmailActionId }
+  /** Star or unstar the emails of the menu; null, the row alone */
+  | { id: 'toggle-star'; action: 'star' | 'unstar' | null }
+  | {
+      id: Exclude<ListQuickActionId, MenuQuickActionId | 'toggle-star'>
+      action: null
+    }
 
 /**
  * The columns of the email list, in their order, as tmail-flutter: `lead`
@@ -176,11 +206,20 @@ export interface EmailCellProps {
    * AI feature of tmail-flutter, on when the server offers it)
    */
   showActionRequired?: boolean
+  /** Touch screen: the actions are 44 px touch targets (`getHoverActionsRoom`) */
+  isTouch?: boolean
   /**
-   * The room of the actions of a hovered row at the end of the subject
-   * (`getHoverActionsRoom`: 44 px actions on a touch screen)
+   * The actions shown on hover before "More", in their order (Settings >
+   * Preferences); one the row does not offer is left out
    */
-  hoverActionsRoom?: number
+  quickActions?: readonly ListQuickActionId[]
+  /**
+   * The actions of the menus the row offers (`availableEmailActions`):
+   * whether Archive, Spam or "Label as" show. Left out, they never do
+   */
+  getEmailActions?: (email: EmailListItemData) => ReadonlySet<EmailActionId>
+  /** Runs an action of the menus (Archive, Spam, Label as) on the row */
+  onRunAction?: (email: EmailListItemData, id: EmailActionId) => void
   /**
    * The screen size the list is laid out for, read once by the list rather
    * than by each cell (issue #1091)
@@ -221,7 +260,10 @@ export function EmailCell({
   showImportant = true,
   labels = [],
   showActionRequired = false,
-  hoverActionsRoom = getHoverActionsRoom(false),
+  isTouch = false,
+  quickActions = DEFAULT_LIST_QUICK_ACTIONS,
+  getEmailActions,
+  onRunAction,
   screenSize,
   isHandheld,
   row,
@@ -424,6 +466,107 @@ export function EmailCell({
       data-testid="email-list-item-more"
     />
   )
+  // A toggle keeps its name: aria-pressed carries the state. Run as the
+  // menu does, on the emails the row acts on (the selection it is in)
+  const hoverStarButton = (action: 'star' | 'unstar' | null): ReactElement => {
+    const isPressed = action === null ? isStarred : action === 'unstar'
+    return (
+      <IconAction
+        label={starLabel}
+        icon={isPressed ? Star : StarOutline}
+        aria-pressed={isPressed}
+        onClick={() => {
+          if (action === null) handleToggleStar()
+          else onRunAction?.(email, action)
+        }}
+        tone="icon"
+        iconSize={16}
+        size={ACTION_SIZE}
+        data-testid="email-list-item-hover-star"
+      />
+    )
+  }
+  // An action of the menus, as they name and draw it
+  const menuActionButton = (
+    id: EmailActionId,
+    testId: string
+  ): ReactElement => {
+    const item = emailActionItem(id)
+    return (
+      <IconAction
+        label={t(item.label)}
+        icon={item.icon}
+        onClick={() => {
+          onRunAction?.(email, id)
+        }}
+        tone="icon"
+        iconSize={16}
+        size={ACTION_SIZE}
+        data-testid={testId}
+      />
+    )
+  }
+  /**
+   * The quick actions the row offers, in the order of the settings: the
+   * ones its menu offers for the emails it acts on (folder, rights). Without
+   * the actions of the menu, the ones of the row alone, and none of the
+   * menus
+   */
+  const shownQuickActions = (): readonly ShownQuickAction[] => {
+    const offered =
+      onRunAction === undefined ? null : (getEmailActions?.(email) ?? null)
+    const offers = (...ids: EmailActionId[]): boolean =>
+      offered === null || ids.some(id => offered.has(id))
+    const menuOffers = (id: EmailActionId): boolean => offered?.has(id) === true
+    return quickActions.flatMap((id): ShownQuickAction[] => {
+      switch (id) {
+        case 'archive':
+          return menuOffers('archive') ? [{ id, action: 'archive' }] : []
+        case 'spam':
+          if (menuOffers('not-spam')) return [{ id, action: 'not-spam' }]
+          return menuOffers('mark-as-spam')
+            ? [{ id, action: 'mark-as-spam' }]
+            : []
+        case 'label-as':
+          return menuOffers('label-as') ? [{ id, action: 'label-as' }] : []
+        case 'toggle-star':
+          if (offered === null) return [{ id, action: null }]
+          if (offered.has('unstar')) return [{ id, action: 'unstar' }]
+          return offered.has('star') ? [{ id, action: 'star' }] : []
+        // A draft or a template opens in the composer, not in a tab
+        case 'open-in-new-tab':
+          return openButton === null ? [] : [{ id, action: null }]
+        case 'toggle-seen':
+          return offers('mark-as-read', 'mark-as-unread')
+            ? [{ id, action: null }]
+            : []
+        case 'move':
+          return offers('move') ? [{ id, action: null }] : []
+        case 'remove':
+          return offers('move-to-trash', 'delete-permanently')
+            ? [{ id, action: null }]
+            : []
+      }
+    })
+  }
+  const quickButtonOf = (shown: ShownQuickAction): ReactElement | null => {
+    switch (shown.id) {
+      case 'archive':
+      case 'spam':
+      case 'label-as':
+        return menuActionButton(shown.action, QUICK_ACTION_TEST_IDS[shown.id])
+      case 'toggle-star':
+        return hoverStarButton(shown.action)
+      case 'open-in-new-tab':
+        return openButton
+      case 'toggle-seen':
+        return seenButton
+      case 'move':
+        return moveButton
+      case 'remove':
+        return removeButton
+    }
+  }
   const isSelected = selection?.isSelected(email.id) ?? false
   const handleSelect = (event: MouseEvent<HTMLElement>): void => {
     selection?.toggle(email.id, event.shiftKey)
@@ -677,7 +820,14 @@ export function EmailCell({
               // As tmail-flutter: the preview stops before the date of the
               // row, and before the actions on hover (they run out of the
               // narrow cell of the date over this room)
-              <RowHoverSpace gap={HOVER_DATE_GAP} hoverWidth={hoverActionsRoom}>
+              <RowHoverSpace
+                gap={HOVER_DATE_GAP}
+                // The quick actions of the row, then "More"
+                hoverWidth={getHoverActionsRoom(
+                  isTouch,
+                  shownQuickActions().length + 1
+                )}
+              >
                 {mailboxNames === null ? null : (
                   <MailboxTag name={mailboxNames} label={mailboxNames} />
                 )}
@@ -708,7 +858,7 @@ export function EmailCell({
     case 'trailing':
       return (
         // Mounted once the row is hovered or focused: a list mounts its
-        // rows without these five buttons and their tooltips
+        // rows without these buttons and their tooltips
         <RowHoverActions
           lazy
           replaces={
@@ -720,10 +870,9 @@ export function EmailCell({
             </>
           }
         >
-          {openButton}
-          {seenButton}
-          {moveButton}
-          {removeButton}
+          {shownQuickActions().map(shown => (
+            <Fragment key={shown.id}>{quickButtonOf(shown)}</Fragment>
+          ))}
           {moreButton}
         </RowHoverActions>
       )

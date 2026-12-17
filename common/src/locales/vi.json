@@ -908,10 +908,20 @@
         "inbox": "Hộp thư đến",
         "smartFeatures": "Tính năng thông minh",
         "writing": "Soạn thư",
-        "teamMailboxes": "Hộp thư nhóm"
+        "teamMailboxes": "Hộp thư nhóm",
+        "quickActions": "Thao tác nhanh"
       },
       "anonymousTeamToggle": "Luôn gửi ẩn danh khi gửi từ hộp thư nhóm",
-      "anonymousTeamDescription": "Thư gửi từ hộp thư nhóm không có tiêu đề Sender: người nhận thấy địa chỉ của nhóm, không phải của bạn. Bạn vẫn có thể thay đổi cho từng thư trong trình soạn thư."
+      "anonymousTeamDescription": "Thư gửi từ hộp thư nhóm không có tiêu đề Sender: người nhận thấy địa chỉ của nhóm, không phải của bạn. Bạn vẫn có thể thay đổi cho từng thư trong trình soạn thư.",
+      "quickActionsDescription": "Tối đa %{count} nút hiển thị khi di con trỏ lên một thư trong danh sách, trước nút \"%{more}\".",
+      "quickActionSlot": "Nút %{number}",
+      "quickActionNone": "Không có",
+      "quickActions": {
+        "toggleSeen": "Đánh dấu đã đọc hoặc chưa đọc",
+        "toggleStar": "Gắn sao hoặc bỏ gắn sao",
+        "remove": "Xóa",
+        "spam": "Đánh dấu là thư rác hoặc không phải thư rác"
+      }
     },
     "backToMail": "Quay lại hộp thư",
     "language": {

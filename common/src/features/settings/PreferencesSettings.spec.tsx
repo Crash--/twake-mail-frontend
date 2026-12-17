@@ -175,6 +175,50 @@ describe('PreferencesSettings', () => {
     })
   })
 
+  it('picks the quick actions of the list, 4 at most, kept on the server', async () => {
+    const server = makeFakeJmapServer({
+      capabilities: FAKE_LINAGORA_CAPABILITIES
+    })
+    const settings = installFakeSettings(server)
+    renderWithProviders(
+      <PreferencesSettings section={preferencesSection()} />,
+      { jmapServer: server, withJmapSession: true }
+    )
+
+    // The buttons the list had before
+    const second = await screen.findByRole('combobox', { name: 'Button 2' })
+    expect(second).toHaveTextContent('Mark as read or unread')
+    expect(
+      screen.getByRole('combobox', { name: 'Button 1' })
+    ).toHaveTextContent('Open in new tab')
+
+    await userEvent.click(second)
+    // The action of another button is not offered twice
+    expect(
+      screen.getByRole('option', { name: 'Move message' })
+    ).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(
+      screen.getByRole('option', { name: 'Archive message' })
+    )
+    await waitFor(() => {
+      expect(settings.settings()).toEqual({
+        'list.quick-actions': 'open-in-new-tab,archive,move,remove'
+      })
+    })
+
+    // "None" empties a button, the next ones move up
+    await userEvent.click(screen.getByRole('combobox', { name: 'Button 1' }))
+    await userEvent.click(screen.getByRole('option', { name: 'None' }))
+    await waitFor(() => {
+      expect(settings.settings()).toEqual({
+        'list.quick-actions': 'archive,move,remove'
+      })
+    })
+    expect(
+      screen.getByRole('combobox', { name: 'Button 4' })
+    ).toHaveTextContent('None')
+  })
+
   it('blocks remote images once the user turns it on, off by default', async () => {
     const server = makeFakeJmapServer({
       capabilities: FAKE_LINAGORA_CAPABILITIES

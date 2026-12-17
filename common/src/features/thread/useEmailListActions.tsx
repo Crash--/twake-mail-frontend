@@ -15,12 +15,14 @@ import {
 } from '@common/features/emailActions/EmailActionsMenu'
 import { fetchMailboxEmails } from '@common/features/emailActions/mailboxEmails'
 import type { TargetEmail } from '@common/features/emailActions/planEmailChanges'
+import { withoutConversationSentAndDrafts } from '@common/features/emailActions/useEmailActions'
 import { useRunEmailAction } from '@common/features/emailActions/useRunEmailAction'
 import {
   deletesForever,
   useRemoveEmails
 } from '@common/features/emailActions/useRemoveEmails'
 import type { MailboxSummary } from '@common/features/mailbox/queries'
+import { useMailboxes } from '@common/features/mailbox/useMailboxes'
 import { EmptyFolderBanner } from '@common/features/mailboxActions/EmptyFolderBanner'
 import { useTeamMailboxEmbed } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
 import { useI18n } from '@common/i18n/useI18n'
@@ -122,6 +124,7 @@ export function useEmailListActions({
   const removeEmails = useRemoveEmails()
   const runEmailAction = useRunEmailAction()
   const isFramed = useTeamMailboxEmbed() !== null
+  const mailboxes = useMailboxes()
   const [menu, setMenu] = useState<{
     anchor: EmailActionsMenuAnchor
     emails: readonly TargetEmail[]
@@ -242,7 +245,14 @@ export function useEmailListActions({
   const onRowDragStart = useCallback(
     (row: VirtualizedTableRow, event: DragEvent<HTMLElement>): void => {
       if (!isEmailRow(row)) return
-      const emailIds = targetsOf(row).map(email => email.id)
+      // A drop moves them: out of a folder, the other emails of the
+      // conversations stay in Sent and Drafts, as for the other moves
+      const targets = targetsOf(row)
+      const emailIds = (
+        mailboxId === null
+          ? withoutConversationSentAndDrafts(targets, mailboxes.data ?? [])
+          : targets
+      ).map(email => email.id)
       const dragged: DraggedEmails = { mailboxId, emailIds }
       event.dataTransfer.setData(DRAGGED_EMAILS_TYPE, JSON.stringify(dragged))
       event.dataTransfer.effectAllowed = 'move'
@@ -251,7 +261,7 @@ export function useEmailListActions({
         t('emailActions.drag', { smart_count: emailIds.length })
       )
     },
-    [targetsOf, mailboxId, t]
+    [targetsOf, mailboxId, mailboxes.data, t]
   )
 
   const handleCloseMenu = useCallback((): void => {

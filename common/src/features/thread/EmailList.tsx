@@ -396,11 +396,20 @@ export function EmailList(props: EmailListProps): ReactElement {
     [query.data, hasSides, mailAddress, meLabel, sentId, teamMailboxIds, sides]
   )
   const isOnline = useOnlineStatus()
-  // The actions on a conversation act on all its emails of its side
+  // The actions on a conversation act on all its emails of its side; out
+  // of a folder, a move leaves the other ones in Sent and Drafts
   const expandTargets = useCallback(
     (rows: readonly EmailListItemData[]): TargetEmail[] => {
       const byId = new Map(emails.map(row => [row.id, row]))
-      return rows.flatMap(row => byId.get(row.id)?.thread?.members ?? [row])
+      return rows.flatMap((row): TargetEmail[] => {
+        const members = byId.get(row.id)?.thread?.members
+        if (members === undefined) return [row]
+        return members.map(member =>
+          member.id === row.id
+            ? member
+            : { ...member, isConversationMember: true }
+        )
+      })
     },
     [emails]
   )

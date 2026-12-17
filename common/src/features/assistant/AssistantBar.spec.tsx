@@ -83,9 +83,49 @@ async function ask(text: string): Promise<void> {
   await userEvent.type(screen.getByTestId('assistant-input'), `${text}{Enter}`)
 }
 
+/** jsdom lays nothing out and has no scrollIntoView: the call is what we can see */
+const scrollIntoView = jest.fn()
+
+beforeEach(() => {
+  scrollIntoView.mockClear()
+  Element.prototype.scrollIntoView = scrollIntoView
+})
+
 afterEach(() => {
   globalThis.fetch = originalFetch
 })
+
+type Release = (response: Response | Error) => Promise<void>
+
+/** A harness that answers the next call only when told to, to act while it works */
+function mockPendingHarness(): { calls: HarnessCall[]; release: Release } {
+  const calls: HarnessCall[] = []
+  const resolvers: ((response: Response | Error) => void)[] = []
+  globalThis.fetch = jest.fn((input, init) => {
+    calls.push({ url: urlOf(input), init: init ?? {} })
+    return new Promise<Response>((resolve, reject) => {
+      resolvers.push(next =>
+        next instanceof Error ? reject(next) : resolve(next)
+      )
+    })
+  })
+  const release: Release = async response => {
+    await act(async () => {
+      resolvers.shift()?.(response)
+      await Promise.resolve()
+    })
+  }
+  return { calls, release }
+}
+
+function panel(): HTMLElement {
+  return screen.getByRole('region', { name: 'Conversation with the assistant' })
+}
+
+/** The element the last scrollIntoView call was made on */
+function lastScrolled(): unknown {
+  return scrollIntoView.mock.contexts.at(-1)
+}
 
 describe('AssistantBar: opening and closing', () => {
   it('offers the assistant next to the search, with a name and a tooltip', async () => {
@@ -111,10 +151,7 @@ describe('AssistantBar: opening and closing', () => {
 
     const input = screen.getByRole('textbox', { name: 'Ask the assistant' })
     expect(input).toBe(screen.getByTestId('assistant-input'))
-    expect(input).toHaveAttribute(
-      'placeholder',
-      'Sort, find, file your emails…'
-    )
+    expect(input).toHaveAttribute('placeholder', 'Sort and find emails…')
     expect(input).toHaveFocus()
     expect(screen.queryByRole('combobox', { name: 'Search emails' })).toBe(null)
   })
@@ -146,21 +183,6 @@ describe('AssistantBar: opening and closing', () => {
       screen.getByRole('combobox', { name: 'Search emails' })
     ).toBeVisible()
     expect(screen.getByTestId('assistant-button')).toHaveFocus()
-  })
-
-  it('forgets the session when closed: the next message starts a new one', async () => {
-    const { calls } = mockHarness(answer('One'), answer('Two'))
-    renderBar()
-    await openBar()
-    await ask('first')
-    await screen.findByText('One')
-
-    await userEvent.keyboard('{Escape}')
-    await openBar()
-    await ask('second')
-    await screen.findByText('Two')
-
-    expect(bodyOf(calls[1])).toEqual({ message: 'second' })
   })
 })
 
@@ -524,5 +546,384 @@ describe('AssistantBar: errors', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The assistant is busy, try again later.'
     )
+  })
+})
+
+describe('AssistantBar: new content scrolls into view', () => {
+  it('scrolls to the start of the newest assistant item when an answer comes', async () => {
+    mockHarness(answer('Here are your invoices'))
+    renderBar()
+    await openBar()
+
+    await ask('find the invoices')
+    await screen.findByText('Here are your invoices')
+
+    expect(scrollIntoView).toHaveBeenCalledWith(
+      expect.objectContaining({ block: 'start' })
+    )
+    expect(lastScrolled()).toBeInstanceOf(HTMLElement)
+    expect(lastScrolled()).toHaveTextContent('Here are your invoices')
+    expect(lastScrolled()).not.toHaveTextContent('find the invoices')
+  })
+
+  it('scrolls to the start of the approval request, with Allow and Refuse in the panel', async () => {
+    mockHarness(answer('I need your OK', { pending_call: PENDING_CALL }))
+    renderBar()
+    await openBar()
+
+    await ask('archive Bob')
+    await screen.findByTestId('assistant-allow')
+
+    expect(scrollIntoView).toHaveBeenLastCalledWith(
+      expect.objectContaining({ block: 'start' })
+    )
+    expect(lastScrolled()).toHaveTextContent(PENDING_CALL.request)
+    expect(panel()).toContainElement(screen.getByTestId('assistant-allow'))
+    expect(panel()).toContainElement(screen.getByTestId('assistant-refuse'))
+  })
+
+  it('scrolls again to the answer that follows an approval', async () => {
+    mockHarness(
+      answer('I need your OK', { pending_call: PENDING_CALL }),
+      answer('Done, 3 emails archived')
+    )
+    renderBar()
+    await openBar()
+    await ask('archive Bob')
+    await userEvent.click(await screen.findByTestId('assistant-allow'))
+    await screen.findByText('Done, 3 emails archived')
+
+    expect(lastScrolled()).toHaveTextContent('Done, 3 emails archived')
+  })
+})
+
+describe('AssistantBar: closing keeps the conversation', () => {
+  it.each([
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+    [
+      'the close button',
+      () => userEvent.click(screen.getByTestId('assistant-close'))
+    ]
+  ])(
+    'shows the exchange again once reopened after %s',
+    async (_name, close) => {
+      mockHarness(answer('One'))
+      renderBar()
+      await openBar()
+      await ask('first')
+      await screen.findByText('One')
+
+      await close()
+      expect(screen.queryByTestId('assistant-input')).toBe(null)
+      await openBar()
+
+      expect(within(panel()).getByText('first')).toBeVisible()
+      expect(within(panel()).getByText('One')).toBeVisible()
+    }
+  )
+
+  it('continues the same session with the next message after reopening', async () => {
+    const { calls } = mockHarness(answer('One'), answer('Two'))
+    renderBar()
+    await openBar()
+    await ask('first')
+    await screen.findByText('One')
+
+    await userEvent.keyboard('{Escape}')
+    await openBar()
+    await ask('second')
+    await screen.findByText('Two')
+
+    expect(bodyOf(calls[1])).toEqual({ message: 'second', session_id: 's1' })
+  })
+
+  it('keeps a request that waits for the user over a close', async () => {
+    mockHarness(answer('I need your OK', { pending_call: PENDING_CALL }))
+    renderBar()
+    await openBar()
+    await ask('archive Bob')
+    await screen.findByTestId('assistant-allow')
+
+    await userEvent.keyboard('{Escape}')
+    await openBar()
+
+    expect(screen.getByText(PENDING_CALL.request)).toBeVisible()
+    expect(screen.getByTestId('assistant-allow')).toBeVisible()
+  })
+
+  it('starts over with "New conversation": the exchange and the session are cleared', async () => {
+    const { calls } = mockHarness(answer('One'), answer('Fresh'))
+    renderBar()
+    await openBar()
+    await ask('first')
+    await screen.findByText('One')
+
+    const button = within(panel()).getByRole('button', {
+      name: 'New conversation'
+    })
+    expect(button).toBe(screen.getByTestId('assistant-new'))
+    await userEvent.click(button)
+
+    expect(screen.queryByText('One')).toBe(null)
+    expect(screen.queryByText('first')).toBe(null)
+    await ask('second')
+    await screen.findByText('Fresh')
+    expect(bodyOf(calls[1])).toEqual({ message: 'second' })
+  })
+
+  it('says "The assistant answered" when the answer comes while the bar is closed, and shows it once reopened', async () => {
+    const { release } = mockPendingHarness()
+    renderBar()
+    await openBar()
+    await ask('find the invoices')
+    await userEvent.keyboard('{Escape}')
+
+    await release(answer('Here are your invoices'))
+
+    expect(await screen.findByText('The assistant answered')).toBeVisible()
+    await openBar()
+    expect(within(panel()).getByText('Here are your invoices')).toBeVisible()
+  })
+
+  it('says it too when the outcome of an Allow comes while the bar is closed', async () => {
+    const { calls, release } = mockPendingHarness()
+    renderBar()
+    await openBar()
+    await ask('archive Bob')
+    await release(answer('I need your OK', { pending_call: PENDING_CALL }))
+    await userEvent.click(await screen.findByTestId('assistant-allow'))
+    await userEvent.keyboard('{Escape}')
+    expect(calls).toHaveLength(2)
+
+    await release(answer('Done, 3 emails archived'))
+
+    expect(await screen.findByText('The assistant answered')).toBeVisible()
+    await openBar()
+    expect(within(panel()).getByText('Done, 3 emails archived')).toBeVisible()
+  })
+
+  it('says nothing of the sort while the bar is open', async () => {
+    mockHarness(answer('One'))
+    renderBar()
+    await openBar()
+    await ask('first')
+    await screen.findByText('One')
+
+    expect(screen.queryByText('The assistant answered')).toBe(null)
+  })
+})
+
+describe('AssistantBar: errors in the panel', () => {
+  it('shows the error as an alert item of the assistant in the panel', async () => {
+    mockHarness(json({}, 429))
+    renderBar()
+    await openBar()
+
+    await ask('hello')
+
+    const alert = await within(panel()).findByRole('alert')
+    expect(alert).toHaveTextContent('The assistant is busy, try again later.')
+    expect(
+      within(panel()).getAllByRole('group', { name: 'Assistant' })
+    ).not.toHaveLength(0)
+  })
+
+  it('gives the text back to the field after a failed send', async () => {
+    mockHarness(new TypeError('Failed to fetch'))
+    renderBar()
+    await openBar()
+
+    await ask('find the invoices')
+    await screen.findByRole('alert')
+
+    expect(screen.getByTestId('assistant-input')).toHaveValue(
+      'find the invoices'
+    )
+  })
+
+  it('"Retry" sends the failed message again', async () => {
+    const { calls } = mockHarness(
+      new TypeError('Failed to fetch'),
+      answer('Back online')
+    )
+    renderBar()
+    await openBar()
+    await ask('hello')
+    await screen.findByRole('alert')
+
+    const retry = screen.getByRole('button', { name: 'Retry' })
+    expect(retry).toBe(screen.getByTestId('assistant-retry'))
+    await userEvent.click(retry)
+
+    expect(await screen.findByText('Back online')).toBeVisible()
+    expect(bodyOf(calls[1])).toEqual({ message: 'hello' })
+    expect(screen.queryByRole('alert')).toBe(null)
+    expect(screen.queryByTestId('assistant-retry')).toBe(null)
+  })
+
+  it.each([
+    ['assistant-allow', 'approve'],
+    ['assistant-refuse', 'refuse']
+  ])('"Retry" sends the failed %s decision again', async (testId, path) => {
+    const { calls } = mockHarness(
+      answer('I need your OK', { pending_call: PENDING_CALL }),
+      json({}, 500),
+      answer('Done')
+    )
+    renderBar()
+    await openBar()
+    await ask('archive Bob')
+    await userEvent.click(await screen.findByTestId(testId))
+    await screen.findByRole('alert')
+
+    await userEvent.click(screen.getByTestId('assistant-retry'))
+
+    expect(await screen.findByText('Done')).toBeVisible()
+    expect(calls[2]?.url).toBe(`${API}/v1/pending-calls/call-1/${path}`)
+  })
+
+  it('shows no toast besides the alert of the panel', async () => {
+    mockHarness(json({}, 500))
+    renderBar()
+    await openBar()
+
+    await ask('hello')
+
+    await within(panel()).findByRole('alert')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+  })
+})
+
+describe('AssistantBar: while the assistant works', () => {
+  it('says "Working…" in the live region of the panel, and changes the placeholder', async () => {
+    const { release } = mockPendingHarness()
+    renderBar()
+    await openBar()
+
+    await ask('sort my mail')
+
+    expect(within(panel()).getByRole('status')).toHaveTextContent('Working…')
+    expect(screen.getByTestId('assistant-input')).toHaveAttribute(
+      'placeholder',
+      'The assistant is working…'
+    )
+
+    await release(answer('Sorted'))
+    await screen.findByText('Sorted')
+    expect(within(panel()).getByRole('status')).not.toHaveTextContent(
+      'Working…'
+    )
+    expect(screen.getByTestId('assistant-input')).toHaveAttribute(
+      'placeholder',
+      'Sort and find emails…'
+    )
+  })
+
+  it('does nothing on Enter and keeps the text', async () => {
+    const { calls } = mockPendingHarness()
+    renderBar()
+    await openBar()
+    await ask('first')
+
+    await userEvent.type(screen.getByTestId('assistant-input'), 'second{Enter}')
+
+    expect(calls).toHaveLength(1)
+    expect(screen.getByTestId('assistant-input')).toHaveValue('second')
+  })
+})
+
+describe('AssistantBar: the empty panel', () => {
+  const EXAMPLES = [
+    "Move this week's newsletters to a folder",
+    'Find the unread emails from my manager',
+    'Label the invoices of this month'
+  ]
+
+  it('offers three example prompts as buttons', async () => {
+    renderBar()
+    await openBar()
+
+    for (const name of EXAMPLES) {
+      expect(screen.getByRole('button', { name })).toBeVisible()
+    }
+  })
+
+  it.each(EXAMPLES)(
+    'puts "%s" in the field and focuses it, without sending',
+    async name => {
+      const { calls } = mockHarness(answer('never'))
+      renderBar()
+      await openBar()
+      await userEvent.click(screen.getByTestId('assistant-input'))
+
+      await userEvent.click(screen.getByRole('button', { name }))
+
+      expect(screen.getByTestId('assistant-input')).toHaveValue(name)
+      expect(screen.getByTestId('assistant-input')).toHaveFocus()
+      expect(calls).toHaveLength(0)
+    }
+  )
+
+  it('hides them once there is an exchange, and shows them again after "New conversation"', async () => {
+    mockHarness(answer('One'))
+    renderBar()
+    await openBar()
+    await ask('first')
+    await screen.findByText('One')
+
+    expect(screen.queryByRole('button', { name: EXAMPLES[1] })).toBe(null)
+
+    await userEvent.click(screen.getByTestId('assistant-new'))
+    expect(screen.getByRole('button', { name: EXAMPLES[1] })).toBeVisible()
+  })
+})
+
+describe('AssistantBar: one Assistant group for consecutive items', () => {
+  it('holds the answer, the request and Allow / Refuse in one group', async () => {
+    mockHarness(answer('I found 3 emails', { pending_call: PENDING_CALL }))
+    renderBar()
+    await openBar()
+
+    await ask('archive Bob')
+    await screen.findByTestId('assistant-allow')
+
+    const groups = within(panel()).getAllByRole('group', { name: 'Assistant' })
+    expect(groups).toHaveLength(1)
+    const [group] = groups
+    expect(group).toHaveTextContent('I found 3 emails')
+    expect(group).toHaveTextContent(PENDING_CALL.request)
+    expect(group).toContainElement(screen.getByTestId('assistant-allow'))
+    expect(group).toContainElement(screen.getByTestId('assistant-refuse'))
+    expect(screen.getAllByText('Assistant')).toHaveLength(1)
+  })
+
+  it('still separates the user from the assistant', async () => {
+    mockHarness(answer('One'))
+    renderBar()
+    await openBar()
+
+    await ask('first')
+    await screen.findByText('One')
+
+    expect(
+      within(panel())
+        .getAllByRole('group')
+        .map(group => group.getAttribute('aria-label'))
+    ).toEqual(['You', 'Assistant'])
+  })
+})
+
+describe('AssistantBar: line breaks', () => {
+  it('keeps the line breaks of the answer', async () => {
+    mockHarness(answer('First line\nSecond line'))
+    renderBar()
+    await openBar()
+
+    await ask('list')
+
+    const text = await screen.findByText(/First line/)
+    expect(text.textContent).toBe('First line\nSecond line')
+    // jsdom lays nothing out: the white-space style is what shows it
+    expect(getComputedStyle(text).whiteSpace).toMatch(/^pre-(wrap|line)$/)
   })
 })

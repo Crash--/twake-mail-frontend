@@ -1119,6 +1119,8 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
   - Spec: `tests/email.spec.ts`.
 - [x] `EML-47` In a conversation, a long sender address without a hyphen breaks inside the header and stays clear of "Unsubscribe", the date and "To:" (no two line boxes overlap) at 1440, 1000 (list beside the email), 820 and 390 px. — web app only, no Patrol test (issue #1153)
   - Spec: `tests/reading-view.spec.ts`.
+- [x] `EML-48` An email whose only part is an inline HTML body lists no attachment, draws its Retina header once at its size (`-webkit-background-size`), and keeps its non-ASCII characters. — web app (issue #1394)
+  - Spec: `tests/reading-view.spec.ts`.
 - [ ] `SHM-01` A folder another user shares (`Mailbox/set` `sharedWith`, namespace `Delegated[<owner>]`) shows in an "Other users" category below the team mailboxes, with the address of its owner, shown although the user is not subscribed to it; it opens and lists its emails, which have neither Archive nor Spam, and its menu offers neither move, rename, hide, delete nor filter. axe. CI to confirm. — web app only (issue #714), no Patrol test
   - Spec: `tests/shared-mailboxes.spec.ts`.
 - [x] `DR-01` Without the `dr` label, an email carrying the restricted distribution header keeps Forward and shows no banner, and the composer offers no "Restricted distribution". — anfsi#69, web app only

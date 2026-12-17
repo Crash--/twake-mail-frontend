@@ -1,8 +1,10 @@
 // Upstream to twake-ui: yes. A card that drops under a field to show the
-// answers of an assistant, with a polite live region for what is said and a place for the buttons that need a decision;
-// twake-mui has no such panel.
+// conversation with an assistant, with a visually hidden polite live region
+// that announces the latest thing said; twake-mui has no such panel.
 import { Box } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode } from 'react'
+
+import { VISUALLY_HIDDEN } from '@/ds/MessageAlert/visuallyHidden'
 
 const ROOT_SX = {
   position: 'absolute',
@@ -27,7 +29,7 @@ const CARD_SX = {
   boxShadow: 3
 } as const
 
-const STATUS_SX = {
+const CONTENT_SX = {
   display: 'flex',
   flexDirection: 'column',
   gap: 1,
@@ -39,7 +41,9 @@ export interface AssistantPanelProps {
   label: string
   /** The panel has something to show; otherwise only its live region stays */
   hasContent: boolean
-  /** What is said, announced politely as it comes in */
+  /** The latest thing said, announced politely and nothing else; none when empty */
+  announcement?: string
+  /** The conversation, shown outside of any live region */
   children?: ReactNode
   /** Buttons that wait for a decision of the user */
   actions?: ReactNode
@@ -48,13 +52,16 @@ export interface AssistantPanelProps {
 
 /**
  * The panel under the field of an assistant, over what follows it. Its live
- * region is mounted even while it is empty: a live region only announces
- * what changes in an element that was already there. Once it has content the
+ * region is hidden from the eye and mounted even while it is empty (a live
+ * region only announces what changes in an element that was already there):
+ * it holds the latest thing said, so that the buttons and the older lines
+ * are never read again. Once it has content the
  * panel is a scrollable region, which the keyboard reaches. No animation.
  */
 export function AssistantPanel({
   label,
   hasContent,
+  announcement,
   children,
   actions,
   'data-testid': testId
@@ -68,8 +75,9 @@ export function AssistantPanel({
         tabIndex={hasContent ? 0 : undefined}
         data-testid={testId}
       >
-        <Box role="status" sx={STATUS_SX}>
-          {children}
+        <Box sx={CONTENT_SX}>{children}</Box>
+        <Box role="status" sx={VISUALLY_HIDDEN}>
+          {announcement}
         </Box>
         {actions}
       </Box>

@@ -1,4 +1,4 @@
-import { Alert, Typography } from '@linagora/twake-mui'
+import { Alert } from '@linagora/twake-mui'
 import type { ReactElement, ReactNode, Ref } from 'react'
 
 import { AssistantMessage } from '@/ds/AssistantMessage/AssistantMessage'
@@ -70,7 +70,7 @@ export interface AssistantTurnsProps {
 
 /**
  * The conversation: a turn per author, the failure and the buttons in the
- * last assistant turn, "Working…" while the assistant works.
+ * last assistant turn.
  *
  * Used by: AssistantSession
  */
@@ -108,11 +108,6 @@ export function AssistantTurns({
           </AssistantMessage>
         )
       })}
-      {chat.isBusy ? (
-        <Typography variant="body2" color="text.secondary">
-          {t('assistant.working')}
-        </Typography>
-      ) : null}
     </>
   )
 }

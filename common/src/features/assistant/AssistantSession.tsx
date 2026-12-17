@@ -10,6 +10,22 @@ import { AssistantExamples } from './AssistantExamples'
 import { AssistantTurns } from './AssistantTurns'
 import type { AssistantChat } from './useAssistantChat'
 
+/**
+ * What the live region says: "Working…" while the assistant works, else the
+ * latest answer (with the request that follows it); nothing for a failure,
+ * which is an alert of its own
+ */
+function announcementOf(chat: AssistantChat, working: string): string {
+  if (chat.isBusy) return working
+  if (chat.error !== null) return ''
+  const [latest, before] = chat.items.slice(-2).reverse()
+  if (latest === undefined || latest.kind === 'user') return ''
+  if (latest.kind === 'refused') return ''
+  return latest.kind === 'request' && before
+    ? `${before.text} ${latest.text}`
+    : latest.text
+}
+
 export interface AssistantSessionProps {
   chat: AssistantChat
   /** The button that opened the assistant, which also closes it */
@@ -58,6 +74,7 @@ export function AssistantSession({
         <AssistantPanel
           label={t('assistant.conversation')}
           hasContent
+          announcement={announcementOf(chat, t('assistant.working'))}
           actions={
             isEmpty ? (
               <AssistantExamples

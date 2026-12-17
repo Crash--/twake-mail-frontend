@@ -800,6 +800,8 @@
       "help": "Mostra le scorciatoie da tastiera"
     },
     "enable": "Attiva le scorciatoie da tastiera",
+    "hoverEnable": "Scorciatoie sulla riga sotto il puntatore",
+    "hoverDescription": "Nell'elenco delle email, le scorciatoie agiscono sull'email sotto il puntatore del mouse, prima di quella che ha il focus.",
     "description": "Le scorciatoie a tasto singolo funzionano fuori dai campi di testo. Disattivale se interferiscono con la tua tecnologia assistiva.",
     "or": "o",
     "key": "Tasto",

@@ -800,6 +800,8 @@
       "help": "Mostrar los atajos de teclado"
     },
     "enable": "Activar los atajos de teclado",
+    "hoverEnable": "Atajos en la fila bajo el puntero",
+    "hoverDescription": "En la lista de correos, los atajos se aplican al correo bajo el puntero del ratón, antes que al que tiene el foco.",
     "description": "Los atajos de una sola tecla funcionan fuera de los campos de texto. Desactívelos si interfieren con su tecnología de asistencia.",
     "or": "o",
     "key": "Tecla",

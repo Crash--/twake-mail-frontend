@@ -800,6 +800,8 @@
       "help": "Hiển thị phím tắt"
     },
     "enable": "Bật phím tắt",
+    "hoverEnable": "Phím tắt trên dòng đang trỏ chuột",
+    "hoverDescription": "Trong danh sách thư, phím tắt áp dụng cho thư dưới con trỏ chuột, trước thư đang được chọn tiêu điểm.",
     "description": "Phím tắt một phím hoạt động bên ngoài ô nhập văn bản. Hãy tắt nếu chúng cản trở công nghệ hỗ trợ của bạn.",
     "or": "hoặc",
     "key": "Phím",

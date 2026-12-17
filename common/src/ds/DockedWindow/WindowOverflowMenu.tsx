@@ -62,18 +62,28 @@ export function WindowOverflowMenu({
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const isOpen = anchor !== null
+  // Set when the menu closes without a choice: the focus goes back to the
+  // button once the menu is gone, its focus trap would take it back before
+  const shouldRefocusButton = useRef(false)
 
   const handleOpen = (event: MouseEvent<HTMLElement>): void => {
     setAnchor(event.currentTarget)
   }
 
   const handleClose = (): void => {
+    shouldRefocusButton.current = true
     setAnchor(null)
+  }
+
+  const handleExited = (): void => {
+    if (!shouldRefocusButton.current) return
+    shouldRefocusButton.current = false
     buttonRef.current?.focus()
   }
 
   const handleSelect = (id: string): void => {
     // The focus goes to the window chosen, not back to the button
+    shouldRefocusButton.current = false
     setAnchor(null)
     onSelect(id)
   }
@@ -132,7 +142,10 @@ export function WindowOverflowMenu({
         disableRestoreFocus
         anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
         transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        slotProps={{ list: { id: menuId, 'aria-labelledby': buttonId } }}
+        slotProps={{
+          list: { id: menuId, 'aria-labelledby': buttonId },
+          transition: { onExited: handleExited }
+        }}
         data-testid={testIds.menu}
       >
         {items.map(item => (

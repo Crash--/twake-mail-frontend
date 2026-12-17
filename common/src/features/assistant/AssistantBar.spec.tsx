@@ -1052,3 +1052,80 @@ describe('AssistantBar: live regions (RGAA)', () => {
     }
   })
 })
+
+describe('AssistantBar: the draft and the exchange over a decision or a failure', () => {
+  function conversationText(): string[] {
+    return within(panel())
+      .getAllByRole('group')
+      .map(group => group.textContent ?? '')
+  }
+
+  it.each([
+    ['assistant-allow', answer('Done')],
+    ['assistant-refuse', json({ status: 'refused' })]
+  ])(
+    'keeps what the user is writing when they decide with %s',
+    async (testId, outcome) => {
+      mockHarness(
+        answer('I need your OK', { pending_call: PENDING_CALL }),
+        outcome
+      )
+      renderBar()
+      await openBar()
+      await ask('archive Bob')
+      await screen.findByTestId(testId)
+      await userEvent.type(screen.getByTestId('assistant-input'), 'and then')
+
+      await userEvent.click(screen.getByTestId(testId))
+      await waitFor(() => {
+        expect(screen.queryByTestId(testId)).toBe(null)
+      })
+
+      expect(screen.getByTestId('assistant-input')).toHaveValue('and then')
+    }
+  )
+
+  it('keeps the earlier exchange when a later message fails, and only gives that message back', async () => {
+    mockHarness(answer('One'), json({}, 500))
+    renderBar()
+    await openBar()
+    await ask('first')
+    await visibleText('One')
+    const before = conversationText()
+
+    await ask('second')
+    await within(panel()).findByRole('alert')
+
+    expect(visibleMatches('first')).toHaveLength(1)
+    expect(visibleMatches('One')).toHaveLength(1)
+    expect(visibleMatches('second')).toHaveLength(0)
+    expect(screen.getByTestId('assistant-input')).toHaveValue('second')
+    expect(conversationText().slice(0, before.length - 1)).toEqual(
+      before.slice(0, -1)
+    )
+  })
+
+  it.each(['assistant-allow', 'assistant-refuse'])(
+    'leaves the exchange as it was when %s fails',
+    async testId => {
+      mockHarness(
+        answer('I need your OK', { pending_call: PENDING_CALL }),
+        json({}, 500)
+      )
+      renderBar()
+      await openBar()
+      await ask('archive Bob')
+      await screen.findByTestId(testId)
+      const before = conversationText()
+
+      await userEvent.click(screen.getByTestId(testId))
+      await within(panel()).findByRole('alert')
+
+      const after = conversationText()
+      expect(after[0]).toBe(before[0])
+      expect(visibleMatches('archive Bob')).toHaveLength(1)
+      expect(visibleMatches('I need your OK')).toHaveLength(1)
+      expect(visibleMatches(PENDING_CALL.request)).toHaveLength(1)
+    }
+  )
+})

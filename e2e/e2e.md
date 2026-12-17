@@ -1151,3 +1151,18 @@ Spec: `tests/email-actions.spec.ts`. The reading view is the single email one (`
   - Spec: `tests/sender-header.spec.ts`.
 - [x] `SND-05` An email whose `Sender` differs from its author shows "Sent by: Name <address>" under the sender; one whose `Sender` is its author does not. axe. — web app only (ANFSI #59), no Patrol test
   - Spec: `tests/sender-header.spec.ts`.
+
+## ASSIST — The assistant of the search row (4, no Patrol counterpart)
+
+`tests/assistant-bar.spec.ts`, in the `oidc` suite (`E2E_SUITE=oidc`): the app in OIDC mode
+with `ASSISTANT_API_URL` (`docker/app-env-oidc.js`), the Harness answered in the browser by
+`page.route` (`pages/AssistantPage.ts`). Web app only (`docs/decisions.md`, Twake Harness).
+
+- [ ] `ASSIST-01` The button "Ask the assistant" opens the assistant in place of the search (`aria-expanded`); Escape brings the search back and the focus to the button.
+  - Spec: `tests/assistant-bar.spec.ts`.
+- [ ] `ASSIST-02` A sentence typed and sent with the keyboard only shows in the conversation with the answer of the assistant, and Allow and Refuse for the action that waits; the Harness got the bearer token.
+  - Spec: `tests/assistant-bar.spec.ts`.
+- [ ] `ASSIST-03` Allow approves the pending call and shows the final answer; Allow and Refuse are gone.
+  - Spec: `tests/assistant-bar.spec.ts`.
+- [ ] `ASSIST-04` axe on the open assistant with its panel and its actions.
+  - Spec: `tests/assistant-bar.spec.ts`.

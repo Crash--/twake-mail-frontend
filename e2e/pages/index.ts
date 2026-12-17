@@ -1,4 +1,9 @@
 export {
+  AssistantPage,
+  HARNESS_ORIGIN,
+  type HarnessReply
+} from './AssistantPage'
+export {
   CalendarEventCard,
   type CalendarAnswer
 } from './CalendarEventCard'

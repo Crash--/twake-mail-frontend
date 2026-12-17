@@ -236,22 +236,26 @@ export function buildQuoteHtml(
 }
 
 /**
- * The subject of an answer, as tmail-flutter writes it
- * (`EmailUtils.applyPrefix`): the prefix of the UI language (`Re:`,
- * `Tr:`…) unless the subject already starts with it or with the English one
- * (`Re:`, `Fwd:`), whatever the case.
+ * The reply and forward prefixes a subject may already start with: the
+ * standard ones and the translated ones other clients write (Outlook's
+ * `AW:`, `WG:`, `TR:`, `SV:`, `RV:`…, the ones Mail and tmail-flutter wrote
+ * in German, French, Spanish and Vietnamese), with an optional count
+ * (`Re[2]:`) and a full-width colon.
+ */
+const ANSWER_PREFIX =
+  /^\s*(?:re|fwd?|aw|wg|tr|sv|rv|vs|ant|wtr|chuyển tiếp)\s*(?:\[\d+\])?\s*[:：]/iu
+
+/**
+ * The subject of an answer: `Re:` or `Fwd:`, in every UI language, unless
+ * the subject already starts with a reply or forward prefix, whatever the
+ * case. James threads two messages only when their base subjects match,
+ * and its base subject (RFC 5256) drops only `Re:`, `Fw:` and `Fwd:`: a
+ * translated prefix (`Tr:`, `Ant:`…) would start a new conversation.
  */
 export function prefixSubject(
   subject: string | null,
-  defaultPrefix: 'Re:' | 'Fwd:',
-  localizedPrefix: string
+  prefix: 'Re:' | 'Fwd:'
 ): string {
   const current = subject ?? ''
-  const start = current.trim().toLowerCase()
-  const prefixes = [defaultPrefix, localizedPrefix].map(prefix =>
-    prefix.toLowerCase()
-  )
-  return prefixes.some(prefix => start.startsWith(prefix))
-    ? current
-    : `${localizedPrefix} ${current.trim()}`
+  return ANSWER_PREFIX.test(current) ? current : `${prefix} ${current.trim()}`
 }

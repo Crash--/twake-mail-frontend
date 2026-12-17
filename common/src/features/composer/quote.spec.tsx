@@ -21,12 +21,42 @@ const LABELS: QuoteLabels = {
 }
 
 describe('prefixSubject', () => {
-  it('adds the prefix of the UI language once', () => {
-    expect(prefixSubject('Plans', 'Fwd:', 'Tr:')).toBe('Tr: Plans')
-    expect(prefixSubject('TR: Plans', 'Fwd:', 'Tr:')).toBe('TR: Plans')
-    expect(prefixSubject('fwd: Plans', 'Fwd:', 'Tr:')).toBe('fwd: Plans')
-    expect(prefixSubject('  Re: Plans', 'Re:', 'Re:')).toBe('  Re: Plans')
-    expect(prefixSubject(null, 'Re:', 'Re:')).toBe('Re: ')
+  it('adds the standard prefix', () => {
+    expect(prefixSubject('Plans', 'Re:')).toBe('Re: Plans')
+    expect(prefixSubject('Plans', 'Fwd:')).toBe('Fwd: Plans')
+    expect(prefixSubject('  Plans ', 'Fwd:')).toBe('Fwd: Plans')
+    expect(prefixSubject(null, 'Re:')).toBe('Re: ')
+  })
+
+  it('stacks no prefix on a reply or forward prefix, whatever the case', () => {
+    expect(prefixSubject('Re: Plans', 'Re:')).toBe('Re: Plans')
+    expect(prefixSubject('  RE: Plans', 'Re:')).toBe('  RE: Plans')
+    expect(prefixSubject('Re: Plans', 'Fwd:')).toBe('Re: Plans')
+    expect(prefixSubject('fwd: Plans', 'Re:')).toBe('fwd: Plans')
+    expect(prefixSubject('Re[2]: Plans', 'Re:')).toBe('Re[2]: Plans')
+  })
+
+  it.each([
+    'Fw: Plans',
+    'AW: Plans',
+    'WG: Plans',
+    'TR: Plans',
+    'Tr: Plans',
+    'SV: Plans',
+    'RV: Plans',
+    'Rv: Plans',
+    'Ant: Plans',
+    'Wtr: Plans',
+    'Chuyển tiếp: Plans',
+    'Re：Plans'
+  ])('keeps "%s", already prefixed', subject => {
+    expect(prefixSubject(subject, 'Re:')).toBe(subject)
+    expect(prefixSubject(subject, 'Fwd:')).toBe(subject)
+  })
+
+  it('prefixes a subject that only starts like a prefix', () => {
+    expect(prefixSubject('Report: Q3', 'Re:')).toBe('Re: Report: Q3')
+    expect(prefixSubject('Trains: Paris', 'Fwd:')).toBe('Fwd: Trains: Paris')
   })
 })
 

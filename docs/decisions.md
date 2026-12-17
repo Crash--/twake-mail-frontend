@@ -570,3 +570,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), [#1355](https://github.com/Crash--/twake-mail-frontend/issues/1355)
 - Why: a single checked avatar did not tell that the other rows can be selected too, nor that Shift+click selects a range.
 - Scope: mobile, tablet and the desktop split view, the email lists.
+
+## 2026-12-17, [Product] Answers are prefixed Re: and Fwd: in every language
+
+- Decision: a reply's subject starts with `Re:` and a forward's with `Fwd:`, whatever the UI language, as Gmail and Apple Mail do; no prefix is added when the subject already starts with a reply or forward prefix, in any case (`Re`, `Fw`, `Fwd`, `AW`, `WG`, `TR`, `SV`, `RV`, `VS`, `Ant`, `Wtr`, `Chuyển tiếp`, with an optional `[n]`). The translated prefixes (`composer.prefix.*`) are gone. This departs from tmail-flutter (`EmailUtils.applyPrefix`).
+- Decided by: Zoé (product), 2026-12-17
+- Why: James puts two messages in one thread only when their base subjects match, and its base subject (RFC 5256) drops only `Re:`, `Fw:` and `Fwd:`: a German reply (`Ant:`) or a French, Spanish, Vietnamese or German forward started a new conversation.
+- Scope: desktop and mobile, the subject of replies, forwards and "Contact the participants" of an invitation.

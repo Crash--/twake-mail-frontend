@@ -94,8 +94,6 @@ export interface Answering {
 /** The strings of an answer, in the UI language */
 export interface ReplyLabels {
   quote: QuoteLabels
-  replyPrefix: string
-  forwardPrefix: string
 }
 
 function bodyHtml(email: SourceEmail): string {
@@ -254,8 +252,8 @@ export async function loadReplyContent(
       kind === 'bcc' ? bcc.length > 0 : recipients[kind].length > 0
     ),
     subject: isForward
-      ? prefixSubject(source.subject, 'Fwd:', labels.forwardPrefix)
-      : prefixSubject(source.subject, 'Re:', labels.replyPrefix),
+      ? prefixSubject(source.subject, 'Fwd:')
+      : prefixSubject(source.subject, 'Re:'),
     html: editorHtml,
     attachments,
     draftId: null,

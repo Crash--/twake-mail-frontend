@@ -563,12 +563,19 @@ test.describe('LST quick actions', () => {
     await settings.open('preferences')
     const first = page.getByRole('combobox', { name: 'Button 1' })
     await expect(first).toHaveText('Open in new tab')
-    // One width for the four lists (16 rem), not the width of the page
+    // Each list ends where the switches of the other options end
+    const toggle = await page
+      .getByTestId('thread-setting-toggle')
+      .boundingBox()
     for (const number of [1, 2, 3, 4]) {
       const field = await page
         .getByTestId(`list-quick-action-${String(number)}`)
         .boundingBox()
-      expect(field?.width).toBe(256)
+      expect(
+        Math.abs(
+          (field?.x ?? 0) + (field?.width ?? 0) - ((toggle?.x ?? 0) + (toggle?.width ?? 0))
+        )
+      ).toBeLessThanOrEqual(2)
     }
     await first.click()
     await page.getByTestId('list-quick-action-option-spam').click()

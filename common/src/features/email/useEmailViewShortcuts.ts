@@ -10,7 +10,10 @@ import { FLAGGED, hasKeyword } from '@common/features/email/keywords'
 import { useEmailActions } from '@common/features/emailActions/useEmailActions'
 import { useRemoveEmails } from '@common/features/emailActions/useRemoveEmails'
 import { useThreadPreference } from '@common/features/settings/threadPreference'
-import { useShortcuts } from '@common/features/shortcuts/ShortcutsProvider'
+import {
+  useShortcuts,
+  type ShortcutBindings
+} from '@common/features/shortcuts/ShortcutsProvider'
 import { OPENED_FROM_LIST } from '@common/features/thread/conversationTarget'
 import { emailPath } from '@common/features/thread/EmailCell'
 import type { EmailListLocationState } from '@common/features/thread/EmailList'
@@ -110,13 +113,20 @@ export interface EmailViewShortcutsOptions {
   backPath: string
   /** Goes back to the list once the email left the folder (by default) */
   leavesWhenMoved?: boolean
+  /**
+   * The email is shown in its conversation, whose shortcuts archive,
+   * delete, star and mark it read or unread, as its menu
+   * (`useConversationActions`): these keys are left to it
+   */
+  isConversation?: boolean
 }
 
 /**
  * The keyboard shortcuts of an open email (`j` / `k`, → / ←, open the next /
  * previous one of its folder, Escape goes back to the list, `e` archives,
  * `#` (Delete, Backspace) deletes, `s` stars, `q` marks read, `u` marks
- * unread and goes back to the list),
+ * unread and goes back to the list; in a conversation, these act on all of
+ * it, `useConversationActions`; `r`, `R`, `f` answer the email opened),
  * unless the focus is in the list
  * beside it. Once the email leaves its folder (archived, deleted, moved
  * here or by another client), or is deleted, the view goes back to the
@@ -128,7 +138,8 @@ export function useEmailViewShortcuts({
   email,
   mailboxId,
   backPath,
-  leavesWhenMoved = true
+  leavesWhenMoved = true,
+  isConversation = false
 }: EmailViewShortcutsOptions): EmailViewNavigation {
   const navigate = useNavigate()
   const { run } = useEmailActions()
@@ -186,6 +197,33 @@ export function useEmailViewShortcuts({
     open(neighbors.previousId, 'backward')
   }
 
+  const emailBindings: ShortcutBindings = {
+    e: () => {
+      if (email) void run({ action: 'archive', emails: [email], mailboxId })
+    },
+    '#': () => {
+      if (email) void removeEmails([email], mailboxId)
+    },
+    s: () => {
+      if (email) {
+        void run({
+          action: hasKeyword(email, FLAGGED) ? 'unstar' : 'star',
+          emails: [email],
+          mailboxId
+        })
+      }
+    },
+    q: () => {
+      if (email) void run({ action: 'markAsRead', emails: [email], mailboxId })
+    },
+    u: () => {
+      if (!email) return
+      void run({ action: 'markAsUnread', emails: [email], mailboxId })
+      // As tmail-flutter: an email left unread is closed
+      backToList(email.id)
+    }
+  }
+
   useShortcuts(
     {
       Escape: () => {
@@ -204,31 +242,7 @@ export function useEmailViewShortcuts({
       ArrowRight: openNext,
       k: openPrevious,
       ArrowLeft: openPrevious,
-      e: () => {
-        if (email) void run({ action: 'archive', emails: [email], mailboxId })
-      },
-      '#': () => {
-        if (email) void removeEmails([email], mailboxId)
-      },
-      s: () => {
-        if (email) {
-          void run({
-            action: hasKeyword(email, FLAGGED) ? 'unstar' : 'star',
-            emails: [email],
-            mailboxId
-          })
-        }
-      },
-      q: () => {
-        if (email)
-          void run({ action: 'markAsRead', emails: [email], mailboxId })
-      },
-      u: () => {
-        if (!email) return
-        void run({ action: 'markAsUnread', emails: [email], mailboxId })
-        // As tmail-flutter: an email left unread is closed
-        backToList(email.id)
-      }
+      ...(isConversation ? {} : emailBindings)
     },
     () => focusedEmailId() === null
   )

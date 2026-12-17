@@ -84,8 +84,10 @@ expect '/ serves index.html' "$(body "$BASE/")" '*<div id="root"*'
 expect 'unknown routes fall back to index.html' "$(body "$BASE/mailbox/inbox")" '*<div id="root"*'
 expect 'index.html is never cached' "$(header / Cache-Control)" 'no-store*'
 expect '/.env.js is the mounted one' "$(body "$BASE/.env.js")" '*jmap.example.com*'
-expect '/.env.js is never cached' "$(header /.env.js Cache-Control)" 'no-store*'
-expect '/version.js is written by the build' "$(body "$BASE/version.js")" 'var APP_VERSION = *'
+expect '/.env.js is served from the cache, revalidated in the background' \
+  "$(header /.env.js Cache-Control)" 'max-age=0, stale-while-revalidate=*'
+expect '/version.js is gone' \
+  "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/version.js")" '404'
 version_json="$(body "$BASE/version.json")"
 expect '/version.json names the build' "$version_json" '{"build":"*",*'
 expect '/version.json is valid JSON' \
@@ -102,7 +104,8 @@ expect '/missing.js is still a 404' \
 expect '/i18n-overrides.js, not mounted, is an empty script' \
   "$(curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}' "$BASE/i18n-overrides.js")" \
   '200 application/javascript* 0'
-expect '/i18n-overrides.js is never cached' "$(header /i18n-overrides.js Cache-Control)" 'no-store*'
+expect '/i18n-overrides.js is revalidated in the background' \
+  "$(header /i18n-overrides.js Cache-Control)" 'max-age=0, stale-while-revalidate=*'
 expect '/i18n-overrides.js has the security headers' \
   "$(header /i18n-overrides.js X-Content-Type-Options)" 'nosniff'
 for scheme in light dark; do
@@ -222,7 +225,7 @@ else
   echo 'ok   CSP: the DSN of a disabled Sentry is not allowed'
 fi
 env_js_headers="$(curl -fsS -o /dev/null -D - "$ENV_FILE_BASE/.env.js" | tr -d '\r')"
-expect 'env.file: /.env.js is never cached' "$env_js_headers" '*no-store*'
+expect 'env.file: /.env.js is revalidated in the background' "$env_js_headers" '*stale-while-revalidate*'
 expect 'env.file: /.env.js is JavaScript' "$env_js_headers" '*application/javascript*'
 expect 'a mounted logotype replaces the default one' \
   "$(body -H 'Accept-Encoding: gzip' "$ENV_FILE_BASE/assets/assets/images/ic_logo_with_text.svg")" \
@@ -294,6 +297,10 @@ expect 'chart CSP: its WebSocket allowed' "$chart_csp" "*ws://jmap-stub:8000*"
 expect 'chart CSP: the SSO found by WebFinger allowed' "$chart_csp" '*https://sso.example.org*'
 expect 'chart CSP: the Sentry origin allowed' "$chart_csp" '*https://sentry.example.com*'
 expect 'chart CSP: frames only from the app by default' "$chart_csp" "*frame-ancestors 'self';*"
+expect 'chart CSP: the webmail frames no SSO' "$chart_csp" "*frame-src 'self' blob:;*"
+expect 'chart CSP: the intents page frames the SSO, for its silent login' \
+  "$(header '/intents?intent=abc' Content-Security-Policy "$CHART_BASE")" \
+  "*frame-src 'self' blob: https://sso.example.org;*"
 expect 'chart: the WebFinger question is the one of tmail-flutter' \
   "$(head -1 "$CONFIG_DIR/stub-requests")" \
   '/.well-known/webfinger?resource=http%3A%2F%2Fjmap-stub%3A8000&rel=http%3A%2F%2Fopenid.net%2Fspecs%2Fconnect%2F1.0%2Fissuer'

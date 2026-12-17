@@ -1,4 +1,9 @@
-import { useEffect, useState, type ReactElement } from 'react'
+import {
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactElement
+} from 'react'
 
 import { WithoutTablets } from '@/ds/useScreenSize/useScreenSize'
 import { connectSpaceOverlay } from '@linagora/twake-mui'
@@ -19,8 +24,14 @@ import { parseTeamMailboxEmbedPath } from '@common/features/teamMailboxEmbed/tea
 import { findPreferredLanguage } from '@common/i18n/languages'
 import { TeamMailboxLoadingScreen } from '@common/layout/TeamMailboxLoadingScreen'
 
-import { App } from './App'
+import {
+  App,
+  type IntentsAppComponent,
+  type PageScreen,
+  type TeamMailboxEmbedAppComponent
+} from './App'
 import type { IntentsPage } from './IntentsApp'
+import { loadScreen } from './loadScreen'
 import { SsoUnreachableScreen } from './SsoUnreachableScreen'
 import type { TeamMailboxEmbed } from './TeamMailboxEmbedApp'
 
@@ -62,6 +73,51 @@ function findIntentsPage(): IntentsPage | null {
   }
 }
 
+async function loadIntentsApp(): Promise<IntentsAppComponent> {
+  const module = await import('./IntentsApp')
+  return module.IntentsApp
+}
+
+async function loadTeamMailboxEmbedApp(): Promise<TeamMailboxEmbedAppComponent> {
+  const module = await import('./TeamMailboxEmbedApp')
+  return module.TeamMailboxEmbedApp
+}
+
+async function loadWebmailRouter(): Promise<ComponentType> {
+  const module = await import('./WebmailRouter')
+  return module.WebmailRouter
+}
+
+/**
+ * The screen of the page, each in its own chunk: the intents page loads
+ * neither the webmail nor the facade, and the other way round
+ */
+async function loadPageScreen(
+  intents: IntentsPage | null,
+  embed: TeamMailboxEmbed | null
+): Promise<PageScreen> {
+  if (intents !== null) {
+    return {
+      kind: 'intents',
+      page: intents,
+      app: await loadScreen(loadIntentsApp)
+    }
+  }
+  if (embed !== null) {
+    return {
+      kind: 'embed',
+      embed,
+      app: await loadScreen(loadTeamMailboxEmbedApp)
+    }
+  }
+  return { kind: 'webmail', app: await loadScreen(loadWebmailRouter) }
+}
+
+interface Completed {
+  config: AppConfig
+  screen: PageScreen
+}
+
 export interface AppBootstrapProps {
   config: AppConfig
 }
@@ -84,7 +140,7 @@ export function AppBootstrap({ config }: AppBootstrapProps): ReactElement {
   const [overlay] = useState(() =>
     embed === null ? null : connectSpaceOverlay(reportOverlayRegion)
   )
-  const [completed, setCompleted] = useState<AppConfig | null>(null)
+  const [completed, setCompleted] = useState<Completed | null>(null)
   const [failure, setFailure] = useState<
     'sso-unreachable' | 'unexpected' | null
   >(null)
@@ -93,10 +149,12 @@ export function AppBootstrap({ config }: AppBootstrapProps): ReactElement {
 
   useEffect(() => {
     let isCurrent = true
-    completeConfig(config)
-      .then(result => {
+    // The chunk of the screen downloads while the configuration completes,
+    // and nothing suspends once the app renders
+    Promise.all([completeConfig(config), loadPageScreen(intents, embed)])
+      .then(([result, screen]) => {
         if (!isCurrent) return
-        if (result.ok) setCompleted(result.value)
+        if (result.ok) setCompleted({ config: result.value, screen })
         else setFailure(result.error)
       })
       .catch(() => {
@@ -109,7 +167,7 @@ export function AppBootstrap({ config }: AppBootstrapProps): ReactElement {
     return () => {
       isCurrent = false
     }
-  }, [config, attempt])
+  }, [config, intents, embed, attempt])
 
   // The error screen stays while the next attempt runs: Retry keeps the focus
   function handleRetry(): void {
@@ -120,7 +178,7 @@ export function AppBootstrap({ config }: AppBootstrapProps): ReactElement {
 
   const app =
     completed === null ? null : (
-      <App config={completed} embed={embed} intents={intents} />
+      <App config={completed.config} screen={completed.screen} />
     )
   const loading = failure ? (
     <SsoUnreachableScreen reason={failure} onRetry={handleRetry} />

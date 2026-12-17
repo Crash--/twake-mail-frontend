@@ -46,7 +46,10 @@
     />
     <link rel="apple-touch-icon" href="<%= assetPrefix %>/icons/Icon-192.png" />
     <link rel="manifest" href="<%= assetPrefix %>/manifest.json" />
-    <link rel="stylesheet" href="<%= assetPrefix %>/fonts/fonts.css" />
+    <link
+      rel="stylesheet"
+      href="<%= assetPrefix %>/fonts/fonts.css?v=<%= fontsCssHash %>"
+    />
 
     <title>Twake Mail</title>
 
@@ -56,7 +59,6 @@
       mistaken for a failed bundle.
     -->
     <script src="<%= assetPrefix %>/.env.js"></script>
-    <script src="<%= assetPrefix %>/version.js"></script>
     <script src="<%= assetPrefix %>/i18n-overrides.js"></script>
     <script>
       // This catches the unexpected error while loading the JS bundle

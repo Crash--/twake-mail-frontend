@@ -1,6 +1,5 @@
+import type { Sdk } from '@linagora/twake-sdk'
 import type { FetchJSON } from 'cozy-interapp'
-
-type FetchFunction = typeof fetch
 
 /** An answer of the stack that is no success: its HTTP status, if any */
 export class CozyStackError extends Error {
@@ -18,31 +17,25 @@ export class CozyStackError extends Error {
 }
 
 /**
- * The `fetch` cozy-interapp calls the stack with (`GET /intents/:id`), with
- * the token of the stack. It rejects on a failure, as cozy-interapp
- * expects: a `CozyStackError` with the status.
+ * The `fetch` cozy-interapp calls the stack with (`GET /intents/:id`),
+ * through the client of the Workplace of the user once signed in
+ * (`@linagora/twake-sdk`): it adds its token, renewed on a 401, and the
+ * Drive picker of the composer uses that same client. It rejects on a
+ * failure, as cozy-interapp expects: a `CozyStackError` with the status.
  */
-export function makeIntentsFetch(
-  cozyStackUrl: string,
-  accessToken: string,
-  fetchFunction: FetchFunction = fetch
-): FetchJSON {
+export function makeIntentsFetch(sdk: Pick<Sdk, 'fetch'>): FetchJSON {
   return async (method, path, body) => {
     let response: Response
     try {
-      response = await fetchFunction(
-        `${cozyStackUrl}/${path.replace(/^\/+/, '')}`,
-        {
-          method,
-          headers: {
-            Accept: 'application/vnd.api+json',
-            'Content-Type': 'application/vnd.api+json',
-            Authorization: `Bearer ${accessToken}`
-          },
-          body: body === undefined ? undefined : JSON.stringify(body),
-          credentials: 'omit'
-        }
-      )
+      response = await sdk.fetch(`/${path.replace(/^\/+/, '')}`, {
+        method,
+        headers: {
+          Accept: 'application/vnd.api+json',
+          'Content-Type': 'application/vnd.api+json'
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: 'omit'
+      })
     } catch {
       throw new CozyStackError(null)
     }

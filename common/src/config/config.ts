@@ -169,7 +169,6 @@ export type RuntimeConfigKey =
   | 'RELEASE_NOTES_URL'
   | 'PRIVACY_NOTICE_URL'
   | 'BASIC_SESSION_SHARING_TIMEOUT_MS'
-  | 'APP_VERSION'
 
 /**
  * The runtime configuration entries as written by operators in
@@ -505,7 +504,8 @@ export function resolveConfig(
       releaseNotesUrl: resolveLinkUrl(source, 'RELEASE_NOTES_URL', warn),
       privacyNoticeUrl: resolveLinkUrl(source, 'PRIVACY_NOTICE_URL', warn),
       basicSessionSharingTimeoutMs: resolveSessionSharingTimeout(source, warn),
-      appVersion: normalizeString(source.APP_VERSION) ?? 'dev'
+      // Given by the build (BUILD_VERSION): the version of the code that runs
+      appVersion: process.env.BUILD_VERSION ?? 'dev'
     }
   }
 }

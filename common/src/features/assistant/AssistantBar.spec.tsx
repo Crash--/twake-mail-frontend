@@ -122,6 +122,34 @@ function panel(): HTMLElement {
   return screen.getByRole('region', { name: 'Conversation with the assistant' })
 }
 
+/**
+ * The text as the visible conversation shows it: the hidden announcer repeats
+ * the latest answer, so what the status says is left out
+ */
+function visibleMatches(text: string | RegExp): HTMLElement[] {
+  return within(panel())
+    .queryAllByText(text)
+    .filter(element => element.closest('[role="status"]') === null)
+}
+
+function visibleText(text: string | RegExp): Promise<HTMLElement> {
+  return waitFor(() => {
+    const [only, ...others] = visibleMatches(text)
+    if (only === undefined || others.length > 0) {
+      throw new Error(`Expected one visible "${String(text)}"`)
+    }
+    return only
+  })
+}
+
+function visibleTextNow(text: string | RegExp): HTMLElement {
+  const [only, ...others] = visibleMatches(text)
+  if (only === undefined || others.length > 0) {
+    throw new Error(`Expected one visible "${String(text)}"`)
+  }
+  return only
+}
+
 /** The element the last scrollIntoView call was made on */
 function lastScrolled(): unknown {
   return scrollIntoView.mock.contexts.at(-1)
@@ -194,7 +222,7 @@ describe('AssistantBar: a message', () => {
 
     await ask('find the invoices')
 
-    await screen.findByText('Found 2 emails')
+    await visibleText('Found 2 emails')
     expect(calls).toHaveLength(1)
     expect(calls[0]?.url).toBe(`${API}/v1/chat`)
     expect(calls[0]?.init.method).toBe('POST')
@@ -224,11 +252,11 @@ describe('AssistantBar: a message', () => {
     await openBar()
 
     await ask('a')
-    await screen.findByText('One')
+    await visibleText('One')
     await ask('b')
-    await screen.findByText('Two')
+    await visibleText('Two')
     await ask('c')
-    await screen.findByText('Three')
+    await visibleText('Three')
 
     expect(bodyOf(calls[1])).toEqual({ message: 'b', session_id: 's1' })
     expect(bodyOf(calls[2])).toEqual({ message: 'c', session_id: 's2' })
@@ -256,7 +284,7 @@ describe('AssistantBar: a message', () => {
       release(answer('Sorted'))
       await Promise.resolve()
     })
-    expect(await screen.findByText('Sorted')).toBeVisible()
+    expect(await visibleText('Sorted')).toBeVisible()
     expect(screen.queryByRole('progressbar')).toBe(null)
     expect(screen.getByTestId('assistant-input')).not.toHaveAttribute(
       'aria-busy',
@@ -271,8 +299,8 @@ describe('AssistantBar: a message', () => {
 
     await ask('find the invoices')
 
-    const reply = (await screen.findAllByText('Here are your invoices'))[0]
-    const message = screen.getByText('find the invoices')
+    const reply = await visibleText('Here are your invoices')
+    const message = visibleTextNow('find the invoices')
     expect(
       message.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
@@ -295,7 +323,7 @@ describe('AssistantBar: an action to approve', () => {
 
     await ask('archive Bob')
 
-    expect(await screen.findByText(PENDING_CALL.request)).toBeVisible()
+    expect(await visibleText(PENDING_CALL.request)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Allow' })).toBe(
       screen.getByTestId('assistant-allow')
     )
@@ -315,7 +343,7 @@ describe('AssistantBar: an action to approve', () => {
 
     await ask('archive Bob')
 
-    expect(await screen.findByText('Shall I archive them?')).toBeVisible()
+    expect(await visibleText('Shall I archive them?')).toBeVisible()
     expect(screen.getByTestId('assistant-allow')).toBeVisible()
   })
 
@@ -329,7 +357,7 @@ describe('AssistantBar: an action to approve', () => {
     await ask('archive Bob')
     await userEvent.click(await screen.findByTestId('assistant-allow'))
 
-    expect(await screen.findByText('Done, 3 emails archived')).toBeVisible()
+    expect(await visibleText('Done, 3 emails archived')).toBeVisible()
     expect(calls[1]?.url).toBe(`${API}/v1/pending-calls/call-1/approve`)
     expect(calls[1]?.init.method).toBe('POST')
     expect(new Headers(calls[1]?.init.headers).get('Authorization')).toBe(
@@ -357,10 +385,10 @@ describe('AssistantBar: an action to approve', () => {
     await ask('go')
     await userEvent.click(await screen.findByTestId('assistant-allow'))
 
-    expect(await screen.findByText('Trash them too?')).toBeVisible()
+    expect(await visibleText('Trash them too?')).toBeVisible()
     await userEvent.click(screen.getByTestId('assistant-allow'))
 
-    expect(await screen.findByText('All done')).toBeVisible()
+    expect(await visibleText('All done')).toBeVisible()
     expect(calls[2]?.url).toBe(`${API}/v1/pending-calls/call-2/approve`)
   })
 
@@ -374,7 +402,7 @@ describe('AssistantBar: an action to approve', () => {
     await ask('archive Bob')
     await userEvent.click(await screen.findByTestId('assistant-refuse'))
 
-    expect(await screen.findByText('Refused')).toBeVisible()
+    expect(await visibleText('Refused')).toBeVisible()
     expect(calls[1]?.url).toBe(`${API}/v1/pending-calls/call-1/refuse`)
     expect(bodyOf(calls[1])).toEqual({})
     expect(screen.queryByTestId('assistant-allow')).toBe(null)
@@ -411,7 +439,7 @@ describe('AssistantBar: an action to approve', () => {
     await openBar()
     await ask('archive Bob')
     await userEvent.click(await screen.findByTestId('assistant-allow'))
-    await screen.findByText('Done')
+    await visibleText('Done')
 
     await waitFor(() => {
       const roots = invalidate.mock.calls.map(
@@ -433,13 +461,13 @@ describe('AssistantBar: an action to approve', () => {
     await openBar()
     await ask('archive Bob')
     await userEvent.click(await screen.findByTestId('assistant-refuse'))
-    await screen.findByText('Refused')
+    await visibleText('Refused')
 
     const input = screen.getByTestId('assistant-input')
     expect(input).not.toHaveAttribute('aria-busy', 'true')
     expect(screen.queryByRole('progressbar')).toBe(null)
     await ask('something else')
-    expect(await screen.findByText('Sure')).toBeVisible()
+    expect(await visibleText('Sure')).toBeVisible()
     expect(calls).toHaveLength(3)
   })
 
@@ -453,10 +481,10 @@ describe('AssistantBar: an action to approve', () => {
     const invalidate = jest.spyOn(queryClient, 'invalidateQueries')
     await openBar()
     await ask('hello')
-    await screen.findByText('Nothing to do')
+    await visibleText('Nothing to do')
     await ask('archive Bob')
     await userEvent.click(await screen.findByTestId('assistant-refuse'))
-    await screen.findByText('Refused')
+    await visibleText('Refused')
 
     expect(invalidate).not.toHaveBeenCalled()
   })
@@ -493,7 +521,7 @@ describe('AssistantBar: errors', () => {
     )
 
     await ask('hello again')
-    expect(await screen.findByText('Back online')).toBeVisible()
+    expect(await visibleText('Back online')).toBeVisible()
   })
 
   it('sends nothing and shows the generic error when the user has no token', async () => {
@@ -556,7 +584,7 @@ describe('AssistantBar: new content scrolls into view', () => {
     await openBar()
 
     await ask('find the invoices')
-    await screen.findByText('Here are your invoices')
+    await visibleText('Here are your invoices')
 
     expect(scrollIntoView).toHaveBeenCalledWith(
       expect.objectContaining({ block: 'start' })
@@ -591,7 +619,7 @@ describe('AssistantBar: new content scrolls into view', () => {
     await openBar()
     await ask('archive Bob')
     await userEvent.click(await screen.findByTestId('assistant-allow'))
-    await screen.findByText('Done, 3 emails archived')
+    await visibleText('Done, 3 emails archived')
 
     expect(lastScrolled()).toHaveTextContent('Done, 3 emails archived')
   })
@@ -611,14 +639,14 @@ describe('AssistantBar: closing keeps the conversation', () => {
       renderBar()
       await openBar()
       await ask('first')
-      await screen.findByText('One')
+      await visibleText('One')
 
       await close()
       expect(screen.queryByTestId('assistant-input')).toBe(null)
       await openBar()
 
-      expect(within(panel()).getByText('first')).toBeVisible()
-      expect(within(panel()).getByText('One')).toBeVisible()
+      expect(visibleTextNow('first')).toBeVisible()
+      expect(visibleTextNow('One')).toBeVisible()
     }
   )
 
@@ -627,12 +655,12 @@ describe('AssistantBar: closing keeps the conversation', () => {
     renderBar()
     await openBar()
     await ask('first')
-    await screen.findByText('One')
+    await visibleText('One')
 
     await userEvent.keyboard('{Escape}')
     await openBar()
     await ask('second')
-    await screen.findByText('Two')
+    await visibleText('Two')
 
     expect(bodyOf(calls[1])).toEqual({ message: 'second', session_id: 's1' })
   })
@@ -647,7 +675,7 @@ describe('AssistantBar: closing keeps the conversation', () => {
     await userEvent.keyboard('{Escape}')
     await openBar()
 
-    expect(screen.getByText(PENDING_CALL.request)).toBeVisible()
+    expect(visibleTextNow(PENDING_CALL.request)).toBeVisible()
     expect(screen.getByTestId('assistant-allow')).toBeVisible()
   })
 
@@ -656,7 +684,7 @@ describe('AssistantBar: closing keeps the conversation', () => {
     renderBar()
     await openBar()
     await ask('first')
-    await screen.findByText('One')
+    await visibleText('One')
 
     const button = within(panel()).getByRole('button', {
       name: 'New conversation'
@@ -664,10 +692,10 @@ describe('AssistantBar: closing keeps the conversation', () => {
     expect(button).toBe(screen.getByTestId('assistant-new'))
     await userEvent.click(button)
 
-    expect(screen.queryByText('One')).toBe(null)
-    expect(screen.queryByText('first')).toBe(null)
+    expect(visibleMatches('One')).toHaveLength(0)
+    expect(visibleMatches('first')).toHaveLength(0)
     await ask('second')
-    await screen.findByText('Fresh')
+    await visibleText('Fresh')
     expect(bodyOf(calls[1])).toEqual({ message: 'second' })
   })
 
@@ -684,7 +712,7 @@ describe('AssistantBar: closing keeps the conversation', () => {
       (await screen.findAllByText('The assistant answered')).length
     ).toBeGreaterThanOrEqual(1)
     await openBar()
-    expect(within(panel()).getByText('Here are your invoices')).toBeVisible()
+    expect(visibleTextNow('Here are your invoices')).toBeVisible()
   })
 
   it('says it too when the outcome of an Allow comes while the bar is closed', async () => {
@@ -703,7 +731,7 @@ describe('AssistantBar: closing keeps the conversation', () => {
       (await screen.findAllByText('The assistant answered')).length
     ).toBeGreaterThanOrEqual(1)
     await openBar()
-    expect(within(panel()).getByText('Done, 3 emails archived')).toBeVisible()
+    expect(visibleTextNow('Done, 3 emails archived')).toBeVisible()
   })
 
   it('says nothing of the sort while the bar is open', async () => {
@@ -711,9 +739,9 @@ describe('AssistantBar: closing keeps the conversation', () => {
     renderBar()
     await openBar()
     await ask('first')
-    await screen.findByText('One')
+    await visibleText('One')
 
-    expect(screen.queryByText('The assistant answered')).toBe(null)
+    expect(screen.queryAllByText('The assistant answered')).toHaveLength(0)
   })
 })
 
@@ -759,7 +787,7 @@ describe('AssistantBar: errors in the panel', () => {
     expect(retry).toBe(screen.getByTestId('assistant-retry'))
     await userEvent.click(retry)
 
-    expect(await screen.findByText('Back online')).toBeVisible()
+    expect(await visibleText('Back online')).toBeVisible()
     expect(bodyOf(calls[1])).toEqual({ message: 'hello' })
     expect(within(panel()).queryByRole('alert')).toBe(null)
     expect(screen.queryByTestId('assistant-retry')).toBe(null)
@@ -784,7 +812,7 @@ describe('AssistantBar: errors in the panel', () => {
 
       await userEvent.click(screen.getByTestId('assistant-retry'))
 
-      expect(await screen.findByText(text)).toBeVisible()
+      expect(await visibleText(text)).toBeVisible()
       expect(calls[2]?.url).toBe(`${API}/v1/pending-calls/call-1/${path}`)
     }
   )
@@ -819,7 +847,7 @@ describe('AssistantBar: while the assistant works', () => {
     )
 
     await release(answer('Sorted'))
-    await screen.findByText('Sorted')
+    await visibleText('Sorted')
     expect(within(panel()).getByRole('status')).not.toHaveTextContent(
       'Working…'
     )
@@ -879,7 +907,7 @@ describe('AssistantBar: the empty panel', () => {
     renderBar()
     await openBar()
     await ask('first')
-    await screen.findByText('One')
+    await visibleText('One')
 
     expect(screen.queryByRole('button', { name: EXAMPLES[1] })).toBe(null)
 
@@ -913,7 +941,7 @@ describe('AssistantBar: one Assistant group for consecutive items', () => {
     await openBar()
 
     await ask('first')
-    await screen.findByText('One')
+    await visibleText('One')
 
     expect(
       within(panel())
@@ -931,7 +959,7 @@ describe('AssistantBar: line breaks', () => {
 
     await ask('list')
 
-    const text = await screen.findByText(/First line/)
+    const text = await visibleText(/First line/)
     expect(text.textContent).toBe('First line\nSecond line')
     // jsdom lays nothing out: the white-space style is what shows it
     expect(getComputedStyle(text).whiteSpace).toMatch(/^pre-(wrap|line)$/)
@@ -987,11 +1015,11 @@ describe('AssistantBar: live regions (RGAA)', () => {
     await openBar()
 
     await ask('a')
-    await screen.findAllByText('One')
+    await visibleText('One')
     expect(within(panel()).getByRole('status')).toHaveTextContent(/^One$/)
 
     await ask('b')
-    await screen.findAllByText('Two')
+    await visibleText('Two')
     expect(within(panel()).getByRole('status')).toHaveTextContent(/^Two$/)
   })
 
@@ -1006,7 +1034,7 @@ describe('AssistantBar: live regions (RGAA)', () => {
     expect(status).toHaveTextContent(/^Working…$/)
     expect(status).not.toHaveTextContent('sort my mail')
     await release(answer('Sorted'))
-    await screen.findAllByText('Sorted')
+    await visibleText('Sorted')
   })
 
   it('keeps the visible conversation outside the status', async () => {
@@ -1015,7 +1043,7 @@ describe('AssistantBar: live regions (RGAA)', () => {
     await openBar()
 
     await ask('first')
-    await screen.findAllByText('One')
+    await visibleText('One')
 
     const status = within(panel()).getByRole('status')
     for (const group of within(panel()).getAllByRole('group')) {

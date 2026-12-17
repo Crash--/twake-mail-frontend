@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 
 import {
   prepareViewTransition,
@@ -14,15 +14,23 @@ import {
   useShortcuts,
   type ShortcutBindings
 } from '@common/features/shortcuts/ShortcutsProvider'
-import { OPENED_FROM_LIST } from '@common/features/thread/conversationTarget'
+import {
+  OPENED_FROM_LIST,
+  type ConversationOpenState
+} from '@common/features/thread/conversationTarget'
 import { emailPath } from '@common/features/thread/EmailCell'
 import type { EmailListLocationState } from '@common/features/thread/EmailList'
+import {
+  useOpenedEmailList,
+  type OpenedEmailList
+} from '@common/features/thread/EmailSelectionMemoryProvider'
 import {
   emailListSourceQueryOptions,
   mailboxFilterScope,
   mailboxListSource
 } from '@common/features/thread/emailListSource'
 import { useListFilter } from '@common/features/thread/ListFilterProvider'
+import { PAST_SEARCH_GC_TIME } from '@common/features/search/queries'
 import { focusedEmailId } from '@common/features/thread/useEmailListShortcuts'
 import { useJmapClient } from '@common/jmap/JmapClientProvider'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
@@ -44,14 +52,54 @@ interface KnownNeighbors {
   neighbors: Neighbors
 }
 
+/** Where the emails around the one open come from, and how they open */
+interface NeighborList {
+  /** The list shown out of a folder, null for the list of a folder */
+  openedList: OpenedEmailList | null
+  /** Path of an email of that list */
+  emailPath: (emailId: string) => string
+  openState: ConversationOpenState | undefined
+}
+
 /**
- * The emails around `emailId` in the list of its folder, if any: the list
- * its rows show (conversations, filter), so that both follow one order.
- * Once the email leaves that list (read under the Unread filter, archived…),
- * they stay the ones of the rows shown when it was in it
+ * The list the email is open from: its folder's or, out of a folder
+ * (search results, Starred, a label), the last list shown there, when it
+ * opens this email at the path where it is. Null otherwise (a link).
  */
-function useNeighbors(mailboxId: string | null, emailId: string): Neighbors {
-  const listed = useListedNeighbors(mailboxId, emailId)
+function useNeighborList(
+  mailboxId: string | null,
+  emailId: string
+): NeighborList | null {
+  const openedList = useOpenedEmailList()
+  const { pathname, search } = useLocation()
+  if (mailboxId !== null) {
+    return {
+      openedList: null,
+      emailPath: id => emailPath(mailboxId, id),
+      openState: OPENED_FROM_LIST
+    }
+  }
+  if (openedList?.emailPath(emailId) !== `${pathname}${search}`) return null
+  return {
+    openedList,
+    emailPath: openedList.emailPath,
+    openState: openedList.openState
+  }
+}
+
+/**
+ * The emails around `emailId` in the list it is open from, if any: the
+ * list its rows show (conversations, filter), so that both follow one
+ * order. Once the email leaves that list (read under the Unread filter,
+ * archived, unstarred…), they stay the ones of the rows shown when it was
+ * in it
+ */
+function useNeighbors(
+  mailboxId: string | null,
+  openedList: OpenedEmailList | null,
+  emailId: string
+): Neighbors {
+  const listed = useListedNeighbors(mailboxId, openedList, emailId)
   const [known, setKnown] = useState<KnownNeighbors | null>(null)
   if (
     listed !== null &&
@@ -68,6 +116,7 @@ function useNeighbors(mailboxId: string | null, emailId: string): Neighbors {
 /** The emails around `emailId` in the list, null when it is not listed */
 function useListedNeighbors(
   mailboxId: string | null,
+  openedList: OpenedEmailList | null,
   emailId: string
 ): Neighbors | null {
   const client = useJmapClient()
@@ -76,13 +125,18 @@ function useListedNeighbors(
   const { filter } = useListFilter(
     mailboxId === null ? null : mailboxFilterScope(mailboxId)
   )
+  // The same cache entry as the rows of the list, loaded again if it left
+  const source =
+    mailboxId === null && openedList !== null
+      ? openedList.source
+      : mailboxListSource(mailboxId ?? '', filter, collapseThreads)
+  const options = emailListSourceQueryOptions(client, accountId, source)
   const { data } = useInfiniteQuery({
-    ...emailListSourceQueryOptions(
-      client,
-      accountId,
-      mailboxListSource(mailboxId ?? '', filter, collapseThreads)
-    ),
-    enabled: mailboxId !== null
+    ...options,
+    ...(openedList?.isTransient === true
+      ? { gcTime: PAST_SEARCH_GC_TIME }
+      : {}),
+    enabled: mailboxId !== null || openedList !== null
   })
   return useMemo(() => {
     const ids = (data?.pages ?? []).flatMap(page =>
@@ -98,9 +152,9 @@ function useListedNeighbors(
 }
 
 export interface EmailViewNavigation {
-  /** Opens the email above in the folder, null when there is none */
+  /** Opens the email above in the list, null when there is none */
   openPrevious: (() => void) | null
-  /** Opens the email below in the folder, null when there is none */
+  /** Opens the email below in the list, null when there is none */
   openNext: (() => void) | null
 }
 
@@ -123,7 +177,8 @@ export interface EmailViewShortcutsOptions {
 
 /**
  * The keyboard shortcuts of an open email (`j` / `k`, → / ←, open the next /
- * previous one of its folder, Escape goes back to the list, `e` archives,
+ * previous one of its folder, or of the search results, Starred or label
+ * it is open from, Escape goes back to the list, `e` archives,
  * `#` (Delete, Backspace) deletes, `s` stars, `q` marks read, `u` marks
  * unread and goes back to the list; in a conversation, these act on all of
  * it, `useConversationActions`; `r`, `R`, `f` answer the email opened),
@@ -144,7 +199,12 @@ export function useEmailViewShortcuts({
   const navigate = useNavigate()
   const { run } = useEmailActions()
   const removeEmails = useRemoveEmails()
-  const neighbors = useNeighbors(mailboxId, emailId)
+  const neighborList = useNeighborList(mailboxId, emailId)
+  const neighbors = useNeighbors(
+    mailboxId,
+    neighborList?.openedList ?? null,
+    emailId
+  )
   const replies = useReplyOptions(email)
   const wasInMailbox = useRef(false)
 
@@ -174,9 +234,9 @@ export function useEmailViewShortcuts({
     id: string | null,
     direction: ViewTransitionDirection
   ): void => {
-    if (id !== null && mailboxId !== null) {
-      void navigate(emailPath(mailboxId, id), {
-        state: OPENED_FROM_LIST,
+    if (id !== null && neighborList !== null) {
+      void navigate(neighborList.emailPath(id), {
+        state: neighborList.openState,
         viewTransition: prepareViewTransition(direction)
       })
     }
@@ -250,13 +310,13 @@ export function useEmailViewShortcuts({
   const { previousId, nextId } = neighbors
   return {
     openPrevious:
-      previousId === null || mailboxId === null
+      previousId === null || neighborList === null
         ? null
         : () => {
             open(previousId, 'backward')
           },
     openNext:
-      nextId === null || mailboxId === null
+      nextId === null || neighborList === null
         ? null
         : () => {
             open(nextId, 'forward')

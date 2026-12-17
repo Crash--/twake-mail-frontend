@@ -147,6 +147,14 @@ var NEW_VERSION_CHECK_ENABLED = false
 // service of the organisation. No link when unset.
 // var PRIVACY_NOTICE_URL = 'https://example.com/privacy'
 
+// The Twake Harness of your deployment (https only: the bearer token of the
+// user is sent to it). With it, and a sign-in by OIDC, an assistant button
+// next to the search turns the search field into a chat with the assistant.
+// The origin must be in the connect-src of the CSP (the image adds it) and
+// the Harness must answer CORS for the origin of the app. No assistant when
+// unset.
+// var ASSISTANT_API_URL = 'https://assistant.example.com'
+
 // Keys of tmail-flutter that this app ignores: APP_GRID_AVAILABLE (the apps
 // are those of the platform top bar), FCM_AVAILABLE, IOS_FCM,
 // FIREBASE_* (push notifications of the mobile apps), PLATFORM, WS_ECHO_PING,

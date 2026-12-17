@@ -969,12 +969,11 @@ describe('AssistantBar: line breaks', () => {
 describe('AssistantBar: live regions (RGAA)', () => {
   const LIVE = '[role="status"], [role="alert"], [aria-live]'
 
-  function expectNoButtonInALiveRegion(): void {
-    const buttons = within(panel()).getAllByRole('button')
-    expect(buttons.length).toBeGreaterThan(0)
-    for (const button of buttons) {
-      expect(button.closest(LIVE)).toBe(null)
-    }
+  /** The buttons of the panel that sit inside a live region */
+  function buttonsInALiveRegion(): HTMLElement[] {
+    return within(panel())
+      .getAllByRole('button')
+      .filter(button => button.closest(LIVE) !== null)
   }
 
   it('keeps Allow, Refuse and New conversation out of any live region', async () => {
@@ -985,7 +984,7 @@ describe('AssistantBar: live regions (RGAA)', () => {
     await ask('archive Bob')
     await screen.findByTestId('assistant-allow')
 
-    expectNoButtonInALiveRegion()
+    expect(buttonsInALiveRegion()).toEqual([])
   })
 
   it('keeps Retry out of any live region, and next to a text-only alert', async () => {
@@ -999,14 +998,14 @@ describe('AssistantBar: live regions (RGAA)', () => {
     const retry = screen.getByTestId('assistant-retry')
     expect(alert).toHaveTextContent('The assistant did not answer. Try again.')
     expect(alert).not.toContainElement(retry)
-    expectNoButtonInALiveRegion()
+    expect(buttonsInALiveRegion()).toEqual([])
   })
 
   it('keeps the example prompts out of any live region', async () => {
     renderBar()
     await openBar()
 
-    expectNoButtonInALiveRegion()
+    expect(buttonsInALiveRegion()).toEqual([])
   })
 
   it('announces only the latest answer, once, in the status of the panel', async () => {
@@ -1057,7 +1056,7 @@ describe('AssistantBar: the draft and the exchange over a decision or a failure'
   function conversationText(): string[] {
     return within(panel())
       .getAllByRole('group')
-      .map(group => group.textContent ?? '')
+      .map(group => group.textContent)
   }
 
   it.each([

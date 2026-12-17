@@ -45,6 +45,9 @@ export interface AssistantFieldProps {
   onSubmit: (message: string) => void
   /** Escape, or the close button */
   onClose: () => void
+  /** The text, when the caller keeps it (with `onValueChange`); else kept here */
+  value?: string
+  onValueChange?: (value: string) => void
   /** Reaches the input, to give it the focus back */
   inputRef?: Ref<HTMLInputElement>
   testIds?: { input?: string; close?: string }
@@ -64,10 +67,17 @@ export function AssistantField({
   isBusy,
   onSubmit,
   onClose,
+  value,
+  onValueChange,
   inputRef,
   testIds
 }: AssistantFieldProps): ReactElement {
-  const [text, setText] = useState('')
+  const [ownText, setOwnText] = useState('')
+  const text = value ?? ownText
+  const setText = (next: string): void => {
+    onValueChange?.(next)
+    if (value === undefined) setOwnText(next)
+  }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key === 'Escape') {

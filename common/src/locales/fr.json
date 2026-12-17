@@ -637,15 +637,24 @@
   },
   "assistant": {
     "open": "Demander à l'assistant",
-    "placeholder": "Triez, cherchez, classez vos e-mails…",
+    "placeholder": "Triez et cherchez vos e-mails…",
     "close": "Fermer l'assistant",
-    "working": "L'assistant travaille…",
+    "working": "En cours…",
+    "workingPlaceholder": "L'assistant travaille…",
     "conversation": "Conversation avec l'assistant",
     "you": "Vous",
     "name": "Assistant",
     "allow": "Autoriser",
     "refuse": "Refuser",
     "refused": "Refusé",
+    "newConversation": "Nouvelle conversation",
+    "retry": "Réessayer",
+    "answeredWhileClosed": "L'assistant a répondu",
+    "examples": {
+      "newsletters": "Déplace les newsletters de cette semaine dans un dossier",
+      "unread": "Trouve les e-mails non lus de mon responsable",
+      "invoices": "Ajoute un libellé aux factures de ce mois"
+    },
     "error": {
       "busy": "L'assistant est occupé, réessayez plus tard.",
       "forbidden": "Votre assistant n'est pas disponible pour votre compte.",

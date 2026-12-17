@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
 
 import { useAuthService } from '@common/features/auth/AuthProvider'
 import { emailKeys } from '@common/features/email/queries'
 import { mailboxKeys } from '@common/features/mailbox/queries'
-import { searchKeys } from '@common/features/search/queries'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
+import { searchKeys } from '@common/features/search/queries'
 import { useI18n } from '@common/i18n/useI18n'
 import { useJmapSession } from '@common/jmap/JmapSessionProvider'
 
@@ -28,6 +28,16 @@ export interface ChatItem {
   text: string
 }
 
+/** What a failed call was, to send it again */
+type ChatAction =
+  | { kind: 'send'; message: string }
+  | { kind: 'decide'; decision: 'approve' | 'refuse' }
+
+interface ChatFailure {
+  error: AssistantError
+  action: ChatAction
+}
+
 interface ChatState {
   items: readonly ChatItem[]
   /** The session of the last answer, null before it */
@@ -35,26 +45,34 @@ interface ChatState {
   /** The action that waits for the user, if any */
   pending: PendingCall | null
   isBusy: boolean
+  failure: ChatFailure | null
+  /** What is written in the field, kept over a close */
+  draft: string
 }
 
 const INITIAL_STATE: ChatState = {
   items: [],
   sessionId: null,
   pending: null,
-  isBusy: false
+  isBusy: false,
+  failure: null,
+  draft: ''
 }
 
 function startTurn(state: ChatState, item: ChatItem | null): ChatState {
   return {
     ...state,
     items: item === null ? state.items : [...state.items, item],
-    isBusy: true
+    isBusy: true,
+    failure: null,
+    draft: item === null ? state.draft : ''
   }
 }
 
 function withTurn(state: ChatState, turn: AssistantTurn): ChatState {
   const request = turn.pendingCall?.request ?? null
   return {
+    ...state,
     items: [
       ...state.items,
       { kind: 'answer', text: turn.answer },
@@ -66,17 +84,6 @@ function withTurn(state: ChatState, turn: AssistantTurn): ChatState {
   }
 }
 
-/** The state after an answer, a refusal (no turn) or a failure */
-function settle(
-  state: ChatState,
-  result: AssistantResult<AssistantTurn | null>
-): ChatState {
-  if (!result.ok) return withFailure(state, result.error)
-  return result.value === null
-    ? withRefusal(state)
-    : withTurn(state, result.value)
-}
-
 function withRefusal(state: ChatState): ChatState {
   return {
     ...state,
@@ -86,18 +93,53 @@ function withRefusal(state: ChatState): ChatState {
   }
 }
 
-/** A request that was answered or expired cannot be answered any more */
-function withFailure(state: ChatState, error: AssistantError): ChatState {
+/**
+ * A failed send gives its text back to the field and drops it from the
+ * list; a request that was answered or expired cannot be answered any more
+ */
+function withFailure(
+  state: ChatState,
+  error: AssistantError,
+  action: ChatAction
+): ChatState {
+  const isSend = action.kind === 'send'
   return {
     ...state,
+    items: isSend ? state.items.slice(0, -1) : state.items,
+    draft: isSend ? action.message : state.draft,
     pending: error === 'closed' ? null : state.pending,
-    isBusy: false
+    isBusy: false,
+    failure: { error, action }
   }
 }
 
-export interface AssistantChat extends ChatState {
+/** The state after an answer, a refusal (no turn) or a failure */
+function settle(
+  state: ChatState,
+  result: AssistantResult<AssistantTurn | null>,
+  action: ChatAction
+): ChatState {
+  if (!result.ok) return withFailure(state, result.error, action)
+  return result.value === null
+    ? withRefusal(state)
+    : withTurn(state, result.value)
+}
+
+export interface AssistantChat {
+  items: readonly ChatItem[]
+  pending: PendingCall | null
+  isBusy: boolean
+  /** Why the last call failed, null when it did not */
+  error: AssistantError | null
+  /** The failed call can be sent again (not a request that is closed) */
+  canRetry: boolean
+  draft: string
+  setDraft: (draft: string) => void
   send: (message: string) => void
   decide: (decision: 'approve' | 'refuse') => void
+  retry: () => void
+  /** Forgets the exchange and the session */
+  reset: () => void
 }
 
 function logError(error: unknown): void {
@@ -105,32 +147,26 @@ function logError(error: unknown): void {
 }
 
 /**
- * The conversation with the assistant of the Harness at `apiUrl`, as long as
- * the component that calls it stays mounted: closing the bar drops it. A
- * failure is announced as a notification (`role="alert"`). Each call carries the authorization header of the auth service. Once an
- * approved action has answered, the emails, the mailboxes and the search results are fetched
- * again, as the assistant may have moved or deleted some.
+ * The conversation with the assistant of the Harness at `apiUrl`. It lives
+ * as long as the component that calls it, which stays mounted while the bar
+ * is closed: the exchange and its session survive a close, until `reset`. Each
+ * call carries the authorization header of the auth service. Once an
+ * approved action has answered, the emails, the mailboxes and the search
+ * results are fetched again, as the assistant may have moved or deleted some.
+ * An outcome that comes while the bar is closed is told by a notification.
  *
- * Used by: AssistantSession
+ * Used by: AssistantBar
  */
-export function useAssistantChat(apiUrl: string): AssistantChat {
+export function useAssistantChat(
+  apiUrl: string,
+  isOpenRef: RefObject<boolean>
+): AssistantChat {
   const auth = useAuthService()
   const queryClient = useQueryClient()
   const { t } = useI18n()
   const { notify } = useNotify()
   const { accountId } = useJmapSession()
   const [state, setState] = useState(INITIAL_STATE)
-
-  /** Tells a failure through the live region of the app, as an alert */
-  const settleWith = (result: AssistantResult<AssistantTurn | null>): void => {
-    if (!result.ok) {
-      notify({
-        message: t(`assistant.error.${result.error}`),
-        severity: 'error'
-      })
-    }
-    setState(current => settle(current, result))
-  }
 
   /** Marks the chat busy, then calls the Harness with the user's token */
   const call = async (
@@ -151,40 +187,75 @@ export function useAssistantChat(apiUrl: string): AssistantChat {
     }
   }
 
+  const settleWith = (
+    result: AssistantResult<AssistantTurn | null>,
+    action: ChatAction
+  ): void => {
+    if (!isOpenRef.current) {
+      notify({ message: t('assistant.answeredWhileClosed') })
+    }
+    setState(current => settle(current, result, action))
+  }
+
   const send = (message: string): void => {
+    const action: ChatAction = { kind: 'send', message }
     call({ kind: 'user', text: message }, authorization =>
       sendAssistantMessage(apiUrl, authorization, {
         message,
         sessionId: state.sessionId
       })
     )
-      .then(settleWith)
+      .then(result => {
+        settleWith(result, action)
+      })
       .catch(logError)
   }
 
   const decide = (decision: 'approve' | 'refuse'): void => {
     const pending = state.pending
     if (pending === null) return
+    const action: ChatAction = { kind: 'decide', decision }
     call(null, authorization =>
       answerPendingCall(apiUrl, authorization, pending.id, decision)
     )
       .then(result => {
         // An answer after an approval: the action ran, the lists may differ
         if (result.ok && result.value !== null) {
-          queryClient
-            .invalidateQueries({ queryKey: emailKeys.all(accountId) })
-            .catch(logError)
-          queryClient
-            .invalidateQueries({ queryKey: mailboxKeys.all(accountId) })
-            .catch(logError)
-          queryClient
-            .invalidateQueries({ queryKey: searchKeys.all(accountId) })
-            .catch(logError)
+          for (const queryKey of [
+            emailKeys.all(accountId),
+            mailboxKeys.all(accountId),
+            searchKeys.all(accountId)
+          ]) {
+            queryClient.invalidateQueries({ queryKey }).catch(logError)
+          }
         }
-        settleWith(result)
+        settleWith(result, action)
       })
       .catch(logError)
   }
 
-  return { ...state, send, decide }
+  const failure = state.failure
+  const retry = (): void => {
+    if (failure === null) return
+    if (failure.action.kind === 'send') send(failure.action.message)
+    else decide(failure.action.decision)
+  }
+
+  return {
+    items: state.items,
+    pending: state.pending,
+    isBusy: state.isBusy,
+    error: failure?.error ?? null,
+    canRetry: failure !== null && failure.error !== 'closed',
+    draft: state.draft,
+    setDraft: draft => {
+      setState(current => ({ ...current, draft }))
+    },
+    send,
+    decide,
+    retry,
+    reset: () => {
+      setState(INITIAL_STATE)
+    }
+  }
 }

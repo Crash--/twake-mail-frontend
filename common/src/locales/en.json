@@ -637,15 +637,24 @@
   },
   "assistant": {
     "open": "Ask the assistant",
-    "placeholder": "Sort, find, file your emails…",
+    "placeholder": "Sort and find emails…",
     "close": "Close the assistant",
-    "working": "The assistant is working…",
+    "working": "Working…",
+    "workingPlaceholder": "The assistant is working…",
     "conversation": "Conversation with the assistant",
     "you": "You",
     "name": "Assistant",
     "allow": "Allow",
     "refuse": "Refuse",
     "refused": "Refused",
+    "newConversation": "New conversation",
+    "retry": "Retry",
+    "answeredWhileClosed": "The assistant answered",
+    "examples": {
+      "newsletters": "Move this week's newsletters to a folder",
+      "unread": "Find the unread emails from my manager",
+      "invoices": "Label the invoices of this month"
+    },
     "error": {
       "busy": "The assistant is busy, try again later.",
       "forbidden": "Your assistant is not available for your account.",

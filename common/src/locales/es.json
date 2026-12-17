@@ -637,15 +637,24 @@
   },
   "assistant": {
     "open": "Preguntar al asistente",
-    "placeholder": "Ordena, busca, archiva tus correos…",
+    "placeholder": "Ordena y busca correos…",
     "close": "Cerrar el asistente",
-    "working": "El asistente está trabajando…",
+    "working": "En curso…",
+    "workingPlaceholder": "El asistente está trabajando…",
     "conversation": "Conversación con el asistente",
     "you": "Tú",
     "name": "Asistente",
     "allow": "Permitir",
     "refuse": "Rechazar",
     "refused": "Rechazado",
+    "newConversation": "Nueva conversación",
+    "retry": "Reintentar",
+    "answeredWhileClosed": "El asistente ha respondido",
+    "examples": {
+      "newsletters": "Mueve los boletines de esta semana a una carpeta",
+      "unread": "Busca los correos sin leer de mi responsable",
+      "invoices": "Etiqueta las facturas de este mes"
+    },
     "error": {
       "busy": "El asistente está ocupado, inténtalo de nuevo más tarde.",
       "forbidden": "Tu asistente no está disponible para tu cuenta.",

@@ -637,15 +637,24 @@
   },
   "assistant": {
     "open": "Hỏi trợ lý",
-    "placeholder": "Sắp xếp, tìm, phân loại email của bạn…",
+    "placeholder": "Sắp xếp và tìm email…",
     "close": "Đóng trợ lý",
-    "working": "Trợ lý đang làm việc…",
+    "working": "Đang xử lý…",
+    "workingPlaceholder": "Trợ lý đang làm việc…",
     "conversation": "Cuộc trò chuyện với trợ lý",
     "you": "Bạn",
     "name": "Trợ lý",
     "allow": "Cho phép",
     "refuse": "Từ chối",
     "refused": "Đã từ chối",
+    "newConversation": "Cuộc trò chuyện mới",
+    "retry": "Thử lại",
+    "answeredWhileClosed": "Trợ lý đã trả lời",
+    "examples": {
+      "newsletters": "Chuyển các bản tin tuần này vào một thư mục",
+      "unread": "Tìm các email chưa đọc từ quản lý của tôi",
+      "invoices": "Gắn nhãn cho các hóa đơn của tháng này"
+    },
     "error": {
       "busy": "Trợ lý đang bận, hãy thử lại sau.",
       "forbidden": "Trợ lý không khả dụng cho tài khoản của bạn.",

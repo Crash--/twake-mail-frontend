@@ -164,7 +164,7 @@ tmail-flutter), `SSO_BASE_URL` (the issuer; overrides the WebFinger lookup), `SS
 a new tab waits for a signed-in tab to share its session before the login
 form, 400 ms by default; the e2e suite lowers it), `PRIVACY_NOTICE_URL` (the
 privacy notice of the deployment, linked next to the AI options of Settings >
-Preferences; no link when unset). tmail-flutter takes the calendar and
+Preferences; no link when unset), `ASSISTANT_API_URL` ([the assistant](#the-assistant)). tmail-flutter takes the calendar and
 the Workplace host from the `.well-known/linagora-ecosystem` document of the
 server; this app reads that document only for error reporting and the storage
 upgrade (below), not for the calendar nor the Workplace of the user.
@@ -246,8 +246,8 @@ generated `/.env.js` when the `env.file` has no such key, as are
 `TWAKE_SPACE_URL`, `TDRIVE_ENABLED` (the
 [Twake Drive picker](#twake-drive-picker)), `SAVE_TO_DRIVE_ENABLED` and
 `DRIVE_VIEWER_ENABLED` ([Save to my Drive](#save-to-my-drive)), `NEW_VERSION_CHECK_ENABLED` and
-`RELEASE_NOTES_URL` ([New version available](#new-version-available)) and
-`PRIVACY_NOTICE_URL`.
+`RELEASE_NOTES_URL` ([New version available](#new-version-available)),
+`PRIVACY_NOTICE_URL` and `ASSISTANT_API_URL`.
 
 ### Custom logotype
 
@@ -618,7 +618,7 @@ object-src 'none'; base-uri 'self'; form-action 'self'
   The image adds, from the configuration it reads at startup: the origin of
   `SERVER_URL` and its `ws:`/`wss:` counterpart, `SSO_BASE_URL`, the SSO found
   by WebFinger on `SERVER_URL` (see [below](#finding-the-sso-webfinger)) and
-  the Sentry origin of `SENTRY_DSN`.
+  the Sentry origin of `SENTRY_DSN` and the origin of `ASSISTANT_API_URL`.
   `data:` and `blob:`: the composer reads pasted and quoted images with
   `fetch()` before uploading them.
 - `frame-src blob:`: the email body and the HTML blocks of the composer.
@@ -627,7 +627,7 @@ Environment variables of the container:
 
 | Variable | Default | |
 |---|---|---|
-| `CSP_CONNECT_SRC` | | Extra `connect-src` sources, space separated, added to those the image derives from `SERVER_URL`, `SSO_BASE_URL` and `SENTRY_DSN`: the origins of the SSO endpoints when they are not on the one of the issuer, the Sentry ingest origin of a DSN given by the ecosystem of the server, a SSO the image could not find |
+| `CSP_CONNECT_SRC` | | Extra `connect-src` sources, space separated, added to those the image derives from `SERVER_URL`, `SSO_BASE_URL`, `SENTRY_DSN` and `ASSISTANT_API_URL`: the origins of the SSO endpoints when they are not on the one of the issuer, the Sentry ingest origin of a DSN given by the ecosystem of the server, a SSO the image could not find |
 | `CSP_WEBFINGER_DISCOVERY` | `true` | `false`: no WebFinger request at startup |
 | `CSP_WEBFINGER_TIMEOUT` | `3` | Seconds of each of its two attempts |
 | `LISTEN_PORT` | `80` | The port nginx listens on |
@@ -772,6 +772,25 @@ where the release is announced. Unset, or not an http(s) URL, no link shows.
 
 With the `linagora/tmail-frontend` chart, set both in the environment of the
 container (`extraEnv`, see [Mounting an `env.file`](#mounting-an-envfile)).
+
+## The assistant
+
+Off unless `ASSISTANT_API_URL` is an https URL (Helm: `config.assistantApiUrl`)
+and the user signed in with OIDC. An assistant button then sits left of the
+search field (desktop, and the bar of tablets and phones): it replaces the
+search with a field that posts the messages of the user to the Twake Harness
+(`POST /v1/chat`, then `/v1/pending-calls/:id/approve` or `refuse` for the
+actions the user must allow), with the bearer token of the user. Closing the
+field forgets the conversation. Basic authentication has no bearer token, so
+it never shows the button.
+
+- The Harness must accept the token Mail gets from the SSO (its audience) and
+  answer CORS for the origin of the app, `Authorization` and `Content-Type`
+  headers included.
+- The origin of `ASSISTANT_API_URL` is added to `connect-src` by the image
+  (the Helm chart does the same with `csp.autoConnectSrc`); nothing to put in
+  `CSP_CONNECT_SRC`. With the `linagora/tmail-frontend` chart, set the key in
+  the environment of the container (`extraEnv`), as for the keys above.
 
 ## Intents served by Twake Mail
 

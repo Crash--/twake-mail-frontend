@@ -635,6 +635,33 @@
     "hideSignature": "Nascondi firma",
     "showSignature": "Mostra firma"
   },
+  "assistant": {
+    "open": "Chiedi all'assistente",
+    "placeholder": "Ordina e cerca le e-mail…",
+    "close": "Chiudi l'assistente",
+    "working": "In corso…",
+    "workingPlaceholder": "L'assistente sta lavorando…",
+    "conversation": "Conversazione con l'assistente",
+    "you": "Tu",
+    "name": "Assistente",
+    "allow": "Consenti",
+    "refuse": "Rifiuta",
+    "refused": "Rifiutato",
+    "newConversation": "Nuova conversazione",
+    "retry": "Riprova",
+    "answeredWhileClosed": "L'assistente ha risposto",
+    "examples": {
+      "newsletters": "Sposta le newsletter di questa settimana in una cartella",
+      "unread": "Trova le e-mail non lette del mio responsabile",
+      "invoices": "Etichetta le fatture di questo mese"
+    },
+    "error": {
+      "busy": "L'assistente è occupato, riprova più tardi.",
+      "forbidden": "L'assistente non è disponibile per il tuo account.",
+      "closed": "Questa richiesta ha già ricevuto risposta o è scaduta.",
+      "failed": "L'assistente non ha risposto. Riprova."
+    }
+  },
   "layout": {
     "navigation": "Navigazione",
     "resizeList": "Ridimensiona l'elenco delle email"

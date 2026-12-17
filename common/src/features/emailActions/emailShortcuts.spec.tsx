@@ -5,8 +5,11 @@ import type { ReactElement } from 'react'
 import { Outlet, Route, useParams } from 'react-router'
 
 import { EmailView } from '@common/features/email/EmailView'
+import { StarredList } from '@common/features/mailbox/StarredList'
+import { STARRED_PATH } from '@common/features/mailbox/StarredTreeItem'
 import { ShortcutsProvider } from '@common/features/shortcuts/ShortcutsProvider'
 import { EmailList } from '@common/features/thread/EmailList'
+import { EmailSelectionMemoryProvider } from '@common/features/thread/EmailSelectionMemoryProvider'
 import { ListFilterProvider } from '@common/features/thread/ListFilterProvider'
 import {
   makeDefaultMailboxes,
@@ -21,13 +24,15 @@ import { listEmailsOneByOne } from '@common/testing/emailsOneByOne'
 function MailScreen(): ReactElement {
   return (
     <ShortcutsProvider>
-      <ListFilterProvider>
-        <VirtuosoMockContext.Provider
-          value={{ viewportHeight: 10_000, itemHeight: 56 }}
-        >
-          <Outlet />
-        </VirtuosoMockContext.Provider>
-      </ListFilterProvider>
+      <EmailSelectionMemoryProvider>
+        <ListFilterProvider>
+          <VirtuosoMockContext.Provider
+            value={{ viewportHeight: 10_000, itemHeight: 56 }}
+          >
+            <Outlet />
+          </VirtuosoMockContext.Provider>
+        </ListFilterProvider>
+      </EmailSelectionMemoryProvider>
     </ShortcutsProvider>
   )
 }
@@ -46,6 +51,11 @@ function ViewPage(): ReactElement {
       backPath={`/mailbox/${mailboxId}`}
     />
   )
+}
+
+function StarredViewPage(): ReactElement {
+  const { emailId = '' } = useParams()
+  return <EmailView key={emailId} emailId={emailId} backPath={STARRED_PATH} />
 }
 
 function makeServer(): FakeJmapServer {
@@ -81,6 +91,8 @@ function renderMailScreen(server: FakeJmapServer, route: string): void {
           path="mailbox/:mailboxId/email/:emailId"
           element={<ViewPage />}
         />
+        <Route path="starred" element={<StarredList />} />
+        <Route path="starred/email/:emailId" element={<StarredViewPage />} />
       </>
     )
   })
@@ -312,5 +324,141 @@ describe('Previous / Next with the Unread filter', () => {
         'First'
       )
     })
+  })
+})
+
+describe('Shortcuts of an open conversation', () => {
+  /** "Second" is a reply in the conversation of "First" */
+  function makeConversationServer(): FakeJmapServer {
+    const server = makeServer()
+    server.emails.forEach(email => {
+      if (email.id === 'e2') email.threadId = 'thread-e1'
+    })
+    return server
+  }
+
+  const mailboxesOf = (
+    server: FakeJmapServer,
+    id: string
+  ): Record<string, true> | undefined =>
+    server.emails.find(email => email.id === id)?.mailboxIds
+
+  it('archives the whole conversation with e, as its menu, and goes back to the list', async () => {
+    const server = makeConversationServer()
+    renderMailScreen(server, '/mailbox/mailbox-inbox/email/e1')
+    await screen.findByTestId('conversation-subject')
+
+    await userEvent.keyboard('e')
+
+    await waitFor(() => {
+      expect(mailboxesOf(server, 'e2')).toEqual({ 'mailbox-archive': true })
+    })
+    expect(mailboxesOf(server, 'e1')).toEqual({ 'mailbox-archive': true })
+    expect(mailboxesOf(server, 'e3')).toEqual({ 'mailbox-inbox': true })
+    expect(await screen.findByText('Third')).toBeVisible()
+    expect(screen.queryByTestId('conversation-view')).toBe(null)
+  })
+
+  it('moves only its messages of the folder: the reply sent stays in Sent', async () => {
+    const server = makeConversationServer()
+    server.updateEmail('e2', { mailboxIds: { 'mailbox-sent': true } })
+    renderMailScreen(server, '/mailbox/mailbox-inbox/email/e1')
+    await screen.findByTestId('conversation-subject')
+
+    await userEvent.keyboard('#')
+
+    await waitFor(() => {
+      expect(mailboxesOf(server, 'e1')).toEqual({ 'mailbox-trash': true })
+    })
+    expect(mailboxesOf(server, 'e2')).toEqual({ 'mailbox-sent': true })
+  })
+
+  it('stars every message with s, and marks them unread with u', async () => {
+    const server = makeConversationServer()
+    renderMailScreen(server, '/mailbox/mailbox-inbox/email/e1')
+    await screen.findByTestId('conversation-subject')
+    const keywordsOf = (id: string): Record<string, true> | undefined =>
+      server.emails.find(email => email.id === id)?.keywords
+
+    await userEvent.keyboard('s')
+
+    await waitFor(() => {
+      expect(keywordsOf('e2')).toEqual({ $seen: true, $flagged: true })
+    })
+    expect(keywordsOf('e1')).toEqual({ $seen: true, $flagged: true })
+
+    await userEvent.keyboard('u')
+
+    await waitFor(() => {
+      expect(keywordsOf('e2')).toEqual({ $flagged: true })
+    })
+    expect(keywordsOf('e1')).toEqual({ $flagged: true })
+    expect(keywordsOf('e3')).toEqual({ $seen: true })
+    // As an email left unread, it closes
+    expect(await screen.findByText('Third')).toBeVisible()
+  })
+
+  it('archives the email opened with e while its conversation failed to load', async () => {
+    const server = makeConversationServer()
+    server.methodErrors.set('Thread/get', 'serverFail')
+    renderMailScreen(server, '/mailbox/mailbox-inbox/email/e1')
+    await screen.findByTestId('email-view-error')
+
+    await userEvent.keyboard('e')
+
+    await waitFor(() => {
+      expect(mailboxesOf(server, 'e1')).toEqual({ 'mailbox-archive': true })
+    })
+    expect(mailboxesOf(server, 'e2')).toEqual({ 'mailbox-inbox': true })
+  })
+})
+
+describe('Previous / Next out of a folder', () => {
+  function makeStarredServer(): FakeJmapServer {
+    const server = makeServer()
+    server.emails.forEach(email => {
+      email.keywords = { $seen: true, $flagged: true }
+    })
+    return server
+  }
+
+  it('follows the rows of Starred, the email opened from them', async () => {
+    renderMailScreen(makeStarredServer(), STARRED_PATH)
+    await screen.findByText('First')
+
+    await userEvent.click(rowLink('Second'))
+    const subject = await screen.findByTestId('conversation-subject')
+    expect(subject).toHaveTextContent('Second')
+
+    await waitFor(() => {
+      expect(screen.getByTestId('email-view-next-button')).toBeEnabled()
+    })
+    await userEvent.keyboard('j')
+    await waitFor(() => {
+      expect(screen.getByTestId('conversation-subject')).toHaveTextContent(
+        'Third'
+      )
+    })
+    await userEvent.keyboard('{ArrowLeft}')
+    await waitFor(() => {
+      expect(screen.getByTestId('conversation-subject')).toHaveTextContent(
+        'Second'
+      )
+    })
+    await userEvent.keyboard('k')
+    await waitFor(() => {
+      expect(screen.getByTestId('conversation-subject')).toHaveTextContent(
+        'First'
+      )
+    })
+    expect(screen.getByTestId('email-view-previous-button')).toBeDisabled()
+  })
+
+  it('has no previous nor next email opened from a link, no list shown', async () => {
+    renderMailScreen(makeStarredServer(), `${STARRED_PATH}/email/e2`)
+    await screen.findByTestId('conversation-subject')
+
+    expect(screen.getByTestId('email-view-next-button')).toBeDisabled()
+    expect(screen.getByTestId('email-view-previous-button')).toBeDisabled()
   })
 })

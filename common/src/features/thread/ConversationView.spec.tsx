@@ -22,6 +22,7 @@ import { AI_LABEL_CATEGORIZATION_KEY } from '@common/features/settings/serverSet
 import { NEEDS_ACTION } from '@common/features/email/keywords'
 import { ComposerProvider } from '@common/features/composer/ComposerProvider'
 import { LabelActionsProvider } from '@common/features/labels/LabelActionsProvider'
+import { MailboxPickerProvider } from '@common/features/mailbox/MailboxPickerProvider'
 import { TeamMailboxEmbedProvider } from '@common/features/teamMailboxEmbed/TeamMailboxEmbedContext'
 import { TeamMailboxPane } from '@common/layout/TeamMailboxPane'
 
@@ -464,6 +465,87 @@ describe('ConversationView', () => {
         'b',
         'c'
       ])
+    })
+  })
+
+  it('moves its messages of the folder to the folder picked, and goes back', async () => {
+    const server = makeServer()
+    server.mailboxes.push(
+      makeMailbox({ id: 'work', name: 'Work' }),
+      makeMailbox({ id: 'projects', name: 'Projects' })
+    )
+    // A message of the conversation filed in another folder, on its side
+    server.updateEmail('b', { mailboxIds: { projects: true } })
+    const onBack = jest.fn()
+    renderWithProviders(
+      <MailboxPickerProvider>
+        <ConversationView
+          threadId={THREAD}
+          emailId="c"
+          mailboxId="mailbox-inbox"
+          onBack={onBack}
+        />
+      </MailboxPickerProvider>,
+      { withJmapSession: true, jmapServer: server }
+    )
+    await screen.findByRole('list', { name: 'Messages of the conversation' })
+
+    await userEvent.click(
+      within(await openConversationMenu()).getByRole('menuitem', {
+        name: 'Move the conversation'
+      })
+    )
+    const picker = await screen.findByRole('dialog', { name: 'Move To' })
+    await userEvent.click(
+      await within(picker).findByRole('option', { name: 'Work' })
+    )
+
+    await waitFor(() => {
+      for (const id of ['a', 'c']) {
+        expect(
+          server.emails.find(email => email.id === id)?.mailboxIds
+        ).toEqual({ work: true })
+      }
+    })
+    // Its message out of the folder stays where it is
+    expect(server.emails.find(email => email.id === 'b')?.mailboxIds).toEqual({
+      projects: true
+    })
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('labels every message of the conversation in one choice', async () => {
+    const server = makeServer(FAKE_LINAGORA_CAPABILITIES)
+    installFakeLabels(server, [
+      { id: 'l1', displayName: 'Work', keyword: 'work', color: null }
+    ])
+    renderWithProviders(
+      <LabelActionsProvider>
+        <ConversationView threadId={THREAD} emailId="c" onBack={jest.fn()} />
+      </LabelActionsProvider>,
+      { withJmapSession: true, jmapServer: server }
+    )
+    await screen.findByRole('list', { name: 'Messages of the conversation' })
+
+    await userEvent.click(
+      within(await openConversationMenu()).getByRole('menuitem', {
+        name: 'Label as'
+      })
+    )
+    const dialog = await screen.findByTestId('choose-label-modal')
+    await userEvent.click(
+      within(dialog).getByRole('checkbox', { name: 'Work' })
+    )
+    await userEvent.click(
+      within(dialog).getByTestId('choose-label-apply-button')
+    )
+
+    await waitFor(() => {
+      for (const id of ['a', 'b', 'c']) {
+        expect(
+          server.emails.find(email => email.id === id)?.keywords.work
+        ).toBe(true)
+      }
     })
   })
 

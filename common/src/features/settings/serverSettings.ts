@@ -17,6 +17,7 @@ import { useJmapSession } from '@common/jmap/JmapSessionProvider'
  */
 export type ServerSettingKey =
   | KnownSettingKey
+  | 'list.quick-actions'
   | 'sentry.user-opt-in'
   | typeof REMOTE_IMAGES_SETTING_KEY
   | typeof TEAM_MAILBOX_ANONYMOUS_SETTING_KEY

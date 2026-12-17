@@ -541,4 +541,53 @@ test.describe('LST compact rows', () => {
       .boundingBox()
     expect([target?.width, target?.height]).toEqual([48, 48])
   })
+
+  test('LST-14 the quick actions of a row are the ones picked in Settings > Preferences', async ({
+    page,
+    user,
+    jmap
+  }) => {
+    await jmap.sendEmail({ to: user.email, subject: 'Quick spam', text: 'Hi' })
+    const email = await jmap.waitForEmail({ subject: 'Quick spam' })
+    const mailbox = await new LoginPage(page).loginAs(user)
+    const viewport = page.viewportSize()
+    test.skip(
+      viewport === null || viewport.width < 1000,
+      'compact rows have no hover actions'
+    )
+
+    const settings = await mailbox.openSettings()
+    await settings.open('preferences')
+    const first = page.getByRole('combobox', { name: 'Button 1' })
+    await expect(first).toHaveText('Open in new tab')
+    await first.click()
+    await page.getByTestId('list-quick-action-option-spam').click()
+    await expect(first).toHaveText('Mark as spam or not spam')
+    await expectNoA11yViolations(page)
+    await expect
+      .poll(async () => {
+        const result = await jmap.call('Settings/get', { ids: null }, [
+          'com:linagora:params:jmap:settings'
+        ])
+        return (result.list as { settings: Record<string, string> }[])[0]
+          ?.settings
+      })
+      .toMatchObject({
+        'list.quick-actions': 'spam,toggle-seen,move,remove'
+      })
+    await settings.backToMail()
+
+    const row = mailbox.emailRow('Quick spam')
+    await row.hover()
+    await expect(row.getByTestId('email-list-item-open-in-new-tab')).toHaveCount(0)
+    await row.getByTestId('email-list-item-spam').click()
+    await expect(row).toHaveCount(0)
+    await expect
+      .poll(async () => {
+        const moved = await jmap.getEmail(email.id)
+        const junk = await jmap.findMailboxByRole('junk')
+        return moved.mailboxIds[junk.id] === true
+      })
+      .toBe(true)
+  })
 })

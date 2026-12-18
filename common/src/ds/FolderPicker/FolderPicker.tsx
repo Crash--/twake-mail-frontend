@@ -148,7 +148,7 @@ function rowSx(
 /** The folder concerned, tinted with the primary colour as in the Figma */
 function currentBackground(theme: Theme): string {
   const { palette } = theme.vars
-  return `rgba(${palette.primary.mainChannel} / ${String(palette.action.selectedOpacity)})`
+  return `rgba(${palette.primary.mainChannel} / ${palette.action.selectedOpacity})`
 }
 
 const ICON_SX = {

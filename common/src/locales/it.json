@@ -769,7 +769,8 @@
       "label": "Azioni sul messaggio",
       "downloadAsEml": "Scarica il messaggio come EML",
       "editAsNew": "Modifica come nuova email",
-      "print": "Stampa"
+      "print": "Stampa",
+      "createTask": "Crea un’attività"
     },
     "drag": "Sposta %{smart_count} messaggio |||| Sposta %{smart_count} messaggi",
     "reply": {
@@ -1679,5 +1680,13 @@
     "required": "Richiesta dal messaggio originale",
     "chipRequired": "Diffusione limitata, richiesta dal messaggio originale",
     "bannerDescription": "Questo messaggio non può essere né inoltrato né stampato. Anche una risposta viene inviata in diffusione limitata, ai soli partecipanti della conversazione."
+  },
+  "tasks": {
+    "dialogTitle": "Crea un’attività in Twake Project",
+    "loading": "Apertura di Twake Project…",
+    "error": "Impossibile aprire Twake Project qui.",
+    "created": "Attività creata",
+    "open": "Apri attività",
+    "noSubject": "(Nessun oggetto)"
   }
 }

@@ -769,7 +769,8 @@
       "label": "Actions sur le message",
       "downloadAsEml": "Télécharger le message au format EML",
       "editAsNew": "Modifier comme nouvel e-mail",
-      "print": "Imprimer"
+      "print": "Imprimer",
+      "createTask": "Créer une tâche"
     },
     "drag": "Déplacer %{smart_count} message |||| Déplacer %{smart_count} messages",
     "reply": {
@@ -1679,5 +1680,13 @@
     "required": "Imposée par le message d'origine",
     "chipRequired": "Diffusion restreinte, imposée par le message d'origine",
     "bannerDescription": "Ce message ne peut être ni transféré ni imprimé. Une réponse est elle aussi envoyée en diffusion restreinte, aux seuls participants de la conversation."
+  },
+  "tasks": {
+    "dialogTitle": "Créer une tâche dans Twake Project",
+    "loading": "Ouverture de Twake Project…",
+    "error": "Twake Project n’a pas pu s’ouvrir ici.",
+    "created": "Tâche créée",
+    "open": "Ouvrir la tâche",
+    "noSubject": "(Sans objet)"
   }
 }

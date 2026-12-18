@@ -48,7 +48,9 @@ type OftenLeftOut = 'role' | 'parentId' | 'namespace' | 'isSubscribed'
 export type RawMailbox = Omit<MailboxSummary, OftenLeftOut> &
   Partial<Pick<MailboxSummary, OftenLeftOut>>
 
-export function normalizeMailbox(mailbox: RawMailbox): MailboxSummary {
+export function normalizeMailbox<T extends Partial<RawMailbox>>(
+  mailbox: T
+): T & Pick<MailboxSummary, OftenLeftOut> {
   return {
     ...mailbox,
     role: mailbox.role ?? null,

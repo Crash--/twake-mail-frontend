@@ -35,6 +35,7 @@ import {
   type MailboxSummary
 } from '@common/features/mailbox/queries'
 import { useMailboxName } from '@common/features/mailbox/useMailboxName'
+import { useUpdatedPropertiesEnabled } from '@common/features/mailbox/useUpdatedPropertiesEnabled'
 import { useNotify } from '@common/features/notifications/NotificationsProvider'
 import { useRecovery } from '@common/features/recovery/RecoveryProvider'
 import { RuleFormDialog } from '@common/features/rules/RuleFormDialog'
@@ -143,6 +144,7 @@ export function FolderActionsProvider({
   } | null>(null)
   const addRule = useAddRule()
   const createFolder = useCreateFolder()
+  const updatedPropertiesEnabled = useUpdatedPropertiesEnabled()
   const movedUnderListeners = useRef(new Set<MovedUnderListener>())
 
   const onMovedUnder = useCallback(
@@ -169,15 +171,19 @@ export function FolderActionsProvider({
    * created since the last push must go (delete) or hide with their parent
    */
   const fetchMailboxes = useCallback(async (): Promise<MailboxSummary[]> => {
-    const data = await syncMailboxes(client, queryClient, accountId)
+    const data = await syncMailboxes(client, queryClient, accountId, {
+      updatedPropertiesEnabled
+    })
     return data.list
-  }, [queryClient, client, accountId])
+  }, [queryClient, client, accountId, updatedPropertiesEnabled])
 
   /** After our own `Mailbox/set`: its changes, not every folder again */
   const refreshMailboxes = useCallback((): void => {
     // Push catches the folders up when this fails
-    syncMailboxes(client, queryClient, accountId).catch(() => undefined)
-  }, [client, queryClient, accountId])
+    syncMailboxes(client, queryClient, accountId, {
+      updatedPropertiesEnabled
+    }).catch(() => undefined)
+  }, [client, queryClient, accountId, updatedPropertiesEnabled])
 
   /** One `Mailbox/set`; throws when the server refuses any part of it */
   const sendMailboxSet = useCallback(

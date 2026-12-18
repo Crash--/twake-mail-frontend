@@ -83,6 +83,24 @@ describe('syncMailboxes', () => {
     ).toEqual(data)
   })
 
+  it('fetches every folder again for the counters of one that is not cached', async () => {
+    const server = makeServer()
+    const client = makeClient(server)
+    const queryClient = new QueryClient()
+    await syncMailboxes(client, queryClient, FAKE_ACCOUNT_ID)
+    queryClient.setQueryData<MailboxListData>(
+      mailboxKeys.list(FAKE_ACCOUNT_ID),
+      data =>
+        data && { ...data, list: data.list.filter(({ id }) => id !== 'work') }
+    )
+    server.updateMailbox('work', { unreadEmails: 4 })
+
+    const data = await syncMailboxes(client, queryClient, FAKE_ACCOUNT_ID)
+
+    expect(names(data)).toEqual(['Inbox', 'Work'])
+    expect(fullListCalls(server)).toBe(2)
+  })
+
   it('fetches every folder again when the server cannot tell the changes', async () => {
     const server = makeServer()
     const client = makeClient(server)

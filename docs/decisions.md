@@ -605,3 +605,10 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), 2026-12-16
 - Why: a list as wide as the page for a short choice, and a choice without the icon the user sees on the row, made the setting harder to match with the buttons.
 - Scope: Settings > Preferences, the hover buttons of the list rows.
+
+## 2026-12-18, [Tech] A resync reads only the properties of the mailboxes that changed
+
+- Decision: after `Mailbox/changes`, `Mailbox/get` asks the updated mailboxes for `updatedProperties`, by back-reference, instead of every property the app reads, and the answer is merged in the cached mailbox. Null means every property, in the same request. Some properties of a mailbox that is not cached: every mailbox is read again. `JMAP_UPDATED_PROPERTIES_ENABLED` (on when unset, same key in tmail-flutter) turns this off for the servers, such as Stalwart, that answer only the id when `updatedProperties` is null: the updated mailboxes are then read with the properties the app reads.
+- Decided by: chibenwa, conversation of 2026-12-18
+- Why: most changes move the counters only; the server no longer has to compute the rest, such as the parent, at each push.
+- Scope: the synchronization of the mailboxes (push, and after our own `Mailbox/set`).

@@ -104,6 +104,12 @@ export interface AppConfig {
    */
   appGridAvailable: boolean
   /**
+   * A resync reads only the properties of the mailboxes that changed
+   * (`JMAP_UPDATED_PROPERTIES_ENABLED`, on by default): off for the servers
+   * that answer the ids alone when `updatedProperties` is null
+   */
+  jmapUpdatedPropertiesEnabled: boolean
+  /**
    * Reads `/version.json` and offers a reload when it names another build
    * than the bundle's (`NEW_VERSION_CHECK_ENABLED`)
    */
@@ -140,6 +146,7 @@ export type FlutterConfigKey =
   | 'ALLOWED_LANGUAGES'
   | 'COZY_INTEGRATION'
   | 'APP_GRID_AVAILABLE'
+  | 'JMAP_UPDATED_PROPERTIES_ENABLED'
   | 'SENTRY_ENABLED'
   | 'SENTRY_DSN'
   | 'SENTRY_ENVIRONMENT'
@@ -261,6 +268,11 @@ function toAuthMode(value: unknown): AuthMode | null {
 
 function toBoolean(value: unknown): boolean {
   return value === true || value === 'true'
+}
+
+/** A key on by default: only `false` turns it off */
+function isNotFalse(value: unknown): boolean {
+  return value !== false && normalizeString(value) !== 'false'
 }
 
 function removeTrailingSlashes(value: string): string {
@@ -501,6 +513,9 @@ export function resolveConfig(
       saveToDriveEnabled: toBoolean(source.SAVE_TO_DRIVE_ENABLED),
       driveViewerEnabled: toBoolean(source.DRIVE_VIEWER_ENABLED),
       appGridAvailable: source.APP_GRID_AVAILABLE === 'supported',
+      jmapUpdatedPropertiesEnabled: isNotFalse(
+        source.JMAP_UPDATED_PROPERTIES_ENABLED
+      ),
       newVersionCheckEnabled: toBoolean(source.NEW_VERSION_CHECK_ENABLED),
       releaseNotesUrl: resolveLinkUrl(source, 'RELEASE_NOTES_URL', warn),
       privacyNoticeUrl: resolveLinkUrl(source, 'PRIVACY_NOTICE_URL', warn),

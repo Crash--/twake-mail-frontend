@@ -769,7 +769,8 @@
       "label": "Nachrichtenaktionen",
       "downloadAsEml": "Nachricht als EML herunterladen",
       "editAsNew": "Als neue E-Mail bearbeiten",
-      "print": "Drucken"
+      "print": "Drucken",
+      "createTask": "Aufgabe erstellen"
     },
     "drag": "%{smart_count} Nachricht verschieben |||| %{smart_count} Nachrichten verschieben",
     "reply": {
@@ -1679,5 +1680,13 @@
     "required": "Von der ursprünglichen Nachricht vorgeschrieben",
     "chipRequired": "Eingeschränkte Verteilung, von der ursprünglichen Nachricht vorgeschrieben",
     "bannerDescription": "Diese Nachricht kann weder weitergeleitet noch gedruckt werden. Auch eine Antwort wird mit eingeschränkter Verteilung gesendet, nur an die Teilnehmenden der Unterhaltung."
+  },
+  "tasks": {
+    "dialogTitle": "Aufgabe in Twake Project erstellen",
+    "loading": "Twake Project wird geöffnet…",
+    "error": "Twake Project konnte hier nicht geöffnet werden.",
+    "created": "Aufgabe erstellt",
+    "open": "Aufgabe öffnen",
+    "noSubject": "(Kein Betreff)"
   }
 }

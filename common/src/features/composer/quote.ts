@@ -243,13 +243,14 @@ export function buildQuoteHtml(
  * forwards Mail and tmail-flutter wrote in German, French, Spanish and
  * Vietnamese). Short words that also start ordinary subjects (`WG:`, `VS:`,
  * `TR:`) are forward prefixes only, so a reply to "WG: agenda" still gets
- * its `Re:`.
+ * its `Re:`. The spaces after a count are matched with it: two `\s*` in a
+ * row would share a run of spaces in every way (ReDoS).
  */
 const ANSWER_PREFIX: Record<'Re:' | 'Fwd:', RegExp> = {
   'Re:':
-    /^(?:\[[^\]]*\]\s*)*(?:re|aw|antw|sv|r|rif|odp)\s*(?:\[\d+\])?\s*[:：]/iu,
+    /^(?:\[[^\]]*\]\s*)*(?:re|aw|antw|sv|r|rif|odp)\s*(?:\[\d+\]\s*)?[:：]/iu,
   'Fwd:':
-    /^(?:\[[^\]]*\]\s*)*(?:fwd?|wg|tr|rv|vs|vb|i|doorst|wtr|chuyển tiếp)\s*(?:\[\d+\])?\s*[:：]/iu
+    /^(?:\[[^\]]*\]\s*)*(?:fwd?|wg|tr|rv|vs|vb|i|doorst|wtr|chuyển tiếp)\s*(?:\[\d+\]\s*)?[:：]/iu
 }
 
 /**

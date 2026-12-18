@@ -36,6 +36,29 @@ describe('prefixSubject', () => {
     expect(prefixSubject('[dev] Re: Plans', 'Re:')).toBe('[dev] Re: Plans')
   })
 
+  it('takes spaces around the count of a prefix', () => {
+    expect(prefixSubject('Re : Plans', 'Re:')).toBe('Re : Plans')
+    expect(prefixSubject('Re [2] : Plans', 'Re:')).toBe('Re [2] : Plans')
+    expect(prefixSubject('Fwd [2] : Plans', 'Fwd:')).toBe('Fwd [2] : Plans')
+  })
+
+  it.each([
+    ['Re', 'Re:'],
+    ['Fwd', 'Fwd:']
+  ] as const)(
+    'reads a long run of spaces after "%s" without backtracking',
+    (word, prefix) => {
+      const subject = `${word}${' '.repeat(100_000)}X`
+
+      const start = performance.now()
+      const result = prefixSubject(subject, prefix)
+
+      // Milliseconds when linear, several seconds when quadratic
+      expect(performance.now() - start).toBeLessThan(1000)
+      expect(result).toBe(`${prefix} ${subject}`)
+    }
+  )
+
   it('stacks a prefix on one of the other kind', () => {
     expect(prefixSubject('Re: Plans', 'Fwd:')).toBe('Fwd: Re: Plans')
     expect(prefixSubject('Fwd: Plans', 'Re:')).toBe('Re: Fwd: Plans')

@@ -30,6 +30,7 @@ import {
   mailboxPath
 } from '@common/features/mailbox/mailboxTree'
 import {
+  fetchMailboxList,
   mailboxesQueryOptions,
   mailboxRightsQueryOptions,
   type MailboxSummary
@@ -167,15 +168,16 @@ export function FolderActionsProvider({
   }, [queryClient, client, accountId])
 
   /**
-   * The folders as the server has them now: the subfolders another client
-   * created since the last push must go (delete) or hide with their parent
+   * The folders as the server has them now, read right before a folder goes
+   * (delete) or hides with its subfolders: those another client created must
+   * follow, those it moved elsewhere must not. Never from the cache, even
+   * synchronized: a wrong parent there would destroy the emails of another
+   * folder, and James ignores `ifInState`.
    */
   const fetchMailboxes = useCallback(async (): Promise<MailboxSummary[]> => {
-    const data = await syncMailboxes(client, queryClient, accountId, {
-      updatedPropertiesEnabled
-    })
+    const data = await fetchMailboxList(client, accountId)
     return data.list
-  }, [queryClient, client, accountId, updatedPropertiesEnabled])
+  }, [client, accountId])
 
   /** After our own `Mailbox/set`: its changes, not every folder again */
   const refreshMailboxes = useCallback((): void => {
@@ -422,9 +424,9 @@ export function FolderActionsProvider({
         isDestructive: true
       })
       if (!confirmed) return
-      const list = await fetchMailboxes()
-      const ids = [...findDescendantIds(list, mailbox.id), mailbox.id]
       try {
+        const list = await fetchMailboxes()
+        const ids = [...findDescendantIds(list, mailbox.id), mailbox.id]
         const failed = await destroyMailboxes(client, accountId, ids, {
           maxCalls: maxCallsInRequest(session.capabilities)
         })
@@ -518,9 +520,9 @@ export function FolderActionsProvider({
   const hide = useCallback(
     async (mailbox: MailboxSummary, opener: Element | null): Promise<void> => {
       const focusTargets = focusTargetsAround(opener)
-      const list = await fetchMailboxes()
-      const ids = [mailbox.id, ...findDescendantIds(list, mailbox.id)]
       try {
+        const list = await fetchMailboxes()
+        const ids = [mailbox.id, ...findDescendantIds(list, mailbox.id)]
         await setSubscribed(ids, false)
         keepFocusInPage(focusTargets)
         notify({

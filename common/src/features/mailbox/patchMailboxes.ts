@@ -56,13 +56,19 @@ function isWholeMailbox(patch: MailboxPatch): patch is MailboxSummary {
 }
 
 /**
- * Whether `changed` can be applied to the cached mailboxes: some properties
- * of a mailbox that is not cached are not enough to show it
+ * Whether `changes` bring the cached mailboxes to their new state. Not when
+ * the cache left the state they start from (another synchronization was
+ * faster): they may be older than the cache, and a later change of the
+ * counters alone would not correct the rest. Nor when they tell only some
+ * properties of a mailbox that is not cached, not enough to show it.
  */
 export function canPatchMailboxes(
   data: MailboxListData,
-  changed: readonly MailboxPatch[]
+  { changed, oldState, newState }: MailboxChanges
 ): boolean {
+  // Another synchronization already applied the same changes
+  if (data.state === newState) return true
+  if (data.state !== oldState) return false
   const known = new Set(data.list.map(mailbox => mailbox.id))
   return changed.every(patch => known.has(patch.id) || isWholeMailbox(patch))
 }
@@ -70,14 +76,14 @@ export function canPatchMailboxes(
 /**
  * Applies `changes` to the cached mailboxes: updates the properties that
  * changed, adds the created mailboxes, removes the destroyed ones. The data
- * keeps its state when it is no longer the one the changes start from
- * (refetched in the meantime): a later synchronization catches it up.
+ * stays as it is when its state is no longer the one the changes start from.
  * `canPatchMailboxes` tells first whether the changes are enough.
  */
 export function patchMailboxes(
   data: MailboxListData,
   { changed, destroyed, oldState, newState }: MailboxChanges
 ): MailboxListData {
+  if (data.state !== oldState) return data
   const destroyedIds = new Set(destroyed)
   const changedById = new Map(changed.map(patch => [patch.id, patch]))
   const list = data.list
@@ -96,8 +102,5 @@ export function patchMailboxes(
       list.push(patch)
     }
   }
-  return {
-    state: data.state === oldState ? newState : data.state,
-    list
-  }
+  return { state: newState, list }
 }

@@ -469,26 +469,23 @@ export function createPushSync(
     if (isClosed) return
 
     if (mailboxes !== undefined) {
-      const changes = result.mailbox
+      const changes = result.mailbox && {
+        changed: result.mailbox.changed,
+        destroyed: result.mailbox.destroyed,
+        oldState: result.mailbox.sinceState,
+        newState: result.mailbox.newState
+      }
       const cached = queryClient.getQueryData<MailboxListData>(
         mailboxKeys.list(accountId)
       )
       if (
         changes &&
-        (cached === undefined || canPatchMailboxes(cached, changes.changed))
+        (cached === undefined || canPatchMailboxes(cached, changes))
       ) {
         latest.Mailbox = changes.newState
         queryClient.setQueryData<MailboxListData>(
           mailboxKeys.list(accountId),
-          data =>
-            data
-              ? patchMailboxes(data, {
-                  changed: changes.changed,
-                  destroyed: changes.destroyed,
-                  oldState: changes.sinceState,
-                  newState: changes.newState
-                })
-              : data
+          data => (data ? patchMailboxes(data, changes) : data)
         )
         // Their rights may have changed with them: only the cached ones
         // are read again, and only when shown

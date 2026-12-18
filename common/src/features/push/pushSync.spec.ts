@@ -737,6 +737,25 @@ describe('createPushSync', () => {
       expect(isListInvalidated(setup)).toBe(true)
     })
 
+    it('reads every mailbox again when the cache moved on in the meantime', async () => {
+      const setup = await makeMailboxSetup()
+      let newer: MailboxListData | undefined
+      setup.server.updateMailbox(WORK, { name: 'Job', parentId: null })
+      setup.server.handlers.set('Mailbox/get', () => {
+        // A faster synchronization, with a later change
+        newer ??= setup.queryClient.setQueryData<MailboxListData>(
+          mailboxKeys.list(FAKE_ACCOUNT_ID),
+          data => data && { ...data, state: 'newer' }
+        )
+        return undefined
+      })
+      await pushNow(setup)
+
+      expect(newer?.state).toBe('newer')
+      expect(cachedMailboxes(setup)).toEqual(newer)
+      expect(isListInvalidated(setup)).toBe(true)
+    })
+
     it('reads every mailbox again when the server answers the ids alone', async () => {
       const setup = await makeMailboxSetup()
       const before = cachedMailboxes(setup)

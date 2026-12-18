@@ -93,27 +93,51 @@ describe('patchMailboxes', () => {
     expect(patched.list.map(mailbox => mailbox.id)).toEqual(['inbox', 'travel'])
   })
 
-  it('keeps the state of mailboxes refetched since the changes started', () => {
-    const patched = patchMailboxes(data('m9'), changes())
+  it('keeps the mailboxes refetched since the changes started', () => {
+    const refetched = data('m9')
 
-    expect(patched.state).toBe('m9')
+    const patched = patchMailboxes(
+      refetched,
+      changes({
+        changed: [{ id: 'inbox', unreadEmails: 5 }],
+        destroyed: ['projects']
+      })
+    )
+
+    expect(patched).toEqual(refetched)
   })
 })
 
 describe('canPatchMailboxes', () => {
   it('takes some properties of a cached mailbox, or a whole one', () => {
     expect(
-      canPatchMailboxes(data(), [
-        { id: 'inbox', unreadEmails: 5 },
-        makeMailbox({ id: 'travel', name: 'Travel' })
-      ])
+      canPatchMailboxes(
+        data(),
+        changes({
+          changed: [
+            { id: 'inbox', unreadEmails: 5 },
+            makeMailbox({ id: 'travel', name: 'Travel' })
+          ]
+        })
+      )
     ).toBe(true)
   })
 
   it('refuses some properties of a mailbox that is not cached', () => {
-    expect(canPatchMailboxes(data(), [{ id: 'travel', unreadEmails: 5 }])).toBe(
-      false
-    )
+    expect(
+      canPatchMailboxes(
+        data(),
+        changes({ changed: [{ id: 'travel', unreadEmails: 5 }] })
+      )
+    ).toBe(false)
+  })
+
+  it('refuses changes that start from another state than the cached one', () => {
+    expect(canPatchMailboxes(data('m9'), changes())).toBe(false)
+  })
+
+  it('takes changes the cache already has', () => {
+    expect(canPatchMailboxes(data('m2'), changes())).toBe(true)
   })
 })
 

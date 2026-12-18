@@ -2554,11 +2554,7 @@ export function ComposerForm(props: ComposerFormProps): ReactElement {
           list,
           mailboxes.data ?? [],
           images,
-          {
-            quote,
-            replyPrefix: t('composer.prefix.reply'),
-            forwardPrefix: t('composer.prefix.forward')
-          },
+          { quote },
           lang,
           makeIsSelf([
             session.username,

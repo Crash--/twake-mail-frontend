@@ -1,9 +1,10 @@
 import { Icon, Assistant } from '@linagora/twake-icons'
-import { IconButton, Tooltip } from '@linagora/twake-mui'
+import { Tooltip } from '@linagora/twake-mui'
 import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 
 import { AssistantFrame } from '@/ds/AssistantFrame/AssistantFrame'
+import { AssistantToggle } from '@/ds/AssistantToggle/AssistantToggle'
 import { useI18n } from '@common/i18n/useI18n'
 
 import { AssistantSession } from './AssistantSession'
@@ -58,7 +59,7 @@ export function AssistantBar({
         setIsTipShown(false)
       }}
     >
-      <IconButton
+      <AssistantToggle
         ref={buttonRef}
         size="small"
         aria-label={t('assistant.open')}
@@ -74,7 +75,7 @@ export function AssistantBar({
         data-testid="assistant-button"
       >
         <Icon icon={Assistant} size={24} />
-      </IconButton>
+      </AssistantToggle>
     </Tooltip>
   )
 

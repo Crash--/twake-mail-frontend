@@ -38,6 +38,17 @@ describe('AssistantField', () => {
     expect(input).toHaveFocus()
   })
 
+  it('draws no assistant icon of its own: the close button holds its only icon', () => {
+    renderField()
+
+    const icons = Array.from(document.querySelectorAll('svg'))
+    const closeButton = screen.getByRole('button', {
+      name: 'Close the assistant'
+    })
+    expect(icons.length).toBeGreaterThan(0)
+    for (const icon of icons) expect(closeButton).toContainElement(icon)
+  })
+
   it('sends the trimmed text on Enter, and empties the field', async () => {
     const { onSubmit } = renderField()
 

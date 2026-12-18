@@ -119,7 +119,9 @@ function mockPendingHarness(): { calls: HarnessCall[]; release: Release } {
 }
 
 function panel(): HTMLElement {
-  return screen.getByRole('region', { name: 'Conversation with the assistant' })
+  return screen.getByRole('region', {
+    name: 'Conversation with the assistant'
+  })
 }
 
 /**
@@ -171,6 +173,27 @@ describe('AssistantBar: opening and closing', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
       'Ask the assistant'
     )
+  })
+
+  it('shows its button active while open (primary tint and icon) and as before when closed', async () => {
+    renderBar()
+    const closed = getComputedStyle(
+      await screen.findByTestId('assistant-button')
+    )
+    const closedBackground = closed.backgroundColor
+    const closedColor = closed.color
+    expect(closedBackground).not.toMatch(/primary/)
+    expect(closedColor).not.toMatch(/primary/)
+
+    await openBar()
+    const open = getComputedStyle(screen.getByTestId('assistant-button'))
+    expect(open.backgroundColor).toMatch(/primary/)
+    expect(open.color).toMatch(/primary/)
+
+    await userEvent.click(screen.getByTestId('assistant-close'))
+    const back = getComputedStyle(screen.getByTestId('assistant-button'))
+    expect(back.backgroundColor).toBe(closedBackground)
+    expect(back.color).toBe(closedColor)
   })
 
   it('replaces the search with the assistant field, which takes the focus', async () => {

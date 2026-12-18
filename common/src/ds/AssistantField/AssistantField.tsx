@@ -1,7 +1,9 @@
 // Upstream to twake-ui: yes. twake-mui's `SearchBar` searches; there is no
-// field to talk to an assistant: one line the Enter key sends, an assistant
-// icon before it, a progress while the assistant works and a close button.
-import { Icon, Assistant, Cross } from '@linagora/twake-icons'
+// field to talk to an assistant: one line the Enter key sends, a progress
+// while the assistant works and a close button. It draws no assistant icon:
+// the button that opens it stays beside it, and two icons back to back read
+// as a mistake.
+import { Icon, Cross } from '@linagora/twake-icons'
 import {
   Box,
   CircularProgress,
@@ -104,7 +106,6 @@ export function AssistantField({
 
   return (
     <Box sx={FIELD_SX}>
-      <Icon icon={Assistant} size={20} aria-hidden="true" />
       <InputBase
         autoFocus
         inputRef={inputRef}

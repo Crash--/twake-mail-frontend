@@ -2,7 +2,14 @@
 // the bottom of the screen that can be minimized or put full screen while
 // the page stays usable (Gmail's composer, chat windows): Mail needs them
 // for the composer, Chat could for conversations.
-import { Icon, Dash, Cross, Narrow, OpenInFull } from '@linagora/twake-icons'
+import {
+  Icon,
+  Dash,
+  Cross,
+  Narrow,
+  OpenInFull,
+  Top
+} from '@linagora/twake-icons'
 import {
   Backdrop,
   Box,
@@ -297,13 +304,14 @@ export function DockedWindow({
     </>
   )
 
-  // The Figma's reduced composer: the title, then the buttons of the open
-  // window, the same "−" showing it again
+  // The Figma's reduced composer: the title, then show (a chevron up: the
+  // window unfolds from its bar, docs/decisions.md 2026-12-18), full screen
+  // and close
   const minimizedControls = (
     <>
       <TitleBarButton
         label={labels.restore}
-        icon={Dash}
+        icon={Top}
         onClick={() => {
           onModeChange('normal')
         }}

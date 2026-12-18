@@ -605,3 +605,11 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Crash-- (CTO), 2026-12-16
 - Why: a list as wide as the page for a short choice, and a choice without the icon the user sees on the row, made the setting harder to match with the buttons.
 - Scope: Settings > Preferences, the hover buttons of the list rows.
+
+## 2026-12-18, [UI] A minimized composer shows again with a chevron up
+
+- Decision: in the title bar of a minimized composer, the "Show" button is a chevron up (`Top` of twake-icons), no longer the "−" of "Minimize": the window unfolds upwards from its bar. Minimize keeps its "−".
+- Decided by: zoé, 2026-12-18
+- Gap to the mockup: the reduced composer of the Figma shows it again with the same "−".
+- Why: the same "−" minimized the window and showed it again, so the bar of a minimized window did not say what its button would do.
+- Scope: desktop, the title bar of a minimized composer (`ds/DockedWindow`).

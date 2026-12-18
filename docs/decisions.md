@@ -578,3 +578,38 @@ Decisions taken on Mail, oldest first. The log starts on 2026-11-20 with the rec
 - Decided by: Zoé (product), 2026-12-17
 - Why: James puts two messages in one thread only when their base subjects match, and its base subject (RFC 5256) drops only `Re:`, `Fw:` and `Fwd:`: a German reply (`Ant:`) or a French, Spanish, Vietnamese or German forward started a new conversation.
 - Scope: desktop and mobile, the subject of replies, forwards and "Contact the participants" of an invitation.
+
+## 2026-12-16, [UX] Keyboard shortcuts can act on the row under the mouse pointer
+
+- Decision: "Shortcuts on the hovered row", in Settings > Keyboard shortcuts (and the `?` dialog), under "Enable keyboard shortcuts" and disabled while they are off, makes the shortcuts of the email list (`e`, `#`, `s`, `q`, `u`) act on the row under the mouse pointer: the selection first, then the hovered row, then the focused row. The focus stays where it is (the next row comes under the pointer). Beside an open email, a hovered row takes these keys from it; `j`, `k`, the arrows, `r`, `Shift+R`, `f` and Escape stay with the open email. Only a mouse hovers (no touch nor pen). The row is the one under the pointer when the key is pressed (`elementFromPoint` at its last position), so that a row scrolled, reused or removed under a pointer at rest is never taken for it; a keyboard move (`j`, `k`, the arrows, Tab, and `j` / `k` of the open email) forgets the pointer until the mouse really moves again (not a move the browser sends at the same place while the rows scroll), the focus then showing the row the keys act on. Off by default; saved on the account with the switch of the shortcuts (see below).
+- Decided by: Thibaud-DT, conversation of 2026-12-16
+- Why: with the mouse, acting on an email took a click on its row first.
+- Scope: desktop and wide lists with a mouse.
+
+## 2026-12-16, [Tech] The switches of the keyboard shortcuts are settings of the account
+
+- Decision: "Enable keyboard shortcuts" and "Shortcuts on the hovered row" are saved on the account, in the tmail-backend `Settings`, as `shortcuts.enabled` and `shortcuts.hover.enabled`: booleans as strings (`"true"` / `"false"`), changed only when the server lets the user change them (absent from `readOnlyProperties`). Once the settings are read, this browser follows them; it keeps a copy (`twake-mail.shortcuts.enabled`, `twake-mail.shortcuts.hover`) for the first keys and for a server without settings. An account saying nothing leaves the copy as it is: the shortcuts stay on and the hovered row off unless the user chose otherwise in this browser, so that someone who turned the shortcuts off for their assistive technology does not get them back. A switch the server refuses goes back, with an error toast.
+- Decided by: chibenwa, Crash--, [#1389](https://github.com/linagora/twake-mail-frontend/pull/1389)
+- Why: the choice follows the user in every browser.
+- Scope: Settings > Keyboard shortcuts and the `?` dialog.
+
+## 2026-12-15, [Design] The important mark of a compact row is drawn as the calendar mark
+
+- Decision: on the compact rows (phones, tablets, the split view), the "i" of an email its sender set important stays before the subject and takes the look of the calendar mark: same size, same grey, same space before the subject, centred on the line of the subject. On a phone it goes from 20 to 18 px and from 8 to 4 px before the subject; on a tablet and in the split view it stays 20 px with 8 px. In the split view the calendar mark goes from 12 to 8 px before the subject, as on a tablet; it keeps its size, and its 4 px on a phone, 8 px on a tablet. Both marks are one line high, the icon overflowing it into 1 px of room the subject keeps above and below, so a row with a mark is 75 px high, as a row without one.
+- Decided by: Crash-- (CTO), 2026-12-15, from the mockup of Swann, where the calendar before the subject is centred on its text; the 8 px of the split view: Crash-- (CTO), 2026-12-16 (the 12 px came from the code, with no decision)
+- Why: the "i" was 20 px on the baseline of the subject: 4.5 px above its text and its row 81 px high instead of 75. The calendar mark made its row 76 px (phone) or 78 px (tablet, split view) high.
+- Scope: `SubjectMark` (was `CalendarEventMark`), the subject line of `CompactRowLines`, the rows of the email lists. Wide rows do not change.
+
+## 2026-12-15, [UX] The quick actions of the list rows are picked in Settings > Preferences
+
+- Decision: the buttons a row of the email list shows on hover or focus, before "More" (always there), are picked in Settings > Preferences > Quick actions: up to 4, in their order, among Open in new tab, Mark as read or unread, Star or unstar, Archive, Move, Delete, Mark as spam or not spam, and Label as; by default the 4 the list had before (Open in new tab, read or unread, Move, Delete). A button whose action the row's menu would not offer is left out (no Archive in Archive nor in a team mailbox, "Remove from spam" in Spam, no "Label as" without labels), nor one the rights of its folders forbid (Star, read or unread, Move, Delete too), for the emails the row acts on, as its menu: the row alone, or the selection it is in, which Star or unstar acts on too; the room kept for the actions follows. The star button keeps its name, "Starred", `aria-pressed` saying whether it is on. Kept on the server, in the account setting `list.quick-actions` (the ids separated by commas, empty for none; the ids this version does not know, written by a newer one, are kept after the chosen ones when it writes the setting back), so that it follows the user on every device; the section shows only when the server lets the user change it.
+- Decided by: Thibaud-DT, conversation of 2026-12-15
+- Why: users act on the list with different actions; Gmail-like quick actions save a trip through the menu.
+- Scope: desktop and wide lists (touch tablets show the same buttons beside the date); compact rows have no hover actions.
+
+## 2026-12-16, [Design] The quick actions setting shows each action as its button
+
+- Decision: in Settings > Preferences, the section is titled "Quick actions on hover", a group title as "Inbox" or "Privacy", with no text under it. Each of its four lists is a row as the other options (`SettingsSelectOption`): "Button 1"… at the start, the list, 240 px wide, at the end, ending where the switches of the page end, on a desktop as on a phone (Crash-- (CTO), 2026-12-17). Each choice, and the value of each list, shows the icon of the button before its name. An action has one icon and one name, `LIST_QUICK_ACTION_ITEMS`, for the choice and for the button of the rows: Open in new tab, Archive message, Move message and Label as name their button with the same text; the toggles (read or unread, star) and the actions that depend on the folder (Delete, Mark as spam or not spam) say both ways in the settings, and their button says what it does for that email.
+- Decided by: Crash-- (CTO), 2026-12-16
+- Why: a list as wide as the page for a short choice, and a choice without the icon the user sees on the row, made the setting harder to match with the buttons.
+- Scope: Settings > Preferences, the hover buttons of the list rows.

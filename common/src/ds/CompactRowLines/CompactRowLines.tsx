@@ -30,6 +30,10 @@ const CUT_SX = {
   whiteSpace: 'nowrap'
 } as const
 
+// Room for the 20 px marks before the subject (SubjectMark), which overflow
+// its line, without cutting them nor making the line taller
+const SUBJECT_SX = { py: '1px', my: '-1px' } as const
+
 export interface CompactRowLinesProps {
   /** Before the sender: the unread dot */
   marker?: ReactNode
@@ -92,7 +96,7 @@ export function CompactRowLines({
       <Box component="span" sx={LINE_SX}>
         <Box
           component="span"
-          sx={{ ...rowTextSx(isStrong), ...CUT_SX }}
+          sx={{ ...rowTextSx(isStrong), ...CUT_SX, ...SUBJECT_SX }}
           data-testid={testIds.subject}
         >
           {subject}

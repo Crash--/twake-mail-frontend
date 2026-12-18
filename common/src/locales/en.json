@@ -769,7 +769,8 @@
       "label": "Message actions",
       "downloadAsEml": "Download message as EML",
       "editAsNew": "Edit as new email",
-      "print": "Print"
+      "print": "Print",
+      "createTask": "Create a task"
     },
     "drag": "Move %{smart_count} message |||| Move %{smart_count} messages",
     "reply": {
@@ -1679,5 +1680,13 @@
     "required": "Required by the original message",
     "chipRequired": "Restricted distribution, required by the original message",
     "bannerDescription": "This message can be neither forwarded nor printed. An answer is sent in restricted distribution as well, to the participants of the conversation only."
+  },
+  "tasks": {
+    "dialogTitle": "Create a task in Twake Project",
+    "loading": "Opening Twake Project…",
+    "error": "Twake Project could not open here.",
+    "created": "Task created",
+    "open": "Open task",
+    "noSubject": "(No subject)"
   }
 }

@@ -128,7 +128,7 @@ export function threadHeaders(
 /**
  * A composer answering an email (reply, reply all, reply to list,
  * forward), as tmail-flutter opens it: the recipients of its rules, the
- * subject with the prefix of the UI language, two empty lines, the
+ * subject with `Re:` or `Fwd:` (`prefixSubject`), two empty lines, the
  * signature of the identity that received the email (its team mailbox or
  * alias, `identityForEmail`; tmail-flutter takes the default one), then the
  * quote. The quote keeps the
